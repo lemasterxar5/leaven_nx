@@ -1,0 +1,277 @@
+// Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <lsfg/backend/order.hpp>
+
+#include <algorithm>
+
+namespace lsfg::backend::order {
+
+bool access_of(
+    const graph::Graph& graph,
+    const std::uint32_t dispatch,
+    const std::uint32_t phase,
+    Access& out) noexcept {
+    if (dispatch >= graph.dispatches.size()) {
+        return false;
+    }
+    const graph::DispatchEntry& entry = graph.dispatches[dispatch];
+    if (entry.variant_count == 0) {
+        return false;
+    }
+    const std::uint64_t variant
+        = std::uint64_t{entry.variant_first} + (phase % entry.variant_count);
+    if (variant >= graph.variants.size()) {
+        return false;
+    }
+    const graph::VariantEntry& v = graph.variants[static_cast<std::size_t>(variant)];
+    const std::uint64_t count = std::uint64_t{v.texture_count} + v.storage_count;
+    if (std::uint64_t{v.binding_first} + count > graph.bindings.size()) {
+        return false;
+    }
+    const std::uint32_t* const bindings = graph.bindings.data() + v.binding_first;
+    for (std::uint64_t index = 0; index < count; ++index) {
+        if (bindings[index] >= graph.images.size()) {
+            return false;
+        }
+    }
+    out.reads = bindings;
+    out.read_count = v.texture_count;
+    out.writes = bindings + v.texture_count;
+    out.write_count = v.storage_count;
+    return true;
+}
+
+bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out) {
+    out.clear();
+    const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
+    if (count == 0) {
+        return false;
+    }
+
+    constexpr std::int32_t none = -1;
+    std::vector<std::int32_t> last_write(graph.images.size(), none);
+    std::vector<std::int32_t> last_read(graph.images.size(), none);
+    std::vector<std::int32_t> wave(count, 0);
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        Access access;
+        if (!access_of(graph, dispatch, phase, access)) {
+            return false;
+        }
+        std::int32_t w = 0;
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            w = std::max(w, last_write[access.reads[i]] + 1);
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            w = std::max(w, last_write[access.writes[i]] + 1);
+            w = std::max(w, last_read[access.writes[i]] + 1);
+        }
+        wave[dispatch] = w;
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            last_read[access.reads[i]] = std::max(last_read[access.reads[i]], w);
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            last_write[access.writes[i]] = std::max(last_write[access.writes[i]], w);
+        }
+    }
+
+    std::vector<std::uint32_t> sorted(count);
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        sorted[dispatch] = dispatch;
+    }
+    std::stable_sort(sorted.begin(), sorted.end(), [&](const std::uint32_t a, const std::uint32_t b) {
+        return wave[a] < wave[b];
+    });
+
+    // The frame begins with an invalidation, so the first wave never needs one.
+    std::vector<std::uint8_t> dirty(graph.images.size(), 0);
+    out.reserve(count);
+    for (std::uint32_t at = 0; at < count;) {
+        std::uint32_t end = at;
+        while (end < count && wave[sorted[end]] == wave[sorted[at]]) {
+            ++end;
+        }
+        bool invalidate = false;
+        for (std::uint32_t i = at; i < end; ++i) {
+            Access access;
+            static_cast<void>(access_of(graph, sorted[i], phase, access));
+            for (std::uint32_t r = 0; r < access.read_count; ++r) {
+                invalidate = invalidate || dirty[access.reads[r]] != 0;
+            }
+        }
+        if (invalidate) {
+            std::fill(dirty.begin(), dirty.end(), std::uint8_t{0});
+        }
+        for (std::uint32_t i = at; i < end; ++i) {
+            Access access;
+            static_cast<void>(access_of(graph, sorted[i], phase, access));
+            for (std::uint32_t s = 0; s < access.write_count; ++s) {
+                dirty[access.writes[s]] = 1;
+            }
+            const bool opens = i == at && at != 0;
+            out.push_back(Step{sorted[i], opens, opens && invalidate});
+        }
+        at = end;
+    }
+    return true;
+}
+
+bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out) {
+    out.clear();
+    const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
+    if (count == 0) {
+        return false;
+    }
+
+    constexpr std::uint8_t read = 1;
+    constexpr std::uint8_t written = 2;
+    std::vector<std::uint8_t> hazards(graph.images.size(), 0);
+    out.reserve(count);
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        Access access;
+        if (!access_of(graph, dispatch, phase, access)) {
+            out.clear();
+            return false;
+        }
+        bool wait = false;
+        bool invalidate = false;
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            if ((hazards[access.reads[i]] & written) != 0) {
+                wait = invalidate = true;
+            }
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            if (hazards[access.writes[i]] != 0) {
+                wait = true;
+            }
+        }
+        if (wait) {
+            std::fill(hazards.begin(), hazards.end(), std::uint8_t{0});
+        }
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            hazards[access.reads[i]] |= read;
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            hazards[access.writes[i]] |= written;
+        }
+        out.push_back(Step{dispatch, wait, invalidate});
+    }
+    return true;
+}
+
+std::uint32_t waits(const std::vector<Step>& steps) noexcept {
+    std::uint32_t total = 0;
+    for (const Step& step : steps) {
+        total += step.wait ? 1U : 0U;
+    }
+    return total;
+}
+
+bool same_result(
+    const graph::Graph& graph,
+    const std::uint32_t phase,
+    const std::vector<Step>& steps,
+    const bool check_cache) {
+    const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
+    if (steps.size() != count || count == 0) {
+        return false;
+    }
+
+    // What the image held before this frame.
+    constexpr std::uint32_t before = 0xFFFF'FFFFU;
+    std::vector<std::uint32_t> writer(graph.images.size(), before);
+    std::vector<std::vector<std::uint32_t>> want(count);
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        Access access;
+        if (!access_of(graph, dispatch, phase, access)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            want[dispatch].push_back(writer[access.reads[i]]);
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            writer[access.writes[i]] = dispatch;
+        }
+    }
+    const std::vector<std::uint32_t> want_final = writer;
+
+    std::fill(writer.begin(), writer.end(), before);
+    std::vector<std::uint8_t> seen(count, 0);
+    std::vector<std::uint8_t> read_now(graph.images.size(), 0);
+    std::vector<std::uint8_t> written_now(graph.images.size(), 0);
+    std::vector<std::uint8_t> dirty(graph.images.size(), 0);
+    for (const Step& step : steps) {
+        if (step.dispatch >= count || seen[step.dispatch] != 0) {
+            return false;
+        }
+        seen[step.dispatch] = 1;
+        if (step.wait) {
+            std::fill(read_now.begin(), read_now.end(), std::uint8_t{0});
+            std::fill(written_now.begin(), written_now.end(), std::uint8_t{0});
+            if (step.invalidate) {
+                std::fill(dirty.begin(), dirty.end(), std::uint8_t{0});
+            }
+        }
+        Access access;
+        if (!access_of(graph, step.dispatch, phase, access)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            const std::uint32_t image = access.reads[i];
+            if (written_now[image] != 0 || (check_cache && dirty[image] != 0)) {
+                return false;
+            }
+            if (writer[image] != want[step.dispatch][i]) {
+                return false;
+            }
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            const std::uint32_t image = access.writes[i];
+            if (written_now[image] != 0 || read_now[image] != 0) {
+                return false;
+            }
+        }
+        for (std::uint32_t i = 0; i < access.read_count; ++i) {
+            read_now[access.reads[i]] = 1;
+        }
+        for (std::uint32_t i = 0; i < access.write_count; ++i) {
+            written_now[access.writes[i]] = 1;
+            dirty[access.writes[i]] = 1;
+            writer[access.writes[i]] = step.dispatch;
+        }
+    }
+    return writer == want_final;
+}
+
+bool build_checked(
+    const graph::Graph& graph,
+    const std::uint32_t cycle,
+    std::vector<std::vector<Step>>& out,
+    std::uint32_t* const graph_waits,
+    std::uint32_t* const wave_waits) {
+    out.assign(cycle, {});
+    std::uint32_t most_graph = 0;
+    std::uint32_t most_waves = 0;
+    for (std::uint32_t phase = 0; phase < cycle; ++phase) {
+        std::vector<Step> plain;
+        if (!waves(graph, phase, out[phase])
+            || !same_result(graph, phase, out[phase])
+            || !graph_order(graph, phase, plain)
+            || waits(out[phase]) > waits(plain)) {
+            out.clear();
+            return false;
+        }
+        most_graph = std::max(most_graph, waits(plain));
+        most_waves = std::max(most_waves, waits(out[phase]));
+    }
+    if (graph_waits != nullptr) {
+        *graph_waits = most_graph;
+    }
+    if (wave_waits != nullptr) {
+        *wave_waits = most_waves;
+    }
+    return cycle != 0;
+}
+
+} // namespace lsfg::backend::order

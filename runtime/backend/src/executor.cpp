@@ -243,6 +243,42 @@ ErrorCode Executor::record(const std::uint32_t dispatch, const std::uint32_t pha
         mark_written(binding.storages[index].image);
     }
 
+    return emit(binding);
+}
+
+ErrorCode Executor::record_steps(const std::vector<order::Step>& steps, const std::uint32_t frame) {
+    if (commands_ == nullptr || !recording_) {
+        return ErrorCode::invalid_state;
+    }
+    for (const order::Step& step : steps) {
+        if (step.wait) {
+            barrier(step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
+        }
+        DispatchBinding binding;
+        if (const ErrorCode code
+            = bind(*cache_, *plan_, resources_->descriptors(), step.dispatch, frame, binding);
+            !succeeded(code)) {
+            return code;
+        }
+        for (std::uint32_t index = 0; index < binding.texture_count; ++index) {
+            mark_read(binding.textures[index].image);
+        }
+        for (std::uint32_t index = 0; index < binding.storage_count; ++index) {
+            mark_written(binding.storages[index].image);
+        }
+        if (const ErrorCode code = emit(binding); !succeeded(code)) {
+            return code;
+        }
+    }
+    return ErrorCode::ok;
+}
+
+ErrorCode Executor::emit(const DispatchBinding& binding) {
+    const DkShader* const shader = resources_->module(binding.pass);
+    if (shader == nullptr || !dkShaderIsValid(shader)) {
+        return ErrorCode::shader_interface_mismatch;
+    }
+
     dkCmdBufBindShaders(commands_, DkStageFlag_Compute, &shader, 1);
 
     std::array<DkResHandle, max_texture_slots> textures{};

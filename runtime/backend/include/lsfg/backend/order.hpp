@@ -1,0 +1,79 @@
+// Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// The chain's dispatches in waves (renut's lsfg_order.h, renut_lsfg_waves, A/B 640).
+//
+// Recorded in the graph's order the chain needs a barrier before nearly every
+// dispatch, because the graph lists its work one pyramid level after another:
+// 84 a generated frame. Sorted into waves by what each dispatch reads and
+// writes, one barrier between two waves is enough: 41 for either network and
+// any number of generated frames. A dispatch goes into the first wave after
+// every earlier dispatch (in graph order) that wrote an image it reads, read an
+// image it writes, or wrote an image it writes, so every dispatch still sees
+// exactly the texels the graph's order gives it.
+//
+// No deko3d here, so the host tests check every phase of every chain.
+
+#include <lsfg/common/image_graph.hpp>
+
+#include <cstdint>
+#include <vector>
+
+namespace lsfg::backend::order {
+
+struct Step {
+    std::uint32_t dispatch{};
+    // A barrier before this dispatch: it opens a wave.
+    bool wait{};
+    // That barrier also invalidates the texture cache, because the wave
+    // samples an image written since the last invalidation.
+    bool invalidate{};
+};
+
+struct Access {
+    const std::uint32_t* reads{};
+    const std::uint32_t* writes{};
+    std::uint32_t read_count{};
+    std::uint32_t write_count{};
+};
+
+// The images one dispatch samples and stores at a phase. False when the
+// graph's tables do not hold it.
+[[nodiscard]] bool access_of(
+    const graph::Graph& graph, std::uint32_t dispatch, std::uint32_t phase, Access& out) noexcept;
+
+// The phase's dispatches in waves. False, with out empty, when the graph cannot
+// be read; the caller then keeps the graph's own order.
+[[nodiscard]] bool waves(const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out);
+
+// The graph's own order with the executor's barrier rule, as steps.
+[[nodiscard]] bool graph_order(
+    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out);
+
+[[nodiscard]] std::uint32_t waits(const std::vector<Step>& steps) noexcept;
+
+// Whether the steps give every dispatch the texels the graph's order gives it:
+// every dispatch once, no two dispatches between two barriers touching an
+// image one of them stores into, a sampled image stored into since the last
+// invalidation invalidated first, and every input and final writer the graph
+// order's. check_cache false leaves the texture cache rule out (the graph
+// order's own barriers are looser there).
+[[nodiscard]] bool same_result(
+    const graph::Graph& graph,
+    std::uint32_t phase,
+    const std::vector<Step>& steps,
+    bool check_cache = true);
+
+// Waves for every phase of a cycle, each checked against the graph's order. On
+// any failure out is cleared and the caller records in graph order.
+[[nodiscard]] bool build_checked(
+    const graph::Graph& graph,
+    std::uint32_t cycle,
+    std::vector<std::vector<Step>>& out,
+    std::uint32_t* graph_waits = nullptr,
+    std::uint32_t* wave_waits = nullptr);
+
+} // namespace lsfg::backend::order

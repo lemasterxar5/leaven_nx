@@ -8,6 +8,7 @@
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
 #include <lsfg/backend/device.hpp>
+#include <lsfg/backend/order.hpp>
 #include <lsfg/backend/schedule.hpp>
 #include <lsfg/common/cache_store.hpp>
 #include <lsfg/common/error.hpp>
@@ -91,6 +92,10 @@ public:
     // Records the prepass and every generated frame after it.
     [[nodiscard]] ErrorCode record_chain(const Schedule& schedule, std::uint32_t frame);
 
+    // Records a whole phase as ordered steps: a barrier only where a step opens
+    // a wave (renut_lsfg_waves). The steps come from order::build_checked.
+    [[nodiscard]] ErrorCode record_steps(const std::vector<order::Step>& steps, std::uint32_t frame);
+
     void barrier(std::uint32_t invalidate = DkInvalidateFlags_Image) noexcept;
 
     [[nodiscard]] ErrorCode record_upload(
@@ -117,6 +122,8 @@ public:
     }
 
 private:
+    [[nodiscard]] ErrorCode emit(const DispatchBinding& binding);
+
     [[nodiscard]] ErrorCode copy(
         std::uint32_t image,
         const Staging& staging,
