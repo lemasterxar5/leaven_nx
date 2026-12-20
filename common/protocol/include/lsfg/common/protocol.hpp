@@ -193,7 +193,8 @@ struct alignas(8) StatusBlock {
     GraphicsApi api{GraphicsApi::unknown};
     std::uint8_t history_valid{};
     std::uint8_t swapchain_buffers{};
-    std::uint8_t reserved0_[4]{};
+    // Generated frames presented per second, over the last status period.
+    std::uint32_t generated_fps_millis{};
 
     std::uint32_t swapchain_width{};
     std::uint32_t swapchain_height{};

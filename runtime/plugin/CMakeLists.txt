@@ -79,6 +79,7 @@ add_executable(
     source/imports.cpp
     source/limiter.cpp
     source/sd_card.cpp
+    source/runtime_log.cpp
     source/link.cpp
     source/main.cpp
     source/nv_service.c

@@ -23,6 +23,7 @@ enum Command : std::uint64_t {
     fopen_command = 20,
     fread_command = 21,
     fclose_command = 22,
+    fwrite_command = 26,
     fseek_command = 23,
     ftell_command = 24,
     opendir_command = 27,
@@ -32,6 +33,8 @@ enum Command : std::uint64_t {
 
 Handle g_session = INVALID_HANDLE;
 int g_device = -1;
+// One SaltySD session at a time: a Scope and append() take turns.
+Mutex g_lock = 0;
 
 struct Request {
     std::uint64_t command{};
@@ -151,11 +154,31 @@ const devoptab_t g_devoptab = [] {
     return device;
 }();
 
+[[nodiscard]] bool connect() noexcept {
+    // FPSLocker's overlay and the core take the port's session too: a few tries.
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        if (R_SUCCEEDED(svcConnectToNamedPort(&g_session, "SaltySD"))) {
+            return true;
+        }
+        g_session = INVALID_HANDLE;
+        svcSleepThread(5'000'000);
+    }
+    return false;
+}
+
+void disconnect() noexcept {
+    if (g_session != INVALID_HANDLE) {
+        static_cast<void>(transact(Request{end_session, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0}));
+        svcCloseHandle(g_session);
+        g_session = INVALID_HANDLE;
+    }
+}
+
 } // namespace
 
 Scope::Scope() noexcept {
-    if (R_FAILED(svcConnectToNamedPort(&g_session, "SaltySD"))) {
-        g_session = INVALID_HANDLE;
+    mutexLock(&g_lock);
+    if (!connect()) {
         return;
     }
     g_device = AddDevice(&g_devoptab);
@@ -167,11 +190,33 @@ Scope::~Scope() {
         RemoveDevice("sdmc:");
         g_device = -1;
     }
-    if (g_session != INVALID_HANDLE) {
-        static_cast<void>(transact(Request{end_session, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0}));
-        svcCloseHandle(g_session);
-        g_session = INVALID_HANDLE;
+    disconnect();
+    mutexUnlock(&g_lock);
+}
+
+bool append(const char* const path, const char* const data, const std::size_t size) noexcept {
+    mutexLock(&g_lock);
+    bool written = false;
+    if (connect()) {
+        char mode[4] = "ab";
+        std::uint32_t id = 0;
+        if (transact(Request{fopen_command, mode, sizeof(mode), &id, sizeof(id), path, std::strlen(path) + 1, nullptr, 0})
+                == 0
+            && id != 0) {
+            struct Body {
+                std::uint64_t size;
+                std::uint64_t count;
+                std::uint32_t id;
+            } body{1, size, id};
+            std::uint64_t put = 0;
+            written = transact(Request{fwrite_command, &body, sizeof(body), &put, sizeof(put), data, size, nullptr, 0}) == 0
+                && put == size;
+            static_cast<void>(transact(Request{fclose_command, &id, sizeof(id), nullptr, 0, nullptr, 0, nullptr, 0}));
+        }
+        disconnect();
     }
+    mutexUnlock(&g_lock);
+    return written;
 }
 
 std::vector<std::string> directories(const char* const path) {

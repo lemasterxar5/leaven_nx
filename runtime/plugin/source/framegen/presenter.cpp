@@ -7,6 +7,7 @@
 #include "../limiter.hpp"
 #include "../link.hpp"
 #include "../nv_session.hpp"
+#include "../runtime_log.hpp"
 #include "frame_gen.hpp"
 #include "gpu.hpp"
 #include "virtual_window.hpp"
@@ -136,6 +137,11 @@ std::atomic<std::uint32_t> g_gen_time_us{};
 std::atomic<std::uint32_t> g_gen_time_max_us{};
 std::atomic<std::uint32_t> g_upscale_time_us{};
 std::atomic<std::uint64_t> g_missed{};
+// Generated frames presented, and the game thread's last look at the count.
+std::atomic<std::uint64_t> g_generated_presents{};
+std::uint64_t g_generated_seen{};
+std::uint64_t g_generated_seen_ns{};
+std::uint32_t g_generated_milli{};
 // renut_lsfg_check: read-backs and their counts.
 std::unique_ptr<Block> g_check_block;
 std::uint32_t g_check_bytes{};
@@ -470,6 +476,7 @@ void run_frame(const Frame& frame) noexcept {
             static_cast<void>(g_chain.sync_wait(acquire_sync.as<nvn::Sync>(), UINT64_MAX));
             submit_nvn(frame.queue, g_bridge.present_from(index, static_cast<std::uint32_t>(target)), false);
             present_texture(frame.queue, frame.window, target);
+            g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         }
     }
     if (frame.upscale) {
@@ -569,6 +576,73 @@ void read_control() noexcept {
     }
 }
 
+[[nodiscard]] const char* state_word(const protocol::RuntimeState state) noexcept {
+    switch (state) {
+    case protocol::RuntimeState::active:
+        return "active";
+    case protocol::RuntimeState::warming:
+        return "warming";
+    case protocol::RuntimeState::bypass:
+        return "bypass";
+    default:
+        return "unavailable";
+    }
+}
+
+// The runtime log: every change of what the runtime does, and while it is
+// enabled a line of counts every ten seconds.
+void log_status(const protocol::StatusBlock& status, const Build& build) noexcept {
+    if (!runtime_log::enabled()) {
+        return;
+    }
+    struct Seen {
+        protocol::RuntimeState state{protocol::RuntimeState::unavailable};
+        GenerationMode mode{GenerationMode::off};
+        std::uint8_t enabled{0xff};
+        std::uint32_t textures{};
+        std::uint32_t width{};
+        std::uint32_t height{};
+        bool docked{};
+        bool upscale{};
+        const char* failure{};
+    };
+    static Seen seen;
+    static std::uint64_t next_counts_ns = 0;
+    const bool upscale = (status.flags & protocol::status_upscale_active) != 0;
+    const Seen now_seen{status.state, status.active_mode, g_control.enabled, g_map.texture_count, build.width,
+        build.height, (status.flags & protocol::status_docked) != 0, upscale, g_failure};
+    if (now_seen.state != seen.state || now_seen.mode != seen.mode || now_seen.enabled != seen.enabled
+        || now_seen.textures != seen.textures || now_seen.width != seen.width || now_seen.height != seen.height
+        || now_seen.docked != seen.docked || now_seen.upscale != seen.upscale
+        || std::strcmp(now_seen.failure, seen.failure != nullptr ? seen.failure : "") != 0) {
+        seen = now_seen;
+        const std::string_view mode_text = protocol::mode_name(status.active_mode);
+        runtime_log::line("lsfg switch: %s, enabled %u, mode %.*s, %s, window %u textures%s %ux%u fmt %u, "
+                          "generator %ux%u, Mako %s, '%s'",
+            state_word(status.state), static_cast<unsigned>(g_control.enabled), static_cast<int>(mode_text.size()),
+            mode_text.data(), now_seen.docked ? "docked" : "handheld", static_cast<unsigned>(g_map.texture_count),
+            virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window)) ? " (virtual)" : "",
+            static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
+            static_cast<unsigned>(status.swapchain_format), static_cast<unsigned>(build.width),
+            static_cast<unsigned>(build.height), upscale ? "on" : "off", g_failure);
+    }
+    const std::uint64_t now = now_ns();
+    if (g_control.enabled != 0 && now >= next_counts_ns) {
+        next_counts_ns = now + 10'000'000'000ULL;
+        runtime_log::line("lsfg switch: real %u.%01u fps, generated %u.%01u fps, presented %u.%01u fps (NX-FPS %u), "
+                          "%llu generated in all, gen %u us (max %u), late %llu, A/B %u/%u same, refresh %u Hz",
+            status.real_fps_millis / 1000U, (status.real_fps_millis % 1000U) / 100U,
+            status.generated_fps_millis / 1000U, (status.generated_fps_millis % 1000U) / 100U,
+            status.present_fps_millis / 1000U, (status.present_fps_millis % 1000U) / 100U,
+            static_cast<unsigned>(limiter::presented_fps()),
+            static_cast<unsigned long long>(g_generated_presents.load(std::memory_order_relaxed)),
+            status.generation_time_avg_us, status.generation_time_max_us,
+            static_cast<unsigned long long>(status.missed_deadlines),
+            static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks),
+            static_cast<unsigned>(limiter::current_refresh()));
+    }
+}
+
 void publish(const GenerationMode mode, const Build& build, const bool upscale) noexcept {
     protocol::StatusBlock status;
     status.abi_version = protocol::abi_version;
@@ -586,8 +660,25 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     const double average = g_pacing.average_ns();
     const std::uint32_t real_milli = average > 0.0 ? static_cast<std::uint32_t>(1e12 / average) : 0U;
     status.real_fps_millis = real_milli;
-    status.present_fps_millis = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U
-                                                              : real_milli * (build.generate ? build.generated + 1U : 1U);
+    // Generated frames presented per second, measured over at least a second.
+    {
+        const std::uint64_t now = now_ns();
+        const std::uint64_t count = g_generated_presents.load(std::memory_order_relaxed);
+        if (g_generated_seen_ns == 0) {
+            g_generated_seen_ns = now;
+            g_generated_seen = count;
+        } else if (now - g_generated_seen_ns >= 1'000'000'000ULL) {
+            g_generated_milli = static_cast<std::uint32_t>(
+                (count - g_generated_seen) * 1'000'000'000'000ULL / (now - g_generated_seen_ns));
+            g_generated_seen = count;
+            g_generated_seen_ns = now;
+        }
+    }
+    status.generated_fps_millis = g_generated_milli;
+    // NX-FPS counts every present that reaches it, generated ones included;
+    // without it, the real and the generated frames counted here.
+    status.present_fps_millis
+        = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U : real_milli + g_generated_milli;
     status.generation_time_avg_us = g_gen_time_us.load();
     status.generation_time_max_us = g_gen_time_max_us.load();
     status.missed_deadlines = g_missed.load();
@@ -620,6 +711,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     std::memcpy(status.message.data(), g_failure, length);
     status.message_size = static_cast<std::uint16_t>(length);
     link::write_status(status);
+    log_status(status, build);
 }
 
 void deactivate() noexcept {

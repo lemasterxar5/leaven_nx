@@ -7,6 +7,7 @@
 #include "game_heap.hpp"
 #include "imports.hpp"
 #include "limiter.hpp"
+#include "runtime_log.hpp"
 #include "link.hpp"
 #include "nv_session.hpp"
 #include "nvn_hooks.hpp"
@@ -250,6 +251,10 @@ int main() {
         SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
     }
     register_exit();
+    // The runtime's own log while the game runs, with SaltyNX's log.flag.
+    lsfg::plugin::runtime_log::enable(flag_present("sdmc:/SaltySD/flags/log.flag"));
+    lsfg::plugin::runtime_log::line("lsfg switch: runtime log for %016llX", static_cast<unsigned long long>(title_id));
+
     // NX-FPS starts after the plugins: map the shared memory now, while the
     // core's session is ours, and look for its block when it is needed.
     SaltySDCore_printf("lsfg switch: SaltyNX's shared memory %s\n",

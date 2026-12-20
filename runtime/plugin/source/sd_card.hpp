@@ -11,6 +11,7 @@
 // written for std::fopen (the shader cache) works unchanged while the scope
 // lives. SaltySD takes one session at a time: keep scopes short.
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -33,5 +34,9 @@ private:
 
 // The names of the directories in path (no "." or ".."). Needs a Scope.
 [[nodiscard]] std::vector<std::string> directories(const char* path);
+
+// Appends size bytes to the file at path (created if missing) in a session of
+// its own; waits for a Scope in use. False if SaltySD is busy or refuses.
+[[nodiscard]] bool append(const char* path, const char* data, std::size_t size) noexcept;
 
 } // namespace lsfg::plugin::sd_card

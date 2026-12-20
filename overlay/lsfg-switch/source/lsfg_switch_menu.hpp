@@ -417,9 +417,12 @@ public:
         }
         std::snprintf(status_[0], sizeof(status_[0]), "%s, %s, %s", state_text(status.state),
             std::string(protocol::mode_name(status.active_mode)).c_str(), (status.flags & protocol::status_docked) != 0 ? "docked" : "handheld");
-        std::snprintf(status_[1], sizeof(status_[1]), "Real %.1f fps  presented %.1f fps  %u Hz",
-            static_cast<double>(status.real_fps_millis) / 1000.0, static_cast<double>(status.present_fps_millis) / 1000.0,
-            static_cast<unsigned>(status.output_refresh_hz));
+        // Generated frames counted apart; presented is NX-FPS's count, which
+        // takes in every frame that reaches the display, the generated too.
+        std::snprintf(status_[1], sizeof(status_[1]), "Real %.1f + gen %.1f = %.1f fps, %u Hz",
+            static_cast<double>(status.real_fps_millis) / 1000.0,
+            static_cast<double>(status.generated_fps_millis) / 1000.0,
+            static_cast<double>(status.present_fps_millis) / 1000.0, static_cast<unsigned>(status.output_refresh_hz));
         std::snprintf(status_[2], sizeof(status_[2]), "Gen %u.%02u ms (max %u.%02u) at %ux%u, %u barriers%s",
             status.generation_time_avg_us / 1000U, (status.generation_time_avg_us % 1000U) / 10U,
             status.generation_time_max_us / 1000U, (status.generation_time_max_us % 1000U) / 10U,
