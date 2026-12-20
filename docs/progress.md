@@ -84,3 +84,5 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
 - [x] Status Monitor: 60 fps (30 reales + 30 generados), generación ~6.3 ms a 1280x720.
 - [~] Generados al derecho (shader de presentación invertido en Y): corregido, sin probar.
 - [ ] Mako: provoca el fallo de imagen; aparcado, no descartado.
+
+- 2026-12-20 (Batman, portátil): la interpolación mide bien (generado a 5,7 / 6,1 de los reales, 10,3 entre reales); el parpadeo y las caídas vienen de que el juego no aguanta 30 reales (27,4) con la GPU al 88 % a 384 MHz más 6,3 ms de LSFG a 720 líneas. Presentar desde un hilo propio (como renut) rompe el acquire del juego (crash NvRmSyncWait), revertido. La generación ya no bloquea el hilo del juego (se presenta en su siguiente acquire) y el generador en portátil pasa a 540 líneas por defecto. Pendiente de probar en consola.
