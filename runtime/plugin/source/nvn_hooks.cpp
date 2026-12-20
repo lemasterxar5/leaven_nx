@@ -532,6 +532,7 @@ void queue_submit_commands(
     framegen::lock_queue();
     original(queue, count, handles);
     framegen::unlock_queue();
+    framegen::poll();
 
     const Observe observe;
     observe->timeline.on_submit(now());
@@ -569,6 +570,7 @@ void queue_flush(Queue* const queue) noexcept {
     framegen::lock_queue();
     original(queue);
     framegen::unlock_queue();
+    framegen::poll();
 }
 
 void window_set_crop(Window* const window, const int x, const int y, const int width, const int height) noexcept {

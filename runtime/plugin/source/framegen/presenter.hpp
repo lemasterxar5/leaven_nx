@@ -65,6 +65,10 @@ void on_crop(const nvn::Window* window, CropRect crop) noexcept;
 // Hands a real frame to the present thread. texture is the index the game
 // presents: with a virtual window, one of its own textures.
 void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
+
+// From the game's NVN calls on its present thread: moves a pending frame on
+// (generation, then presents) without waiting.
+void poll() noexcept;
 // Waits until the present thread has finished with the window.
 void before_draw() noexcept;
 // Waits for everything in flight, then puts the interval, crop, limiter and

@@ -376,7 +376,9 @@ bool gpu_wait(nvn::Sync* const sync) noexcept {
 
 // A frame whose generation is on the GPU and whose presents wait for the
 // game's next acquire.
+enum class Phase : std::uint8_t { captured, generating };
 struct Pending {
+    Phase phase{};
     Frame frame;
     bool shown{};
     bool checking{};
@@ -387,7 +389,6 @@ Pending g_pending{};
 bool g_pending_valid{};
 
 void run_frame(const Frame& frame) noexcept {
-    const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
 
     // The real frame out of the window texture. With draw-into-history the
@@ -396,10 +397,17 @@ void run_frame(const Frame& frame) noexcept {
     stage(10);
     submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true);
     stage(11);
-    if (!gpu_wait(g_bridge.sync())) {
-        present_texture(frame.queue, frame.window, frame.texture);
-        return;
-    }
+    // Not waited for: the copy is queued behind the game's whole frame, and
+    // waiting held the game's thread up to 30 ms (all of the real frames
+    // over 40 ms). The generation goes to the GPU once the copy is done,
+    // seen from the game's next NVN calls (poll) or at its next present.
+    g_pending = Pending{Phase::captured, frame, false, false, false, capture};
+    g_pending_valid = true;
+}
+
+void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
+    const std::uint32_t opts = frame.optimizations;
+    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     stage(12);
 
     const CropRect crop = g_bridge.crop();
@@ -510,7 +518,7 @@ void run_frame(const Frame& frame) noexcept {
     // the game's own thread still (presenting from another thread broke the
     // game's acquire).
     g_gpu.submit(false);
-    g_pending = Pending{frame, shown, checking, checked_input, capture};
+    g_pending = Pending{Phase::generating, frame, shown, checking, checked_input, capture};
     g_pending_valid = true;
 }
 
@@ -530,13 +538,37 @@ void max_per_second(const protocol::DiagCounter counter, std::uint32_t& worst, s
 
 void finish_frame_body() noexcept;
 
-void finish_frame() noexcept {
-    if (!g_pending_valid) {
+// Moves the pending frame on: generation once the capture is done, the
+// presents once the generation is. block: wait for each (bounded).
+bool g_advancing{};
+const void* g_present_thread{};
+
+void advance(const bool block) noexcept {
+    if (!g_pending_valid || g_advancing) {
         return;
     }
+    g_advancing = true;
     const std::uint64_t begin = now_ns();
-    finish_frame_body();
+    if (g_pending.phase == Phase::captured) {
+        const int state = g_chain.sync_wait(g_bridge.sync(), 0);
+        const bool done = state == 0 || state == 1;
+        if (done || (block && gpu_wait(g_bridge.sync()))) {
+            g_pending_valid = false;
+            generate_frame(g_pending.frame, g_pending.capture);
+        } else if (block) {
+            g_pending_valid = false;
+            present_texture(g_pending.frame.queue, g_pending.frame.window, g_pending.frame.texture);
+        }
+    }
+    if (g_pending_valid && g_pending.phase == Phase::generating && (block || g_gpu.current_done())) {
+        finish_frame_body();
+    }
     g_hook_ns += now_ns() - begin;
+    g_advancing = false;
+}
+
+void finish_frame() noexcept {
+    advance(true);
 }
 
 void finish_frame_body() noexcept {
@@ -1286,6 +1318,7 @@ bool planned(const nvn::Window* const window) noexcept {
                 link::count(protocol::diag_heap_short);
             }
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
+            finish_frame();
             request_build(wanted);
         }
         if (++g_frames % status_period == 0) {
@@ -1398,6 +1431,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // the same window, and NVN's window is not safe across threads (Batman
     // crashed in its acquire, NvRmSyncWait). The worker only builds.
     link::count(protocol::diag_frames_submitted);
+    g_present_thread = armGetTls();
     finish_frame();
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
@@ -1413,11 +1447,20 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     }
 }
 
+void poll() noexcept {
+    if (g_pending_valid && armGetTls() == g_present_thread) {
+        advance(false);
+        if (g_gpu.timed_out()) {
+            abandon();
+        }
+    }
+}
+
 void before_draw() noexcept {
     if (!g_thread_started) {
         return;
     }
-    finish_frame();
+    poll();
     wait_idle();
     g_last_idle_ns = now_ns();
 }

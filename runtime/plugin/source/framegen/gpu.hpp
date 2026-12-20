@@ -55,7 +55,11 @@ public:
     void submit(bool wait) noexcept;
     // Waits for everything submitted.
     void idle() noexcept;
-    // Waits (bounded) for the last submit's fence.
+    // Whether the last submit's fence has signaled, without waiting.
+    [[nodiscard]] bool current_done() noexcept {
+        return !fence_used_[current_] || dkFenceWait(&fences_[current_], 0) == DkResult_Success;
+    }
+        // Waits (bounded) for the last submit's fence.
     void wait_current() noexcept {
         if (fence_used_[current_]) {
             wait_fence(fences_[current_]);
