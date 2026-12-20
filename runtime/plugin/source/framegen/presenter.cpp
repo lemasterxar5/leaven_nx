@@ -374,8 +374,19 @@ bool gpu_wait(nvn::Sync* const sync) noexcept {
     return false;
 }
 
+// A frame whose generation is on the GPU and whose presents wait for the
+// game's next acquire.
+struct Pending {
+    Frame frame;
+    bool shown{};
+    bool checking{};
+    bool checked_input{};
+    std::uint32_t capture{};
+};
+Pending g_pending{};
+bool g_pending_valid{};
+
 void run_frame(const Frame& frame) noexcept {
-    const auto texture = static_cast<std::uint32_t>(frame.texture);
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
 
@@ -494,7 +505,31 @@ void run_frame(const Frame& frame) noexcept {
             Rect{0, 0, width, height});
     }
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
-    g_gpu.submit(true);
+    // Not waited for here: the game goes on drawing while the GPU generates,
+    // and the presents follow at the game's next acquire (finish_frame), on
+    // the game's own thread still (presenting from another thread broke the
+    // game's acquire).
+    g_gpu.submit(false);
+    g_pending = Pending{frame, shown, checking, checked_input, capture};
+    g_pending_valid = true;
+}
+
+void finish_frame() noexcept {
+    if (!g_pending_valid) {
+        return;
+    }
+    g_pending_valid = false;
+    const Frame frame = g_pending.frame;
+    bool shown = g_pending.shown;
+    const bool checking = g_pending.checking;
+    const bool checked_input = g_pending.checked_input;
+    const std::uint32_t capture = g_pending.capture;
+    const auto texture = static_cast<std::uint32_t>(frame.texture);
+    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
+    const CropRect crop = g_bridge.crop();
+    stage(17);
+    g_gpu.wait_current();
+    stage(18);
 
     if (gen != nullptr) {
         const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(2);
@@ -943,6 +978,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 }
 
 void deactivate() noexcept {
+    finish_frame();
     wait_idle();
     if (g_active_window != nullptr) {
         g_chain.set_interval(g_active_window, g_game_interval);
@@ -1305,6 +1341,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     // the same window, and NVN's window is not safe across threads (Batman
     // crashed in its acquire, NvRmSyncWait). The worker only builds.
     link::count(protocol::diag_frames_submitted);
+    finish_frame();
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
@@ -1323,6 +1360,7 @@ void before_draw() noexcept {
     if (!g_thread_started) {
         return;
     }
+    finish_frame();
     wait_idle();
     g_last_idle_ns = now_ns();
 }

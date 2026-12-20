@@ -55,7 +55,13 @@ public:
     void submit(bool wait) noexcept;
     // Waits for everything submitted.
     void idle() noexcept;
-    [[nodiscard]] bool timed_out() const noexcept {
+    // Waits (bounded) for the last submit's fence.
+    void wait_current() noexcept {
+        if (fence_used_[current_]) {
+            wait_fence(fences_[current_]);
+        }
+    }
+        [[nodiscard]] bool timed_out() const noexcept {
         return timed_out_;
     }
 
