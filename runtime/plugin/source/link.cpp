@@ -16,8 +16,12 @@ namespace lsfg::plugin::link {
 namespace {
 
 constexpr std::size_t salty_shared_size = 0x1000;
+// SaltyNX keeps the first 4 bytes of its shared memory for itself (the
+// display's refresh at byte 1) yet hands out offset 0 to the first
+// reservation: the block starts past them.
+constexpr std::size_t salty_header_size = 8;
 constexpr std::size_t reservation_size
-    = sizeof(protocol::LinkBlock) + alignof(protocol::LinkBlock) - 1;
+    = salty_header_size + sizeof(protocol::LinkBlock) + alignof(protocol::LinkBlock) - 1;
 
 SharedMemory g_memory{};
 protocol::LinkBlock* g_link{};
@@ -43,7 +47,8 @@ bool prepare() noexcept {
         return false;
     }
     const auto base = reinterpret_cast<std::uintptr_t>(shmemGetAddr(&g_memory));
-    const std::uintptr_t aligned = (base + static_cast<std::uintptr_t>(offset) + alignof(protocol::LinkBlock) - 1)
+    const std::uintptr_t aligned
+        = (base + static_cast<std::uintptr_t>(offset) + salty_header_size + alignof(protocol::LinkBlock) - 1)
         & ~(static_cast<std::uintptr_t>(alignof(protocol::LinkBlock)) - 1);
     if (aligned + sizeof(protocol::LinkBlock) > base + salty_shared_size) {
         shmemClose(&g_memory);
