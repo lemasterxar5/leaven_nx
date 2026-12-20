@@ -126,6 +126,7 @@ void NvnBridge::destroy() noexcept {
     storage_ = nullptr;
     capture_commands_ = {};
     present_commands_ = {};
+    restore_commands_ = {};
 }
 
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
@@ -278,6 +279,10 @@ bool NvnBridge::record() noexcept {
             copy(commands, window_[texture], nullptr, &crop, captures_[capture].texture.bytes.data(), nullptr,
                 &crop_at_origin, 0);
             capture_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+            copy(commands, captures_[capture].texture.bytes.data(), nullptr, &crop_at_origin, window_[texture], nullptr,
+                &crop, 0);
+            restore_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
         for (std::uint32_t output = 0; output < max_outputs; ++output) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);

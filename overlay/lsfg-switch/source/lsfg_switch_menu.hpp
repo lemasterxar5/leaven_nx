@@ -545,7 +545,7 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(counters[protocol::diag_texel_real]),
             static_cast<unsigned>(counters[protocol::diag_texel_generated]),
             static_cast<unsigned>(counters[protocol::diag_window_format]));
-        std::fprintf(file, "capture row: left 0x%08x right 0x%08x, up 0x%08x; crop %ux%u\n",
+        std::fprintf(file, "capture row: left 0x%08x right 0x%08x, generated left 0x%08x; crop %ux%u\n",
             static_cast<unsigned>(counters[protocol::diag_texel_capture_left]),
             static_cast<unsigned>(counters[protocol::diag_texel_capture_right]),
             static_cast<unsigned>(counters[protocol::diag_texel_capture_up]),

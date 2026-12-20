@@ -464,9 +464,12 @@ void run_frame(const Frame& frame) noexcept {
             for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
                 // Into the game's crop, as the real frame is: the window
                 // shows only that rectangle.
-                if (has(opts, protocol::opt_blit_copies) || !frame.upscale) {
-                    g_gpu.blit(commands, gen->generated(index), Rect{0, 0, config.width, config.height},
-                        g_bridge.output(index), real_rect);
+                // Drawn, not blitted: the 2D engine's writes into the
+                // pitch-linear outputs never showed (the real one read the
+                // same texel in every scene).
+                if (!frame.upscale) {
+                    g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
+                        config.height, g_bridge.output(index), real_rect.width, real_rect.height);
                 } else {
                     g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
                         config.height, g_bridge.output(index), width, height);
@@ -479,10 +482,6 @@ void run_frame(const Frame& frame) noexcept {
     if (frame.upscale) {
         g_gpu.blit(commands, g_upscaled->image(), Rect{0, 0, width, height}, g_bridge.output(real_output),
             Rect{0, 0, width, height});
-    } else if (shown) {
-        // The game's texture takes the first generated frame: the real one
-        // goes out of an output into a texture acquired after that present.
-        g_gpu.blit(commands, *real, real_rect, g_bridge.output(real_output), real_rect);
     }
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
     g_gpu.submit(true);
@@ -535,7 +534,7 @@ void run_frame(const Frame& frame) noexcept {
             link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, x, y));
             link::set(protocol::diag_texel_capture_left, g_bridge.capture_texel(capture, x / 2U, y));
             link::set(protocol::diag_texel_capture_right, g_bridge.capture_texel(capture, x + x / 2U, y));
-            link::set(protocol::diag_texel_capture_up, g_bridge.capture_texel(capture, x, y / 2U));
+            link::set(protocol::diag_texel_capture_up, g_bridge.output_texel(0, x / 2U, y));
             link::set(protocol::diag_crop_size, (static_cast<std::uint32_t>(crop.width) << 16U)
                     | (static_cast<std::uint32_t>(crop.height) & 0xFFFFU));
         }
@@ -560,7 +559,11 @@ void run_frame(const Frame& frame) noexcept {
                 break;
             }
             stage(16);
-            submit_nvn(frame.queue, g_bridge.present_from(output, static_cast<std::uint32_t>(target)), false);
+            // The real frame straight from the capture NVN made (not upscaled).
+            const std::uint64_t copy = output == real_output && !frame.upscale
+                ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
+                : g_bridge.present_from(output, static_cast<std::uint32_t>(target));
+            submit_nvn(frame.queue, copy, false);
             present_texture(frame.queue, frame.window, target);
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);

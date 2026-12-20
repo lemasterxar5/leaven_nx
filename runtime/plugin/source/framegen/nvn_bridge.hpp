@@ -132,6 +132,11 @@ public:
     [[nodiscard]] std::uint64_t present_from(std::uint32_t output, std::uint32_t texture) const noexcept {
         return present_commands_[output][texture];
     }
+    // capture -> window texture, back into the game's crop: the real frame
+    // as NVN copied it out, with no deko3d step in between.
+    [[nodiscard]] std::uint64_t restore_from(std::uint32_t capture, std::uint32_t texture) const noexcept {
+        return restore_commands_[capture][texture];
+    }
 
     [[nodiscard]] nvn::Sync* sync() noexcept {
         return sync_.as<nvn::Sync>();
@@ -176,6 +181,7 @@ private:
     std::uint32_t window_count_{};
     std::array<std::array<std::uint64_t, max_window_textures>, captures> capture_commands_{};
     std::array<std::array<std::uint64_t, max_window_textures>, max_outputs> present_commands_{};
+    std::array<std::array<std::uint64_t, max_window_textures>, captures> restore_commands_{};
     std::uint32_t width_{};
     std::uint32_t height_{};
     std::uint32_t stride_{};
