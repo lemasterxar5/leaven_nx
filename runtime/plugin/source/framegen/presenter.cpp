@@ -169,7 +169,6 @@ int g_game_interval{1};
 int g_applied_interval{0};
 int g_pace_interval{1};       // refreshes each present stays on screen
 std::uint32_t g_pace_shown{60}; // frames shown per second at that pace    // the present interval the runtime set, 0 none
-bool g_half_base{};           // a 60-base mode the game runs at 30: paced as 30
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
 bool g_crop_owned{};
@@ -1509,25 +1508,33 @@ bool planned(const nvn::Window* const window) noexcept {
     if (!g_active && dock_settling) {
         return false;
     }
-    // Every present, generated or real, stays on screen for the same time:
-    // refresh / (real fps x frames per real frame) refreshes. A present
-    // interval of 1 on a 120 Hz display showed a 30 fps game's generated
-    // frame for 8 ms and the real one for 25 ms, and generation could not
-    // be seen (Batman in the dock). A 60-base mode the game cannot hold is
-    // paced as 30 (hysteresis 42/52 fps).
+    // The real frames doubled, whatever their rate (50 real: 100 shown): each
+    // present stays as many refreshes as fit in half the game's own frame
+    // time (its work, without the waits for the display, so a paced game is
+    // not taken for a slow one): 1 refresh at 50 fps on 120 Hz, 2 at 30 fps
+    // on 120 Hz (1 showed a generated frame 8 ms and the real one 25 ms),
+    // 1 on 60 Hz. 3% of slack, and a new interval holds 30 frames first.
     {
-        const policy::ModeInfo mode_info = policy::info(mode);
-        if (mode_info.base_fps < 60U) {
-            g_half_base = false;
-        } else if (g_real_milli != 0 && g_real_milli < 42'000U) {
-            g_half_base = true;
-        } else if (g_real_milli > 52'000U) {
-            g_half_base = false;
+        const std::uint32_t multiplier = std::max<std::uint32_t>(policy::info(mode).multiplier, 1U);
+        const std::uint32_t potential = g_auto.fps_milli() != 0 ? g_auto.fps_milli() : g_real_milli;
+        std::uint32_t wanted = 1;
+        if (potential != 0) {
+            const std::uint64_t ratio_milli = std::uint64_t{refresh} * 1'000'000ULL * 103ULL / 100ULL
+                / (std::uint64_t{potential} * multiplier);
+            wanted = static_cast<std::uint32_t>(std::clamp<std::uint64_t>(ratio_milli / 1000ULL, 1ULL, 4ULL));
         }
-        const std::uint32_t base = g_half_base ? 30U : std::max<std::uint32_t>(mode_info.base_fps, 30U);
-        const std::uint32_t shown = base * std::max<std::uint32_t>(mode_info.multiplier, 1U);
-        g_pace_shown = shown;
-        g_pace_interval = static_cast<int>(std::clamp<std::uint32_t>((refresh + shown / 2U) / shown, 1U, 4U));
+        static std::uint32_t candidate = 1;
+        static std::uint32_t held = 0;
+        if (wanted == static_cast<std::uint32_t>(g_pace_interval)) {
+            held = 0;
+        } else if (wanted != candidate) {
+            candidate = wanted;
+            held = 1;
+        } else if (++held >= 30U) {
+            g_pace_interval = static_cast<int>(wanted);
+            held = 0;
+        }
+        g_pace_shown = refresh / static_cast<std::uint32_t>(g_pace_interval);
     }
     if (g_active && g_applied_interval != g_pace_interval) {
         set_pace(g_active_window, g_pace_interval);
@@ -1577,6 +1584,9 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     g_hook_ns = 0;
     submit_frame_body(queue, window, texture);
     g_hook_ns += now_ns() - begin;
+    // The game's own work starts again here: the waits for the display in
+    // the presents above are not its frame time.
+    g_last_idle_ns = now_ns();
 }
 
 void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
