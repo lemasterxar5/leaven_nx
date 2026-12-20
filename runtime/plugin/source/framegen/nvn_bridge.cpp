@@ -131,8 +131,9 @@ void NvnBridge::destroy() noexcept {
 
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
     const nvn::Texture* const* const window_textures, const std::uint32_t texture_count, const CropRect crop,
-    const char*& why) noexcept {
+    const char*& why, const std::uint32_t format) noexcept {
     destroy();
+    format_ = format != 0 ? format : nvn_format_rgba8;
     if (!procs.complete()) {
         why = "the game's NVN lacks an entry point the bridge needs";
         return false;
@@ -202,7 +203,7 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         fn<TexBuilderDevice>(procs_.texture_builder_set_device)(tb, procs_.device);
         fn<TexBuilderInt>(procs_.texture_builder_set_flags)(tb, texture_flags_linear);
         fn<TexBuilderInt>(procs_.texture_builder_set_target)(tb, texture_target_2d);
-        fn<TexBuilderInt>(procs_.texture_builder_set_format)(tb, static_cast<int>(nvn_format_rgba8));
+        fn<TexBuilderInt>(procs_.texture_builder_set_format)(tb, static_cast<int>(format_));
         fn<TexBuilderSize2D>(procs_.texture_builder_set_size_2d)(tb, static_cast<int>(width), static_cast<int>(height));
         fn<TexBuilderStride>(procs_.texture_builder_set_stride)(tb, static_cast<std::ptrdiff_t>(stride_));
         fn<TexBuilderStorage>(procs_.texture_builder_set_storage)(tb, pool_.bytes.data(), static_cast<std::ptrdiff_t>(shared.offset));

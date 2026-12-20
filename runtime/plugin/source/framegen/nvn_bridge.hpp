@@ -90,7 +90,7 @@ public:
     // Shared images at the window's size, and the copies between them and
     // each window texture, recorded once.
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
-        const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why) noexcept;
+        const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0) noexcept;
     void destroy() noexcept;
 
     [[nodiscard]] bool valid() const noexcept {
@@ -157,6 +157,10 @@ private:
     NvnProcs procs_{};
     DkDevice dk_{};
     void* storage_{};
+    // The NVN format of the shared images: the window's, so the copies
+    // between them convert nothing (RGBA8 into a window of format 154
+    // copied nothing in Batman).
+    std::uint32_t format_{nvn_format_rgba8};
     std::size_t storage_size_{};
     DkMemBlock dk_memory_{};
     NvnObject pool_;

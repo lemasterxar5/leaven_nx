@@ -243,8 +243,9 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             }
         }
         const char* why = nullptr;
+        link::set(protocol::diag_window_format, map.textures[0].format);
         if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
-                count, crop, why)) {
+                count, crop, why, map.textures[0].format)) {
             g_failure = why;
             return;
         }
