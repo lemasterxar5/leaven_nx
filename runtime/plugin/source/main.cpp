@@ -130,7 +130,7 @@ bool g_run_coexistence_probe{};
 // Whatever happens to the game, the refresh and FPSLocker's lock go back.
 void restore_on_exit() {
     lsfg::plugin::framegen::drain();
-    lsfg::plugin::limiter::release();
+    lsfg::plugin::limiter::release(lsfg::plugin::framegen::docked());
 }
 
 void register_exit() noexcept {

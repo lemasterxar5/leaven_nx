@@ -34,7 +34,7 @@ namespace lsfg::plugin::limiter {
 // remembers what was there before.
 void engage(std::uint32_t output_fps, bool docked, bool display_sync) noexcept;
 // Puts back the lock and the refresh engage() found (exit, HOME, generation off).
-void release() noexcept;
+void release(bool docked) noexcept;
 [[nodiscard]] bool engaged() noexcept;
 
 // FPSLocker's limiter alone, when generation is off (0: no limit).

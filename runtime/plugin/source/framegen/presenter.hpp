@@ -84,6 +84,9 @@ void before_draw() noexcept;
 // refresh back (swapchain rebuild, HOME, dock change, exit).
 void drain() noexcept;
 
+// Whether the console is docked now.
+[[nodiscard]] bool docked() noexcept;
+
 // The queue lock every queue call takes.
 void lock_queue() noexcept;
 void unlock_queue() noexcept;

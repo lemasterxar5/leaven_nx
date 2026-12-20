@@ -1143,7 +1143,7 @@ void deactivate() noexcept {
     g_crop_owned = false;
     g_active = false;
     g_active_window = nullptr;
-    limiter::release();
+    limiter::release(docked_now());
     if (g_gen) {
         g_gen->reset();
     }
@@ -1303,6 +1303,13 @@ bool planned(const nvn::Window* const window) noexcept {
     const bool docked = docked_now();
     const bool dock_changed = docked != g_docked;
     g_docked = docked;
+    // The display switches over for a moment after docking; a refresh set
+    // meanwhile went to the console's own screen. Frames wait for it.
+    static std::uint64_t dock_since = 0;
+    if (dock_changed || dock_since == 0) {
+        dock_since = now;
+    }
+    const bool dock_settling = docked && now - dock_since < 3'000'000'000ULL;
     const std::uint32_t refresh = docked ? g_control.docked_refresh_hz : 60U;
 
     GenerationMode mode = GenerationMode::off;
@@ -1438,6 +1445,9 @@ bool planned(const nvn::Window* const window) noexcept {
         }
     }
 
+    if (!g_active && dock_settling) {
+        return false;
+    }
     if (!g_active) {
         g_active_window = const_cast<nvn::Window*>(window);
         g_chain.set_interval(g_active_window, 1);
@@ -1604,6 +1614,10 @@ void drain() noexcept {
         deactivate();
     }
     wait_all();
+}
+
+bool docked() noexcept {
+    return docked_now();
 }
 
 void lock_queue() noexcept {

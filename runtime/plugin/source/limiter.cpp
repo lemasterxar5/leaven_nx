@@ -11,6 +11,7 @@
 
 #include <switch.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -46,6 +47,7 @@ bool g_set_refresh{};
 std::uint8_t g_saved_locked{};
 std::uint8_t g_saved_locked_docked{};
 std::uint32_t g_saved_refresh{};
+bool g_engaged_docked{};
 
 [[nodiscard]] std::uint8_t read(const std::size_t offset) noexcept {
     return reinterpret_cast<volatile std::uint8_t*>(g_block)[offset];
@@ -158,8 +160,12 @@ bool get_refresh(std::uint32_t& hz) noexcept {
     return hz != 0;
 }
 
-void engage(const std::uint32_t output_fps, const bool docked, const bool display_sync) noexcept {
+void engage(std::uint32_t output_fps, const bool docked, const bool display_sync) noexcept {
     static_cast<void>(attach());
+    // The console's own screen runs at 60: nothing above it in handheld.
+    if (!docked) {
+        output_fps = std::min<std::uint32_t>(output_fps, 60U);
+    }
     const auto fps = static_cast<std::uint8_t>(output_fps > 255 ? 255 : output_fps);
     if (!g_engaged) {
         if (g_block != nullptr) {
@@ -169,10 +175,12 @@ void engage(const std::uint32_t output_fps, const bool docked, const bool displa
         g_saved_refresh = 0;
         static_cast<void>(get_refresh(g_saved_refresh));
         g_engaged = true;
+        g_engaged_docked = docked;
     }
+    // Only the lock of the mode the console is in: the docked lock written in
+    // handheld (or the other way) carried 120 to the console's own screen.
     if (g_block != nullptr) {
-        write(offset_fps_locked, fps);
-        write(offset_fps_locked_docked, fps);
+        write(docked ? offset_fps_locked_docked : offset_fps_locked, fps);
     }
     // Display Sync follows the lock by itself; otherwise the refresh is ours.
     const bool synced = g_block != nullptr && display_sync
@@ -182,7 +190,7 @@ void engage(const std::uint32_t output_fps, const bool docked, const bool displa
     }
 }
 
-void release() noexcept {
+void release(const bool docked) noexcept {
     if (!g_engaged) {
         return;
     }
@@ -191,7 +199,10 @@ void release() noexcept {
         write(offset_fps_locked_docked, g_saved_locked_docked);
     }
     if (g_set_refresh) {
-        static_cast<void>(set_refresh(g_saved_refresh != 0 ? g_saved_refresh : 60U));
+        // The refresh saved belongs to the display of the engage: after a dock
+        // change it is the other display's, and the console's screen gets 60.
+        const std::uint32_t back = docked == g_engaged_docked && g_saved_refresh != 0 ? g_saved_refresh : 60U;
+        static_cast<void>(set_refresh(docked ? back : std::min<std::uint32_t>(back, 60U)));
     }
     g_set_refresh = false;
     g_engaged = false;
