@@ -308,7 +308,11 @@ enum DiagCounter : std::uint32_t {
     // Shader cache files read into memory at game start, and their KiB.
     diag_preload_files,
     diag_preload_kib,
-    diag_count_ = 44,
+    // Waits on the GPU or the worker that ran out of time (generation is
+    // then given up), and the worker's last step (worker_stage).
+    diag_timeouts,
+    diag_worker_stage,
+    diag_count_ = 46,
 };
 
 struct alignas(8) DiagBlock {
@@ -326,7 +330,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 504);
+static_assert(sizeof(LinkBlock) == 512);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

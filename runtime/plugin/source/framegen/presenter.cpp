@@ -99,6 +99,27 @@ bool g_thread_started{};
 // Guarded by g_state_lock.
 bool g_frame_pending{};
 bool g_busy{};
+// A frame handed to the worker and not yet done (builds are not waited for
+// by the game's threads).
+bool g_frame_busy{};
+// Set when the GPU or the worker took too long: generation is given up for
+// the rest of the run, so nothing can hold the game.
+std::atomic<bool> g_abandoned{false};
+constexpr std::uint64_t gpu_timeout_ns = 250'000'000ULL;
+constexpr std::uint64_t frame_timeout_ns = 400'000'000ULL;
+
+void stage(const std::uint32_t step) noexcept {
+    link::set(protocol::diag_worker_stage, step);
+}
+
+void abandon() noexcept {
+    if (!g_abandoned.exchange(true)) {
+        link::count(protocol::diag_timeouts);
+    }
+}
+
+// NVN's sync waits with a bound: a wait that does not end is given up.
+[[nodiscard]] bool gpu_wait(nvn::Sync* const sync) noexcept;
 bool g_build_pending{};
 Frame g_frame{};
 Build g_wanted_build{};
@@ -322,6 +343,16 @@ void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t widt
     return std::memcmp(a, b, size) == 0;
 }
 
+bool gpu_wait(nvn::Sync* const sync) noexcept {
+    // NVN_SYNC_WAIT_RESULT: 0 already signaled, 1 satisfied, 2 timeout, 3 failed.
+    const int result = g_chain.sync_wait(sync, gpu_timeout_ns);
+    if (result == 0 || result == 1) {
+        return true;
+    }
+    abandon();
+    return false;
+}
+
 void run_frame(const Frame& frame) noexcept {
     const auto texture = static_cast<std::uint32_t>(frame.texture);
     const std::uint32_t opts = frame.optimizations;
@@ -330,8 +361,14 @@ void run_frame(const Frame& frame) noexcept {
     // The real frame out of the window texture. With draw-into-history the
     // copy lands in the history image of the phase.
     const std::uint32_t capture = gen != nullptr && g_draw_into_history != 0 ? gen->input_index() : 0U;
+    stage(10);
     submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true);
-    static_cast<void>(g_chain.sync_wait(g_bridge.sync(), UINT64_MAX));
+    stage(11);
+    if (!gpu_wait(g_bridge.sync())) {
+        present_texture(frame.queue, frame.window, frame.texture);
+        return;
+    }
+    stage(12);
 
     const CropRect crop = g_bridge.crop();
     const Rect real_crop{0, 0, static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)};
@@ -477,7 +514,11 @@ void run_frame(const Frame& frame) noexcept {
                 || target < 0 || target == frame.texture) {
                 break;
             }
-            static_cast<void>(g_chain.sync_wait(acquire_sync.as<nvn::Sync>(), UINT64_MAX));
+            stage(14);
+            if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
+                break;
+            }
+            stage(15);
             submit_nvn(frame.queue, g_bridge.present_from(index, static_cast<std::uint32_t>(target)), false);
             present_texture(frame.queue, frame.window, target);
             g_generated_presents.fetch_add(1, std::memory_order_relaxed);
@@ -508,15 +549,21 @@ void worker(void*) {
         mutexUnlock(&g_state_lock);
 
         if (build_now) {
+            stage(1);
             build(wanted, generation, map, crop);
+            stage(g_build_ok ? 2 : 3);
             if (!g_build_ok) {
                 link::count(protocol::diag_builds_failed);
                 g_build_failed_once = true;
             }
         }
         if (frame_now) {
-            if (g_build_ok) {
+            if (g_build_ok && !g_abandoned.load()) {
                 run_frame(frame);
+                stage(19);
+                if (g_gpu.timed_out()) {
+                    abandon();
+                }
             } else {
                 present_texture(frame.queue, frame.window, frame.texture);
             }
@@ -529,6 +576,7 @@ void worker(void*) {
         if (frame_now) {
             g_frame_pending = false;
         }
+        g_frame_busy = g_frame_pending;
         g_busy = g_frame_pending || g_build_pending;
         if (!g_busy) {
             sync::wake_all(&g_idle);
@@ -592,10 +640,32 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
     return true;
 }
 
+// The game's threads wait for the frame in the worker, never for a build,
+// and never past frame_timeout_ns: then generation is given up.
 void wait_idle() noexcept {
+    const std::uint64_t deadline = now_ns() + frame_timeout_ns;
+    mutexLock(&g_state_lock);
+    while (g_frame_busy) {
+        const std::uint64_t now = now_ns();
+        if (now >= deadline) {
+            abandon();
+            break;
+        }
+        sync::wait(&g_idle, &g_state_lock, deadline - now);
+    }
+    mutexUnlock(&g_state_lock);
+}
+
+// At exit: the build too, for two seconds at most.
+void wait_all() noexcept {
+    const std::uint64_t deadline = now_ns() + 2'000'000'000ULL;
     mutexLock(&g_state_lock);
     while (g_busy) {
-        sync::wait(&g_idle, &g_state_lock);
+        const std::uint64_t now = now_ns();
+        if (now >= deadline) {
+            break;
+        }
+        sync::wait(&g_idle, &g_state_lock, deadline - now);
     }
     mutexUnlock(&g_state_lock);
 }
@@ -878,6 +948,15 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
 }
 
 bool planned(const nvn::Window* const window) noexcept {
+    if (g_abandoned.load(std::memory_order_relaxed)) {
+        if (g_active) {
+            deactivate();
+        }
+        if (++g_frames % status_period == 0) {
+            publish(GenerationMode::off, g_wanted_build, false);
+        }
+        return false;
+    }
     link::count(protocol::diag_planned_calls);
     if (!g_configured || !g_map_valid || g_map.window != reinterpret_cast<std::uint64_t>(window)) {
         link::count(!g_configured ? protocol::diag_planned_unconfigured
@@ -1089,6 +1168,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     mutexLock(&g_state_lock);
     g_frame = frame;
     g_frame_pending = true;
+    g_frame_busy = true;
     g_busy = true;
     link::count(protocol::diag_frames_submitted);
     sync::wake_all(&g_wake);
@@ -1110,7 +1190,7 @@ void drain() noexcept {
     if (g_active) {
         deactivate();
     }
-    wait_idle();
+    wait_all();
 }
 
 void lock_queue() noexcept {

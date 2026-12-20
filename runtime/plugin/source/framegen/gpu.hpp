@@ -55,6 +55,9 @@ public:
     void submit(bool wait) noexcept;
     // Waits for everything submitted.
     void idle() noexcept;
+    [[nodiscard]] bool timed_out() const noexcept {
+        return timed_out_;
+    }
 
     // The 2D engine: an unfiltered blit at the same size (renut_lsfg_blit_copies),
     // filtered when the sizes differ. Not for compressed targets.
@@ -78,6 +81,8 @@ public:
     static constexpr std::uint32_t timestamp_slots = 512;
 
 private:
+    void wait_fence(DkFence& fence) noexcept;
+    bool timed_out_{};
     [[nodiscard]] std::uint32_t next_descriptor() noexcept;
     void bind_tables(DkCmdBuf commands) noexcept;
 

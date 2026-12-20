@@ -27,7 +27,7 @@ __attribute__((weak)) uintptr_t SaltySDCore_GetReservedMemory(size_t* size);
 namespace lsfg::plugin::preload {
 namespace {
 
-constexpr std::size_t reserve_bytes = 6U << 20;
+constexpr std::size_t reserve_bytes = 4U << 20;
 constexpr std::size_t max_files = 640;
 constexpr std::size_t max_path = 160;
 constexpr std::size_t max_dirs = 48;

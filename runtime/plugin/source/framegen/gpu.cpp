@@ -152,10 +152,17 @@ ErrorCode Gpu::create() noexcept {
     return ErrorCode::ok;
 }
 
+// Bounded: a fence that does not signal marks the GPU as stuck.
+void Gpu::wait_fence(DkFence& fence) noexcept {
+    if (dkFenceWait(&fence, 250'000'000) != DkResult_Success) {
+        timed_out_ = true;
+    }
+}
+
 DkCmdBuf Gpu::begin() noexcept {
     current_ = slice_++ % slices;
     if (fence_used_[current_]) {
-        static_cast<void>(dkFenceWait(&fences_[current_], -1));
+        wait_fence(fences_[current_]);
     }
     dkCmdBufClear(commands_);
     dkCmdBufAddMemory(commands_, command_memory_.handle(), current_ * slice_size, slice_size);
@@ -169,7 +176,7 @@ void Gpu::submit(const bool wait) noexcept {
     fence_used_[current_] = true;
     dkQueueFlush(queue_);
     if (wait) {
-        static_cast<void>(dkFenceWait(&fences_[current_], -1));
+        wait_fence(fences_[current_]);
     }
 }
 
