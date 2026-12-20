@@ -78,6 +78,9 @@ struct Frame {
     float flat{};
     std::uint32_t max_generation_us{};
     bool check{};  // renut_lsfg_check on this frame
+    // renut's pacing: each image's time on screen, the measured real
+    // interval over the images shown for it (generated + 1).
+    std::uint64_t step_ns{};
 };
 
 NvnProcs g_procs{};
@@ -108,7 +111,9 @@ bool g_acquire_ready{};
 // the rest of the run, so nothing can hold the game.
 std::atomic<bool> g_abandoned{false};
 constexpr std::uint64_t gpu_timeout_ns = 250'000'000ULL;
-constexpr std::uint64_t frame_timeout_ns = 400'000'000ULL;
+// A frame on the present thread is generation plus about one refresh of
+// pacing; past this the GPU or the window is stuck.
+constexpr std::uint64_t frame_timeout_ns = 1'500'000'000ULL;
 
 void stage(const std::uint32_t step) noexcept {
     link::set(protocol::diag_worker_stage, step);
@@ -593,6 +598,17 @@ void run_frame(const Frame& frame) noexcept {
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
+        // renut's pacing (colosia's): the next image goes up only once this
+        // one has had its share of the real interval, so generated and real
+        // frames stay on screen alike even when the game is not at exactly
+        // 30. Here, on the present thread, the game does not wait for it.
+        const auto hold = [&frame]() {
+            const std::uint64_t until = now_ns() + (frame.step_ns > 2'000'000ULL ? frame.step_ns - 2'000'000ULL : 0U);
+            while (now_ns() < until) {
+                svcSleepThread(static_cast<s64>(std::min<std::uint64_t>(until - now_ns(), 1'000'000ULL)));
+            }
+        };
+        hold();
         const std::uint32_t count = gen->generated_count();
         NvnObject& acquire_sync = g_acquire_sync;
         const bool acquire_ready = g_acquire_ready;
@@ -631,6 +647,7 @@ void run_frame(const Frame& frame) noexcept {
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
                 link::count(protocol::diag_generated_presents);
+                hold();
             }
         }
         return;
@@ -1300,11 +1317,25 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
         g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;
     }
 
-    // The frame runs here, on the game's own present thread: acquiring and
-    // presenting window textures from the worker raced the game's acquire on
-    // the same window, and NVN's window is not safe across threads (Batman
-    // crashed in its acquire, NvRmSyncWait). The worker only builds.
+    // The measured real interval (renut's: an average, each at most 100 ms).
+    {
+        static std::uint64_t last = 0;
+        static double ema = 0.0;
+        if (last != 0) {
+            const double d = std::min(100e6, static_cast<double>(now - last));
+            ema = ema > 0.0 ? ema * 0.85 + d * 0.15 : d;
+        }
+        last = now;
+        const std::uint32_t shown = std::max(policy::generated_frames(g_control.mode), 1U) + 1U;
+        frame.step_ns = static_cast<std::uint64_t>(ema / shown);
+    }
+
+    // The frame goes to the present thread, as renut's: generation and the
+    // paced presents run there, and the game draws its next frame meanwhile.
+    // The window is never used by both: the game's acquire (before_draw) and
+    // its next present wait here until the present thread is done with it.
     link::count(protocol::diag_frames_submitted);
+    wait_idle();
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
@@ -1312,11 +1343,13 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
         present_texture(queue, window, texture);
         return;
     }
-    run_frame(frame);
-    stage(19);
-    if (g_gpu.timed_out()) {
-        abandon();
-    }
+    mutexLock(&g_state_lock);
+    g_frame = frame;
+    g_frame_pending = true;
+    g_frame_busy = true;
+    g_busy = true;
+    sync::wake_all(&g_wake);
+    mutexUnlock(&g_state_lock);
 }
 
 void before_draw() noexcept {
