@@ -1,0 +1,41 @@
+# Reference clones (lsfg-nx, renut, FPSLocker, SaltyNX): read-only, never committed
+/third_party/
+
+# Build cache and IDE tools
+/build/
+/build-*/
+/out/
+/.cache/
+/.idea/
+/.vscode/
+compile_commands.json
+
+# Generated artifacts
+*.elf
+*.nacp
+*.nro
+*.nso
+*.npdm
+*.ovl
+*.dksh
+/stage/
+
+# LSFG
+Lossless.dll
+**/Lossless.dll
+/cache/
+**/cache/
+/dumps/
+/captures/
+/reference/
+*.spv
+*.lsimg
+*.dds
+
+# Diagnostics
+*.local.ini
+*.diagnostic.json
+
+# LSFG shader cache prepared from the user's Lossless.dll
+**/Cache/Deko3D/
+*.lsfgcache
