@@ -1,0 +1,43 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// FPSLocker's limiter (NX-FPS, in SaltyNX's core) and the display's refresh.
+//
+// NX-FPS hooks nvnBootstrapLoader when SaltyNX starts, before any plugin, so
+// the plugin's NVN hooks sit in front of NX-FPS's: every frame the runtime
+// presents, generated or real, passes through NX-FPS's limiter. Generating at
+// base B with multiplier M therefore locks NX-FPS at B x M: it paces the
+// presents to the output rate, and the game, which presents once per M,
+// runs at B. Display Sync then moves the refresh to B x M; without Display
+// Sync the runtime sets it itself through SaltyNX's own service.
+
+#include <cstdint>
+
+namespace lsfg::plugin::limiter {
+
+// Finds NX-FPS's block in SaltyNX's shared memory. Only while the plugin's
+// main runs, when SaltyNX's core still holds its session.
+[[nodiscard]] bool attach() noexcept;
+[[nodiscard]] bool attached() noexcept;
+
+// The display's refresh through SaltyNX (FPSLocker's
+// SaltySD_SetDisplayRefreshRate, service command 11).
+[[nodiscard]] bool set_refresh(std::uint32_t hz) noexcept;
+[[nodiscard]] bool get_refresh(std::uint32_t& hz) noexcept;
+
+// Locks presents at output_fps and moves the refresh to it. The first call
+// remembers what was there before.
+void engage(std::uint32_t output_fps, bool docked, bool display_sync) noexcept;
+// Puts back the lock and the refresh engage() found (exit, HOME, generation off).
+void release() noexcept;
+[[nodiscard]] bool engaged() noexcept;
+
+// FPSLocker's limiter alone, when generation is off (0: no limit).
+void set_target(std::uint32_t fps) noexcept;
+
+// NX-FPS's own count of the frames reaching the display.
+[[nodiscard]] std::uint32_t presented_fps() noexcept;
+
+} // namespace lsfg::plugin::limiter
