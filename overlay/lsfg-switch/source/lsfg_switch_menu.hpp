@@ -333,11 +333,10 @@ public:
 
         list->addItem(new tsl::elm::CategoryHeader("Generation"));
         list->addItem(toggle_item("Enabled in this game", g_control.enabled));
-        list->addItem(cycle_item("Mode", [] { return std::string(protocol::mode_name(g_control.mode)); }, [] {
-            static constexpr protocol::GenerationMode modes[] = {protocol::GenerationMode::automatic,
-                protocol::GenerationMode::x2_base30, protocol::GenerationMode::x3_base30,
-                protocol::GenerationMode::x4_base30, protocol::GenerationMode::x2_base60, protocol::GenerationMode::off};
-            g_control.mode = next_of(g_control.mode, modes);
+        // One mode: x2, every real frame and one generated after it.
+        g_control.mode = protocol::GenerationMode::x2_base60;
+        list->addItem(cycle_item("Mode", [] { return std::string("x2"); }, [] {
+            g_control.mode = protocol::GenerationMode::x2_base60;
         }));
         list->addItem(cycle_item("Preset", [] { return std::string(preset_name(g_control.preset)); }, [] {
             static constexpr protocol::QualityPreset presets[] = {protocol::QualityPreset::performance,

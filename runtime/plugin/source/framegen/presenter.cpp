@@ -1372,12 +1372,10 @@ bool planned(const nvn::Window* const window) noexcept {
 
     GenerationMode mode = GenerationMode::off;
     if (g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
-        if (g_control.mode == GenerationMode::automatic) {
-            bool auto_changed = false;
-            mode = g_auto.decide(now, docked, refresh, auto_changed);
-        } else {
-            mode = policy::fit(g_control.mode, docked, refresh);
-        }
+        // One mode, x2, whatever the profile or the control says: base 60
+        // where the display allows it (fit gives base 30 on 60 Hz), and a
+        // game under 60 is paced as 30.
+        mode = policy::fit(GenerationMode::x2_base60, docked, refresh);
     }
     // Every frame needs a window texture of its own besides the real one
     // being held and the one on screen.
@@ -1545,14 +1543,8 @@ bool planned(const nvn::Window* const window) noexcept {
                     static_cast<std::int32_t>(g_map.textures[0].height)});
             g_crop_owned = true;
         }
-        // FPSLocker's lock is the real frames' limit, the mode's base
-        // (x2@60: 60), never the frames shown. NX-FPS does not see the
-        // runtime's presents (through it the game crashed in NX-FPS's
-        // present): the present interval holds the game to it.
-        if (wanted.generate) {
-            limiter::engage(policy::info(mode).base_fps != 0 ? policy::info(mode).base_fps : 30U, docked,
-                g_control.display_sync != 0);
-        }
+        // FPSLocker's lock is the user's, as FPSLocker sets it: the runtime
+        // does not write it.
         g_active = true;
     }
     if (++g_frames % status_period == 0) {
