@@ -5,6 +5,7 @@
 #include "presenter.hpp"
 
 #include "../limiter.hpp"
+#include "../game_heap.hpp"
 #include "../link.hpp"
 #include "../nv_session.hpp"
 #include "../runtime_log.hpp"
@@ -938,6 +939,15 @@ bool planned(const nvn::Window* const window) noexcept {
             if (g_active) {
                 deactivate();
             }
+            // The worker cannot take the game's memory itself: the present
+            // thread sets enough aside first (deko3d's device and the
+            // shader cache, then the generator's and Mako's images).
+            const std::size_t pixels = std::size_t{g_map.textures[0].width} * g_map.textures[0].height;
+            const std::size_t images = wanted.generate ? std::size_t{wanted.width} * wanted.height * 4U * 10U : 0U;
+            if (!game_heap::reserve((16U << 20) + images + pixels * 4U * 2U)) {
+                link::count(protocol::diag_heap_short);
+            }
+            link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
             request_build(wanted);
         }
         if (++g_frames % status_period == 0) {

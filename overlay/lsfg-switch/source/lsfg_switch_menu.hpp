@@ -518,6 +518,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
             "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
             "builds_ok", "builds_failed", "generated_presents", "publishes"};
+        std::fprintf(file, "heap: pool %u KiB, short %u\n",
+            static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

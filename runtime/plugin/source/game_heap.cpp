@@ -1,23 +1,35 @@
 // Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The plugin's allocations go to the game's own allocator once it is
-// resolved. lsfg-nx kept a fixed 4 KiB arena so the plugin could not perturb
-// the game's heap; generation needs the shader cache (around a megabyte), the
-// chain's tables and deko3d's objects, which only the game's allocator can
-// supply without reserving that memory in every title. The plugin's main
-// runs before the game has set up its heap, so until enable() (the deferred
-// install point, once the game runs) newlib's own malloc on the arena serves
-// as before.
+// The plugin's allocations come from memory the game's allocator gives up.
+// lsfg-nx kept a fixed 4 KiB arena so the plugin could not perturb the game's
+// heap; generation needs the shader cache (around a megabyte), the chain's
+// tables and deko3d's objects, which only the game's allocator can supply
+// without reserving that memory in every title.
+//
+// The game's allocator (nn::mem::StandardAllocator) only works on the SDK's
+// own threads: called from the plugin's libnx threads (the presenter's
+// worker, deko3d's device on it) it aborts in its thread cache. So the
+// plugin never hands it its own allocations: it takes chunks of the game's
+// memory, only on the game's threads, and serves every allocation, on any
+// thread, from them with a small allocator of its own under a spinlock. A
+// libnx thread can only use what is there; the game's threads grow it, and
+// reserve() lets the present thread grow it ahead of a build.
+//
+// The plugin's main runs before the game has set up its heap, so until
+// enable() (the game's first NVN call) newlib's own malloc on the 4 KiB arena
+// serves as before.
 
 #include "game_heap.hpp"
 
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
+#include <switch.h>
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <reent.h>
 
 extern "C" {
@@ -33,17 +45,15 @@ namespace {
 
 using Malloc = void* (*)(std::size_t);
 using Free = void (*)(void*);
-using Realloc = void* (*)(void*, std::size_t);
 using AlignedAlloc = void* (*)(std::size_t, std::size_t);
 
 Malloc g_malloc{};
 Free g_free{};
-Realloc g_realloc{};
 AlignedAlloc g_aligned{};
 std::atomic<bool> g_ready{false};
 
-// What the arena handed out before the game's allocator took over: freeing
-// or growing one of those must go back to newlib.
+// What the arena handed out before the pool took over: freeing or growing
+// one of those must go back to newlib.
 extern "C" char* fake_heap_start;
 extern "C" char* fake_heap_end;
 
@@ -52,24 +62,208 @@ extern "C" char* fake_heap_end;
     return p >= fake_heap_start && p < fake_heap_end;
 }
 
+// libnx marks its threads' TLS (ThreadVars at 0x1e0); the SDK's do not.
+[[nodiscard]] bool on_sdk_thread() noexcept {
+    const auto* const vars = reinterpret_cast<const std::uint32_t*>(static_cast<std::byte*>(armGetTls()) + 0x1e0);
+    return *vars != 0x21545624U;
+}
+
+// ---- the pool --------------------------------------------------------------
+
+constexpr std::size_t granule = 16;
+constexpr std::size_t min_chunk = 8U << 20;
+constexpr std::size_t max_chunks = 32;
+constexpr std::uint64_t used_magic = 0x6c73666775736564ULL;
+
+// A block: its header, then what it serves. Free blocks link in address order.
+struct Block {
+    std::size_t size;  // whole block, header included, multiple of granule
+    Block* next;       // free blocks only
+};
+static_assert(sizeof(Block) == granule);
+
+// Before every pointer handed out: its block.
+struct Back {
+    Block* block;
+    std::uint64_t magic;
+};
+static_assert(sizeof(Back) == granule);
+
+std::atomic_flag g_lock = ATOMIC_FLAG_INIT;
+Block* g_free_list{};
+std::size_t g_chunks{};
+std::size_t g_free_bytes{};
+std::size_t g_total_bytes{};
+
+struct Lock {
+    Lock() noexcept {
+        for (std::uint32_t spin = 0; g_lock.test_and_set(std::memory_order_acquire); ++spin) {
+            // A lower priority holder on this core needs the core back.
+            svcSleepThread(spin < 64 ? 0 : 100'000);
+        }
+    }
+    ~Lock() {
+        g_lock.clear(std::memory_order_release);
+    }
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+};
+
+[[nodiscard]] constexpr std::size_t round_up(const std::size_t value, const std::size_t to) noexcept {
+    return (value + to - 1) & ~(to - 1);
+}
+
+// Into the free list in address order, merged with its neighbours. Locked.
+void insert_free(Block* const block) noexcept {
+    g_free_bytes += block->size;
+    Block* previous = nullptr;
+    Block* current = g_free_list;
+    while (current != nullptr && current < block) {
+        previous = current;
+        current = current->next;
+    }
+    block->next = current;
+    if (current != nullptr && reinterpret_cast<std::byte*>(block) + block->size == reinterpret_cast<std::byte*>(current)) {
+        block->size += current->size;
+        block->next = current->next;
+    }
+    if (previous != nullptr) {
+        previous->next = block;
+        if (reinterpret_cast<std::byte*>(previous) + previous->size == reinterpret_cast<std::byte*>(block)) {
+            previous->size += block->size;
+            previous->next = block->next;
+        }
+    } else {
+        g_free_list = block;
+    }
+}
+
+// A chunk of the game's memory into the pool: on an SDK thread only. Locked.
+[[nodiscard]] bool add_chunk(const std::size_t at_least) noexcept {
+    if (g_chunks == max_chunks || g_aligned == nullptr || !on_sdk_thread()) {
+        return false;
+    }
+    std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
+    void* memory = nullptr;
+    // Less when the game has not that much to spare, down to what is needed.
+    while (memory == nullptr) {
+        memory = g_aligned(0x1000, size);
+        if (memory != nullptr || size <= round_up(at_least, 0x1000)) {
+            break;
+        }
+        size = round_up(size / 2 > at_least ? size / 2 : at_least, 0x1000);
+    }
+    if (memory == nullptr) {
+        return false;
+    }
+    ++g_chunks;
+    g_total_bytes += size;
+    auto* const block = static_cast<Block*>(memory);
+    block->size = size;
+    block->next = nullptr;
+    insert_free(block);
+    return true;
+}
+
+[[nodiscard]] void* take(const std::size_t size, std::size_t alignment) noexcept {
+    if (alignment < granule) {
+        alignment = granule;
+    }
+    // Header, back pointer, the bytes, and room to align them.
+    const std::size_t need
+        = sizeof(Block) + sizeof(Back) + round_up(size == 0 ? 1 : size, granule) + (alignment > granule ? alignment : 0);
+    const Lock lock;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        Block* previous = nullptr;
+        for (Block* block = g_free_list; block != nullptr; previous = block, block = block->next) {
+            if (block->size < need) {
+                continue;
+            }
+            // Off the list; what is left past need goes back to it.
+            Block* const rest_next = block->next;
+            if (previous != nullptr) {
+                previous->next = rest_next;
+            } else {
+                g_free_list = rest_next;
+            }
+            g_free_bytes -= block->size;
+            if (block->size - need >= 4 * granule) {
+                auto* const rest = reinterpret_cast<Block*>(reinterpret_cast<std::byte*>(block) + need);
+                rest->size = block->size - need;
+                rest->next = nullptr;
+                block->size = need;
+                insert_free(rest);
+            }
+            const auto base = reinterpret_cast<std::uintptr_t>(block) + sizeof(Block) + sizeof(Back);
+            const std::uintptr_t user = round_up(base, alignment);
+            auto* const back = reinterpret_cast<Back*>(user - sizeof(Back));
+            back->block = block;
+            back->magic = used_magic;
+            return reinterpret_cast<void*>(user);
+        }
+        if (attempt == 0 && !add_chunk(need + sizeof(Block))) {
+            break;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] Back* back_of(void* const pointer) noexcept {
+    auto* const back = reinterpret_cast<Back*>(static_cast<std::byte*>(pointer) - sizeof(Back));
+    return back->magic == used_magic ? back : nullptr;
+}
+
+void give(void* const pointer) noexcept {
+    Back* const back = back_of(pointer);
+    if (back == nullptr) {
+        return;
+    }
+    back->magic = 0;
+    const Lock lock;
+    insert_free(back->block);
+}
+
+[[nodiscard]] std::size_t usable(void* const pointer) noexcept {
+    Back* const back = back_of(pointer);
+    if (back == nullptr) {
+        return 0;
+    }
+    return static_cast<std::size_t>(
+        reinterpret_cast<std::byte*>(back->block) + back->block->size - static_cast<std::byte*>(pointer));
+}
+
 } // namespace
 
 bool resolve() noexcept {
     g_malloc = reinterpret_cast<Malloc>(SaltySDCore_FindSymbol("malloc"));
     g_free = reinterpret_cast<Free>(SaltySDCore_FindSymbol("free"));
-    g_realloc = reinterpret_cast<Realloc>(SaltySDCore_FindSymbol("realloc"));
     g_aligned = reinterpret_cast<AlignedAlloc>(SaltySDCore_FindSymbol("aligned_alloc"));
-    return g_malloc != nullptr && g_free != nullptr && g_realloc != nullptr && g_aligned != nullptr;
+    return g_malloc != nullptr && g_free != nullptr && g_aligned != nullptr;
 }
 
 void enable() noexcept {
-    if (g_malloc != nullptr && g_free != nullptr && g_realloc != nullptr && g_aligned != nullptr) {
+    if (g_aligned != nullptr) {
         g_ready.store(true, std::memory_order_release);
     }
 }
 
 bool ready() noexcept {
     return g_ready.load(std::memory_order_acquire);
+}
+
+bool reserve(const std::size_t bytes) noexcept {
+    if (!ready()) {
+        return false;
+    }
+    const Lock lock;
+    if (g_free_bytes >= bytes) {
+        return true;
+    }
+    return add_chunk(bytes - g_free_bytes);
+}
+
+std::size_t pool_bytes() noexcept {
+    return g_total_bytes;
 }
 
 } // namespace lsfg::plugin::game_heap
@@ -82,25 +276,46 @@ void* __wrap__malloc_r(struct _reent* r, const size_t size) {
     if (!heap::ready()) {
         return __real__malloc_r(r, size);
     }
-    return heap::g_malloc(size);
+    return heap::take(size, heap::granule);
 }
 
 void __wrap__free_r(struct _reent* r, void* const pointer) {
     if (pointer == nullptr) {
         return;
     }
-    if (!heap::ready() || heap::from_arena(pointer)) {
+    if (heap::from_arena(pointer)) {
         __real__free_r(r, pointer);
         return;
     }
-    heap::g_free(pointer);
+    heap::give(pointer);
 }
 
 void* __wrap__realloc_r(struct _reent* r, void* const pointer, const size_t size) {
     if (!heap::ready() || (pointer != nullptr && heap::from_arena(pointer))) {
-        return __real__realloc_r(r, pointer, size);
+        if (pointer == nullptr || !heap::ready()) {
+            return __real__realloc_r(r, pointer, size);
+        }
+        // Out of the arena into the pool.
+        void* const moved = heap::take(size, heap::granule);
+        if (moved != nullptr) {
+            std::memcpy(moved, pointer, size);
+            __real__free_r(r, pointer);
+        }
+        return moved;
     }
-    return heap::g_realloc(pointer, size);
+    if (pointer == nullptr) {
+        return heap::take(size, heap::granule);
+    }
+    const std::size_t have = heap::usable(pointer);
+    if (have >= size) {
+        return pointer;
+    }
+    void* const moved = heap::take(size, heap::granule);
+    if (moved != nullptr) {
+        std::memcpy(moved, pointer, have);
+        heap::give(pointer);
+    }
+    return moved;
 }
 
 void* __wrap__calloc_r(struct _reent* r, const size_t count, const size_t size) {
@@ -110,7 +325,7 @@ void* __wrap__calloc_r(struct _reent* r, const size_t count, const size_t size) 
     if (size != 0 && count > SIZE_MAX / size) {
         return nullptr;
     }
-    void* const memory = heap::g_malloc(count * size);
+    void* const memory = heap::take(count * size, heap::granule);
     if (memory != nullptr) {
         __builtin_memset(memory, 0, count * size);
     }
@@ -121,9 +336,7 @@ void* __wrap__memalign_r(struct _reent* r, const size_t alignment, const size_t 
     if (!heap::ready()) {
         return __real__memalign_r(r, alignment, size);
     }
-    // aligned_alloc wants a size that is a multiple of the alignment.
-    const size_t rounded = (size + alignment - 1) & ~(alignment - 1);
-    return heap::g_aligned(alignment, rounded);
+    return heap::take(size, alignment);
 }
 
 } // extern "C"

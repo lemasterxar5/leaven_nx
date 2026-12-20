@@ -3,15 +3,23 @@
 
 #pragma once
 
+#include <cstddef>
+
 namespace lsfg::plugin::game_heap {
 
 // Resolves the game's malloc family. False leaves the plugin on its 4 KiB
 // arena, which is enough to stay out of the way and too little to generate.
 [[nodiscard]] bool resolve() noexcept;
 
-// Forwards from now on: only once the game's own heap is up.
+// The pool from now on: only once the game's own heap is up.
 void enable() noexcept;
 
 [[nodiscard]] bool ready() noexcept;
+
+// Grows the pool to at least bytes free, from the game's memory. Only an SDK
+// thread can grow it (the game's present thread, ahead of a build).
+[[nodiscard]] bool reserve(std::size_t bytes) noexcept;
+// What the pool holds of the game's memory.
+[[nodiscard]] std::size_t pool_bytes() noexcept;
 
 } // namespace lsfg::plugin::game_heap
