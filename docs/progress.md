@@ -70,3 +70,11 @@ Leyenda: [x] hecho y verificado en PC · [~] código escrito, falta verificar en
 ## Pendiente que requiere consola
 Todo lo marcado [~], las cifras de `docs/perf.md`, los criterios de 60/90/120 Hz con el frameskip tester, HOME /
 suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 quedan activadas.
+
+## Pruebas en consola (Batman Arkham City, 01003F00163CE000)
+- [x] Hooks NVN instalados (nninitStartup, slots lazy resueltos), ventana 1920x1080 y presentaciones vistas.
+- [x] Worker en hilo del SDK, memoria del plugin en pool propio, mutex de libnx sobre address arbiter.
+- [x] Sin reintentos de build fallidos (no hay tirones mientras no se genera).
+- [~] Caché de shaders: el juego agota las sesiones del proceso (0x10801) y el plugin no puede abrir SaltySD
+      en partida; ahora la caché se lee a memoria en el main del plugin (SaltySDCore_ReserveMemory). Sin probar.
+- [ ] Frames generados visibles en Status Monitor.
