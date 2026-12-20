@@ -69,10 +69,16 @@ else()
     set(_dksh_compile dksh/src/compile_absent.cpp)
 endif()
 
-add_library(lsfg_dksh STATIC dksh/src/dksh.cpp ${_dksh_compile})
+# The format alone, for the plugin: uam's Mesa has static constructors that
+# allocate before a SaltyNX plugin has a heap, and nothing there compiles.
+add_library(lsfg_dksh_format STATIC dksh/src/dksh.cpp)
+add_library(lsfg::dksh_format ALIAS lsfg_dksh_format)
+target_include_directories(lsfg_dksh_format PUBLIC dksh/include)
+target_link_libraries(lsfg_dksh_format PUBLIC lsfg::error lsfg_project_options)
+
+add_library(lsfg_dksh STATIC ${_dksh_compile})
 add_library(lsfg::dksh ALIAS lsfg_dksh)
-target_include_directories(lsfg_dksh PUBLIC dksh/include)
-target_link_libraries(lsfg_dksh PUBLIC lsfg::error lsfg_project_options)
+target_link_libraries(lsfg_dksh PUBLIC lsfg::dksh_format lsfg::error lsfg_project_options)
 if(LSFG_BUILD_UAM)
     target_link_libraries(lsfg_dksh PRIVATE lsfg::uam)
 endif()

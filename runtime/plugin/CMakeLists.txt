@@ -102,7 +102,7 @@ target_link_libraries(
     lsfg_plugin
     PRIVATE
         lsfg::backend
-        lsfg::dksh
+        lsfg::dksh_format
         lsfg::instrument
         lsfg::logging
         lsfg::policy

@@ -14,7 +14,7 @@ target_link_libraries(
         lsfg::image_graph
         lsfg_project_options
     PRIVATE
-        lsfg::dksh
+        lsfg::dksh_format
         lsfg::shader_set
 )
 
