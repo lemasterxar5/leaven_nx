@@ -1,9 +1,11 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "nvn_hooks.hpp"
 
 #include "coexistence.hpp"
+#include "framegen/presenter.hpp"
 #include "imports.hpp"
 #include "nvn_api.hpp"
 #include "observations.hpp"
@@ -45,6 +47,8 @@ enum class Fn : std::size_t {
     queue_fence_sync,
     queue_finish,
     sync_wait,
+    queue_flush,
+    window_set_crop,
     count,
 };
 
@@ -284,6 +288,8 @@ void window_builder_set_textures(
 }
 
 int window_initialize(Window* const window, const WindowBuilder* const builder) noexcept {
+    // A swapchain rebuild: nothing of the runtime's may be in flight.
+    framegen::drain();
     const auto original = chained<WindowInitialize>(Fn::window_initialize);
     const int result = original(window, builder);
 
@@ -323,6 +329,7 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
     }
 
     if (mapped) {
+        framegen::on_swapchain(adopted);
         report::on_swapchain(adopted);
     }
     return result;
@@ -331,7 +338,10 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
 void window_set_present_interval(Window* const window, const int interval) noexcept {
     const auto original
         = chained<WindowSetPresentInterval>(Fn::window_set_present_interval);
-    original(window, interval);
+    // While the runtime presents it keeps interval 1; the game's is put back after.
+    if (!framegen::on_interval(window, interval)) {
+        original(window, interval);
+    }
 
     const Observe observe;
     ++observe->interval_changes;
@@ -377,6 +387,8 @@ int window_acquire_texture(
         observe->timeline.on_acquire_begin(begin);
     }
 
+    // renut's BeforeDraw: the present thread finishes with the window first.
+    framegen::before_draw();
     const auto original = chained<WindowAcquireTexture>(Fn::window_acquire_texture);
     const int result = original(window, sync, texture_index);
 
@@ -408,8 +420,14 @@ void queue_present_texture(
         }
     }
 
-    const auto original = chained<QueuePresentTexture>(Fn::queue_present_texture);
-    original(queue, window, texture_index);
+    if (framegen::planned(window)) {
+        framegen::submit_frame(queue, window, texture_index);
+    } else {
+        const auto original = chained<QueuePresentTexture>(Fn::queue_present_texture);
+        framegen::lock_queue();
+        original(queue, window, texture_index);
+        framegen::unlock_queue();
+    }
 
     if (g_options.run_coexistence_probe
         && !g_coexistence_ran.exchange(true, std::memory_order_relaxed)) {
@@ -433,7 +451,9 @@ void queue_present_texture(
 void queue_submit_commands(
     Queue* const queue, const int count, const std::uint64_t* const handles) noexcept {
     const auto original = chained<QueueSubmitCommands>(Fn::queue_submit_commands);
+    framegen::lock_queue();
     original(queue, count, handles);
+    framegen::unlock_queue();
 
     const Observe observe;
     observe->timeline.on_submit(now());
@@ -446,7 +466,9 @@ void queue_submit_commands(
 void queue_fence_sync(
     Queue* const queue, Sync* const sync, const int condition, const int flags) noexcept {
     const auto original = chained<QueueFenceSync>(Fn::queue_fence_sync);
+    framegen::lock_queue();
     original(queue, sync, condition, flags);
+    framegen::unlock_queue();
 
     const Observe observe;
     observe->timeline.on_fence(now());
@@ -458,8 +480,25 @@ void queue_fence_sync(
 
 void queue_finish(Queue* const queue) noexcept {
     const auto original = chained<QueueFinish>(Fn::queue_finish);
+    framegen::lock_queue();
     original(queue);
+    framegen::unlock_queue();
     trace(EventKind::queue_finish, handle_of(queue), 0);
+}
+
+void queue_flush(Queue* const queue) noexcept {
+    const auto original = chained<QueueFlush>(Fn::queue_flush);
+    framegen::lock_queue();
+    original(queue);
+    framegen::unlock_queue();
+}
+
+void window_set_crop(Window* const window, const int x, const int y, const int width, const int height) noexcept {
+    framegen::on_crop(window, framegen::CropRect{x, y, width, height});
+    // While Mako upscales, the runtime's full crop stays.
+    if (!framegen::owns_crop(window)) {
+        chained<WindowSetCrop>(Fn::window_set_crop)(window, x, y, width, height);
+    }
 }
 
 int sync_wait(Sync* const sync, const std::uint64_t timeout_ns) noexcept {
@@ -504,6 +543,8 @@ const std::array<Binding, static_cast<std::size_t>(Fn::count)> g_bindings{
         reinterpret_cast<void*>(&queue_fence_sync)},
     Binding{"nvnQueueFinish", Fn::queue_finish, reinterpret_cast<void*>(&queue_finish)},
     Binding{"nvnSyncWait", Fn::sync_wait, reinterpret_cast<void*>(&sync_wait)},
+    Binding{"nvnQueueFlush", Fn::queue_flush, reinterpret_cast<void*>(&queue_flush)},
+    Binding{"nvnWindowSetCrop", Fn::window_set_crop, reinterpret_cast<void*>(&window_set_crop)},
 };
 
 template <typename T>
@@ -514,6 +555,52 @@ void resolve(Device* const device, const char* const name, T& out) noexcept {
         return;
     }
     out = reinterpret_cast<T>(address);
+}
+
+// The present path calls the game's functions as the hooks would chain to
+// them: what the device hands out behind this plugin (NX-FPS's hooks when
+// FPSLocker is installed, then the driver).
+void configure_present_path(Device* const device) noexcept {
+    const auto get = [device](const char* const name) noexcept { return g_proc_address(device, name); };
+    framegen::NvnProcs procs;
+    procs.device = device;
+    procs.memory_pool_builder_set_defaults = get("nvnMemoryPoolBuilderSetDefaults");
+    procs.memory_pool_builder_set_device = get("nvnMemoryPoolBuilderSetDevice");
+    procs.memory_pool_builder_set_storage = get("nvnMemoryPoolBuilderSetStorage");
+    procs.memory_pool_builder_set_flags = get("nvnMemoryPoolBuilderSetFlags");
+    procs.memory_pool_initialize = get("nvnMemoryPoolInitialize");
+    procs.memory_pool_finalize = get("nvnMemoryPoolFinalize");
+    procs.texture_builder_set_defaults = get("nvnTextureBuilderSetDefaults");
+    procs.texture_builder_set_device = get("nvnTextureBuilderSetDevice");
+    procs.texture_builder_set_flags = get("nvnTextureBuilderSetFlags");
+    procs.texture_builder_set_target = get("nvnTextureBuilderSetTarget");
+    procs.texture_builder_set_format = get("nvnTextureBuilderSetFormat");
+    procs.texture_builder_set_size_2d = get("nvnTextureBuilderSetSize2D");
+    procs.texture_builder_set_stride = get("nvnTextureBuilderSetStride");
+    procs.texture_builder_set_storage = get("nvnTextureBuilderSetStorage");
+    procs.texture_initialize = get("nvnTextureInitialize");
+    procs.texture_finalize = get("nvnTextureFinalize");
+    procs.command_buffer_initialize = get("nvnCommandBufferInitialize");
+    procs.command_buffer_finalize = get("nvnCommandBufferFinalize");
+    procs.command_buffer_add_command_memory = get("nvnCommandBufferAddCommandMemory");
+    procs.command_buffer_add_control_memory = get("nvnCommandBufferAddControlMemory");
+    procs.command_buffer_begin_recording = get("nvnCommandBufferBeginRecording");
+    procs.command_buffer_end_recording = get("nvnCommandBufferEndRecording");
+    procs.command_buffer_copy_texture_to_texture = get("nvnCommandBufferCopyTextureToTexture");
+    procs.sync_initialize = get("nvnSyncInitialize");
+    procs.sync_finalize = get("nvnSyncFinalize");
+    procs.window_set_crop = get("nvnWindowSetCrop");
+
+    framegen::NvnChain chain;
+    chain.acquire = reinterpret_cast<WindowAcquireTexture>(get("nvnWindowAcquireTexture"));
+    chain.present = reinterpret_cast<QueuePresentTexture>(get("nvnQueuePresentTexture"));
+    chain.submit = reinterpret_cast<QueueSubmitCommands>(get("nvnQueueSubmitCommands"));
+    chain.fence_sync = reinterpret_cast<QueueFenceSync>(get("nvnQueueFenceSync"));
+    chain.sync_wait = reinterpret_cast<SyncWait>(get("nvnSyncWait"));
+    chain.set_interval = reinterpret_cast<WindowSetPresentInterval>(get("nvnWindowSetPresentInterval"));
+    chain.queue_flush = get("nvnQueueFlush");
+    chain.window_set_crop = procs.window_set_crop;
+    framegen::configure(procs, chain);
 }
 
 void resolve_queries(Device* const device) noexcept {
@@ -542,6 +629,7 @@ void resolve_queries(Device* const device) noexcept {
     resolve(device, "nvnWindowGetNumActiveTextures", g_queries.active_textures);
 
     report::on_queries_resolved(g_queries.missing);
+    configure_present_path(device);
 }
 
 void* device_get_proc_address(Device* const device, const char* const name) noexcept {

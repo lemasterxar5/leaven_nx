@@ -1,8 +1,13 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "deferred.hpp"
+#include "framegen/presenter.hpp"
+#include "game_heap.hpp"
 #include "imports.hpp"
+#include "limiter.hpp"
+#include "link.hpp"
 #include "nv_session.hpp"
 #include "nvn_hooks.hpp"
 #include "report.hpp"
@@ -14,6 +19,7 @@
 #include <switch.h>
 
 #include <saltysd_core.h>
+#include <saltysd_dynamic.h>
 #include <saltysd_ipc.h>
 #include <useful.h>
 
@@ -45,7 +51,11 @@ void* g_context = nullptr;
 Handle g_main_thread = 0;
 void* g_saved_lr = nullptr;
 
-constexpr std::string_view profile_root = "sdmc:/SaltySD/plugins/lsfg-nx/profiles";
+// lsfg switch's profiles, then lsfg-nx's for titles recorded before.
+constexpr std::array<std::string_view, 2> profile_roots{
+    "sdmc:/SaltySD/plugins/lsfg-switch/profiles",
+    "sdmc:/SaltySD/plugins/lsfg-nx/profiles",
+};
 constexpr const char* log_flag = "sdmc:/SaltySD/flags/log.flag";
 constexpr const char* trace_flag = "sdmc:/switch/lsfg-nx/trace.flag";
 constexpr const char* coexistence_flag = "sdmc:/switch/lsfg-nx/coexist.flag";
@@ -72,21 +82,58 @@ bool g_run_coexistence_probe{};
 }
 
 [[nodiscard]] lsfg::ErrorCode load_profile(const std::uint64_t title_id) noexcept {
-    std::array<char, 128> path{};
-    if (!lsfg::profile::path_for(profile_root, title_id, path)) {
-        return lsfg::ErrorCode::invalid_argument;
+    lsfg::ErrorCode result = lsfg::ErrorCode::cache_missing;
+    for (const std::string_view root : profile_roots) {
+        std::array<char, 128> path{};
+        if (!lsfg::profile::path_for(root, title_id, path)) {
+            return lsfg::ErrorCode::invalid_argument;
+        }
+
+        FILE* const file = SaltySDCore_fopen(path.data(), "rb");
+        if (file == nullptr) {
+            continue;
+        }
+
+        const std::size_t read
+            = SaltySDCore_fread(g_profile_text.data(), 1, g_profile_text.size(), file);
+        SaltySDCore_fclose(file);
+
+        result = lsfg::profile::parse({g_profile_text.data(), read}, g_profile);
+        if (lsfg::succeeded(result)) {
+            return result;
+        }
     }
+    return result;
+}
 
-    FILE* const file = SaltySDCore_fopen(path.data(), "rb");
-    if (file == nullptr) {
-        return lsfg::ErrorCode::cache_missing;
+// The control block the runtime starts from: the title's profile when it
+// has settings, otherwise lsfg switch's defaults with generation off until
+// the user enables it for this game in the overlay.
+[[nodiscard]] lsfg::protocol::ControlBlock initial_control(const bool profiled) noexcept {
+    lsfg::protocol::ControlBlock control{};
+    if (profiled && g_profile.has_settings) {
+        control = g_profile.settings;
+    } else {
+        control.enabled = 0;
+        control.mode = lsfg::protocol::GenerationMode::automatic;
     }
+    control.abi_version = lsfg::protocol::abi_version;
+    control.struct_size = sizeof(lsfg::protocol::ControlBlock);
+    return control;
+}
 
-    const std::size_t read
-        = SaltySDCore_fread(g_profile_text.data(), 1, g_profile_text.size(), file);
-    SaltySDCore_fclose(file);
+// Whatever happens to the game, the refresh and FPSLocker's lock go back.
+void restore_on_exit() {
+    lsfg::plugin::framegen::drain();
+    lsfg::plugin::limiter::release();
+}
 
-    return lsfg::profile::parse({g_profile_text.data(), read}, g_profile);
+void register_exit() noexcept {
+    using AtExit = int (*)(void (*)());
+    const auto at_exit = reinterpret_cast<AtExit>(SaltySDCore_FindSymbol("atexit"));
+    if (at_exit != nullptr) {
+        static_cast<void>(at_exit(&restore_on_exit));
+    }
 }
 
 // What this title imports, and how.
@@ -165,33 +212,39 @@ int main() {
         title_id,
         build_id);
 
+    // From here the plugin's allocations come from the game's allocator.
+    if (!lsfg::plugin::game_heap::resolve()) {
+        SaltySDCore_printf("lsfg switch: the game's allocator is not exported, staying out of the way\n");
+        return 0;
+    }
+
+    // lsfg switch loads in every title; a profile only seeds its settings,
+    // and the overlay enables generation per game.
     const lsfg::ErrorCode loaded = load_profile(title_id);
-    if (!lsfg::succeeded(loaded)) {
-        SaltySDCore_printf(
-            "lsfg-nx: no usable profile for this title (%s), staying out of the way\n",
+    const bool profiled = lsfg::succeeded(loaded);
+    if (profiled) {
+        const bool permissive = flag_present(permissive_flag);
+        const lsfg::ErrorCode allowed = lsfg::profile::check(g_profile, title_id, build_id,
+            permissive ? lsfg::profile::Targeting::permissive : lsfg::profile::Targeting::strict);
+        SaltySDCore_printf("lsfg switch: profile %s, %u recorded builds, this build %s\n",
+            g_profile.name.data(),
+            static_cast<unsigned>(g_profile.build_count),
+            lsfg::succeeded(allowed) ? "recorded" : "not recorded");
+    } else {
+        SaltySDCore_printf("lsfg switch: no profile for this title (%s), generation off until enabled\n",
             lsfg::error_name(loaded).data());
-        return 0;
     }
 
-    const bool permissive = flag_present(permissive_flag);
-    const auto targeting = permissive ? lsfg::profile::Targeting::permissive
-                                      : lsfg::profile::Targeting::strict;
-
-    const lsfg::ErrorCode allowed
-        = lsfg::profile::check(g_profile, title_id, build_id, targeting);
-    if (!lsfg::succeeded(allowed)) {
-        SaltySDCore_printf(
-            "lsfg-nx: %s refused this build (%s), staying out of the way\n",
-            permissive ? "permissive targeting" : "strict targeting",
-            lsfg::error_name(allowed).data());
-        return 0;
+    const lsfg::protocol::ControlBlock control = initial_control(profiled);
+    lsfg::plugin::framegen::seed(control);
+    if (lsfg::plugin::link::prepare()) {
+        lsfg::plugin::link::seed_control(control);
+    } else {
+        SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
     }
-
-    SaltySDCore_printf(
-        "lsfg-nx: %s allowed, %u recorded builds, generation %s\n",
-        g_profile.name.data(),
-        static_cast<unsigned>(g_profile.build_count),
-        g_profile.supported ? "supported" : "unsupported");
+    register_exit();
+    SaltySDCore_printf("lsfg switch: FPSLocker's limiter %s\n",
+        lsfg::plugin::limiter::attach() ? "found" : "not running, the runtime sets the refresh itself");
 
     g_reporting_enabled = flag_present(log_flag);
     g_verbose_trace = flag_present(trace_flag);
@@ -203,15 +256,12 @@ int main() {
         SaltySDCore_printf("lsfg-nx: shared report transport ready\n");
     }
 
+    // The runtime's deko3d device shares the game's nvdrv session.
+    const lsfg::plugin::nv_session::ArmResult capture = lsfg::plugin::nv_session::arm();
+    SaltySDCore_printf("lsfg switch: nvdrv capture %s value=0x%08x\n",
+        capture.armed ? "armed" : "unavailable",
+        static_cast<unsigned>(capture.value));
     g_run_coexistence_probe = g_reporting_enabled && flag_present(coexistence_flag);
-    if (g_run_coexistence_probe) {
-        const lsfg::plugin::nv_session::ArmResult capture
-            = lsfg::plugin::nv_session::arm();
-        SaltySDCore_printf(
-            "lsfg-nx: deko3d coexistence probe armed. nvdrv capture %s value=0x%08x\n",
-            capture.armed ? "armed" : "unavailable",
-            static_cast<unsigned>(capture.value));
-    }
 
     report_import_survey();
 

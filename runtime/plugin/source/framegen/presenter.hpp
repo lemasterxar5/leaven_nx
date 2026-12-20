@@ -1,0 +1,68 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// The present path, renut's PresentWorker on NVN. The game's present of a real
+// frame hands it to the runtime's own thread (submit_frame) instead of reaching
+// the display. That thread copies the frame out of the window texture, runs
+// the chain, presents the generated frames into window textures it acquires,
+// then presents the real one. The game's next acquire waits for it
+// (before_draw), so the window and its textures only ever have one user.
+// Every queue call, the game's and the runtime's, goes through one lock.
+
+#include "../nvn_api.hpp"
+#include "nvn_bridge.hpp"
+
+#include <lsfg/common/protocol.hpp>
+#include <lsfg/instrument/presentation.hpp>
+
+#include <cstdint>
+
+namespace lsfg::plugin::framegen {
+
+// The game's NVN functions behind the hooks.
+struct NvnChain {
+    nvn::WindowAcquireTexture acquire{};
+    nvn::QueuePresentTexture present{};
+    nvn::QueueSubmitCommands submit{};
+    nvn::QueueFenceSync fence_sync{};
+    nvn::SyncWait sync_wait{};
+    nvn::WindowSetPresentInterval set_interval{};
+    void* queue_flush{};
+    void* window_set_crop{};
+};
+
+// The settings the runtime starts from, for when the overlay's block is missing.
+void seed(const protocol::ControlBlock& control) noexcept;
+
+// Called once the game's device and functions are known.
+void configure(const NvnProcs& procs, const NvnChain& chain) noexcept;
+
+// The game's swapchain changed: generation stops until it is mapped again.
+void on_swapchain(const instrument::SwapchainMap& map) noexcept;
+void on_crop(const nvn::Window* window, CropRect crop) noexcept;
+// True when the call is the runtime's to make (crop stays full while Mako
+// upscales).
+[[nodiscard]] bool owns_crop(const nvn::Window* window) noexcept;
+// The game's interval, applied whenever the runtime is not presenting.
+[[nodiscard]] bool on_interval(const nvn::Window* window, int interval) noexcept;
+
+// Whether the next present of this window goes to the runtime.
+[[nodiscard]] bool planned(const nvn::Window* window) noexcept;
+[[nodiscard]] bool active() noexcept;
+
+// Hands a real frame to the present thread.
+void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
+// Waits until the present thread has finished with the window.
+void before_draw() noexcept;
+// Waits for everything in flight, then puts the interval, crop, limiter and
+// refresh back (swapchain rebuild, HOME, dock change, exit).
+void drain() noexcept;
+
+// The queue lock every queue call takes.
+void lock_queue() noexcept;
+void unlock_queue() noexcept;
+
+} // namespace lsfg::plugin::framegen

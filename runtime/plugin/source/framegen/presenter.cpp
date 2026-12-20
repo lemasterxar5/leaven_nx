@@ -1,0 +1,790 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "presenter.hpp"
+
+#include "../limiter.hpp"
+#include "../link.hpp"
+#include "../nv_session.hpp"
+#include "frame_gen.hpp"
+#include "gpu.hpp"
+
+#include <lsfg/common/policy.hpp>
+#include <lsfg/common/version.hpp>
+
+#include <saltysd_dynamic.h>
+
+#include <switch.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstring>
+#include <memory>
+#include <sys/reent.h>
+
+namespace lsfg::plugin::framegen {
+namespace {
+
+using protocol::GenerationMode;
+using protocol::Optimization;
+
+constexpr std::size_t worker_stack_size = 96U * 1024U;
+constexpr std::size_t newlib_reent_tls_offset = 0x1f0;
+constexpr std::uint32_t real_output = NvnBridge::max_outputs - 1U;
+constexpr std::uint32_t status_period = 15;  // real frames between status writes
+constexpr int focus_in_focus = 1;
+constexpr int operation_mode_console = 1;
+
+using QueueFlush = void (*)(nvn::Queue*);
+using WindowSetCrop = void (*)(nvn::Window*, int, int, int, int);
+using SyncInitialize = int (*)(void*, nvn::Device*);
+using OeQuery = int (*)();
+
+// What the chain is built for. Anything else the frame decides by itself.
+struct Build {
+    std::uint32_t width{};   // generator
+    std::uint32_t height{};
+    std::uint32_t generated{};
+    std::uint32_t flow{4};
+    bool performance{true};
+    bool base_level{};
+    bool generate{};
+    friend bool operator==(const Build&, const Build&) = default;
+};
+
+// What one real frame does.
+struct Frame {
+    nvn::Queue* queue{};
+    nvn::Window* window{};
+    int texture{-1};
+    std::uint64_t submitted_ns{};
+    bool generate{};
+    bool upscale{};
+    bool show_generated{true};
+    std::uint32_t optimizations{};
+    protocol::UpscaleFilter filter{protocol::UpscaleFilter::mako};
+    bool fp16{};
+    float sharpness{};
+    float flat{};
+    std::uint32_t max_generation_us{};
+};
+
+NvnProcs g_procs{};
+NvnChain g_chain{};
+bool g_configured{};
+OeQuery g_operation_mode{};
+OeQuery g_focus_state{};
+
+Mutex g_queue_lock{};
+Mutex g_state_lock{};
+CondVar g_wake{};
+CondVar g_idle{};
+
+Thread g_thread{};
+alignas(0x1000) std::array<std::byte, worker_stack_size> g_stack{};
+bool g_thread_started{};
+
+// Guarded by g_state_lock.
+bool g_frame_pending{};
+bool g_busy{};
+bool g_build_pending{};
+Frame g_frame{};
+Build g_wanted_build{};
+
+// The worker's, and the game thread's while the worker is idle.
+Gpu g_gpu;
+NvnBridge g_bridge;
+std::unique_ptr<FrameGen> g_gen;
+std::unique_ptr<OwnImage> g_upscaled;
+Build g_built{};
+bool g_build_ok{};
+bool g_gpu_failed{};
+const char* g_failure{"waiting for the game's swapchain"};
+std::uint32_t g_draw_into_history{};  // 1 when the capture images are the history
+
+// The game thread's.
+instrument::SwapchainMap g_map{};
+bool g_map_valid{};
+std::uint64_t g_map_generation{};
+std::uint64_t g_bridge_generation{};
+CropRect g_game_crop{};
+bool g_crop_seen{};
+int g_game_interval{1};
+bool g_active{};
+bool g_crop_owned{};
+nvn::Window* g_active_window{};
+protocol::ControlBlock g_control{};
+policy::AutoController g_auto;
+policy::Pacing g_pacing;
+GenerationMode g_mode{GenerationMode::off};
+bool g_docked{};
+std::uint64_t g_last_submit_ns{};
+std::uint64_t g_last_idle_ns{};
+std::uint32_t g_frames{};
+
+// Statistics the worker writes and the game thread publishes.
+std::atomic<std::uint32_t> g_gen_time_us{};
+std::atomic<std::uint32_t> g_gen_time_max_us{};
+std::atomic<std::uint32_t> g_upscale_time_us{};
+std::atomic<std::uint64_t> g_missed{};
+std::atomic<bool> g_history_valid{};
+
+[[nodiscard]] std::uint64_t now_ns() noexcept {
+    return armTicksToNs(armGetSystemTick());
+}
+
+[[nodiscard]] float milli(const std::uint16_t value) noexcept {
+    return static_cast<float>(value) / 1000.0F;
+}
+
+void flush(nvn::Queue* const queue) noexcept {
+    reinterpret_cast<QueueFlush>(g_chain.queue_flush)(queue);
+}
+
+void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
+    reinterpret_cast<WindowSetCrop>(g_chain.window_set_crop)(window, crop.x, crop.y, crop.width, crop.height);
+}
+
+[[nodiscard]] bool docked_now() noexcept {
+    return g_operation_mode != nullptr && g_operation_mode() == operation_mode_console;
+}
+
+[[nodiscard]] bool in_focus() noexcept {
+    return g_focus_state == nullptr || g_focus_state() == focus_in_focus;
+}
+
+[[nodiscard]] bool has(const std::uint32_t optimizations, const Optimization bit) noexcept {
+    return (optimizations & static_cast<std::uint32_t>(bit)) != 0;
+}
+
+// ---- the worker ---------------------------------------------------------
+
+[[nodiscard]] bool ensure_gpu() noexcept {
+    if (g_gpu.valid()) {
+        return true;
+    }
+    if (g_gpu_failed) {
+        return false;
+    }
+    if (!nv_session::captured() || !succeeded(g_gpu.create())) {
+        g_gpu_failed = true;
+        g_failure = "deko3d could not start on the game's GPU session";
+        return false;
+    }
+    return true;
+}
+
+void build(const Build& wanted, const std::uint64_t map_generation, const instrument::SwapchainMap& map,
+    const CropRect crop) noexcept {
+    g_build_ok = false;
+    if (!ensure_gpu()) {
+        return;
+    }
+    g_gpu.idle();
+    if (map_generation != g_bridge_generation || !g_bridge.valid()) {
+        std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
+        for (std::uint32_t index = 0; index < map.texture_count && index < textures.size(); ++index) {
+            textures[index] = reinterpret_cast<const nvn::Texture*>(map.handles[index]);
+        }
+        const char* why = nullptr;
+        if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
+                map.texture_count, crop, why)) {
+            g_failure = why;
+            return;
+        }
+        g_bridge_generation = map_generation;
+        g_upscaled.reset();
+    }
+    if (!g_bridge.set_crop(crop)) {
+        g_failure = "the bridge's copies could not be recorded";
+        return;
+    }
+    if (!g_upscaled) {
+        g_upscaled = std::make_unique<OwnImage>();
+        if (!g_upscaled->create(g_gpu.device(), g_bridge.width(), g_bridge.height())) {
+            g_upscaled.reset();
+            g_failure = "no memory for the upscaled image";
+            return;
+        }
+    }
+    if (wanted.generate && (!g_gen || wanted != g_built)) {
+        g_gen.reset();
+        auto gen = std::make_unique<FrameGen>();
+        GenConfig config;
+        config.width = wanted.width;
+        config.height = wanted.height;
+        config.flow_denominator = wanted.flow;
+        config.performance = wanted.performance;
+        config.generated_frames = wanted.generated;
+        config.sampler_base_level = wanted.base_level;
+        if (!succeeded(gen->create(g_gpu.device(), config))) {
+            static std::array<char, 96> message{};
+            std::strncpy(message.data(), gen->failure().c_str(), message.size() - 1);
+            g_failure = message.data();
+            return;
+        }
+        g_gen = std::move(gen);
+        g_draw_into_history = 0;
+    }
+    if (!wanted.generate) {
+        g_gen.reset();
+    }
+    g_built = wanted;
+    g_build_ok = true;
+    g_failure = "";
+}
+
+void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
+    lock_queue();
+    g_chain.present(queue, window, texture);
+    flush(queue);
+    unlock_queue();
+}
+
+void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence) noexcept {
+    lock_queue();
+    g_chain.submit(queue, 1, &handle);
+    if (fence) {
+        g_chain.fence_sync(queue, g_bridge.sync(), 0, 0);
+    }
+    flush(queue);
+    unlock_queue();
+}
+
+void run_frame(const Frame& frame) noexcept {
+    const auto texture = static_cast<std::uint32_t>(frame.texture);
+    const std::uint32_t opts = frame.optimizations;
+    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
+
+    // The real frame out of the window texture. With draw-into-history the
+    // copy lands in the history image of the phase.
+    const std::uint32_t capture = gen != nullptr && g_draw_into_history != 0 ? gen->input_index() : 0U;
+    submit_nvn(frame.queue, g_bridge.capture_from(texture, capture), true);
+    static_cast<void>(g_chain.sync_wait(g_bridge.sync(), UINT64_MAX));
+
+    const CropRect crop = g_bridge.crop();
+    const Rect real_crop{0, 0, static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)};
+    const std::uint32_t width = g_bridge.width();
+    const std::uint32_t height = g_bridge.height();
+
+    DkCmdBuf commands = g_gpu.begin();
+    const DkImage* real = &g_bridge.capture(capture);
+    Rect real_rect = real_crop;
+    std::uint32_t real_width = width;
+    std::uint32_t real_height = height;
+    if (frame.upscale) {
+        g_gpu.timestamp(commands, 0);
+        g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, g_upscaled->image(), width,
+            height, frame.sharpness, frame.flat);
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        g_gpu.timestamp(commands, 1);
+        real = &g_upscaled->image();
+        real_rect = Rect{0, 0, width, height};
+    }
+
+    bool shown = false;
+    if (gen != nullptr) {
+        const GenConfig& config = gen->config();
+        g_gpu.timestamp(commands, 2);
+        if (g_draw_into_history == 0) {
+            if (has(opts, protocol::opt_blit_copies)) {
+                g_gpu.blit(commands, *real, real_rect, gen->input(), Rect{0, 0, config.width, config.height});
+            } else {
+                g_gpu.draw(commands, *real, real_rect, real_width, real_height, gen->input(), config.width,
+                    config.height);
+            }
+        }
+        RecordOptions record;
+        record.waves = has(opts, protocol::opt_waves);
+        record.pass_marks = false;
+        // renut_lsfg_skip_unshown (648): frames nobody will see get the prepass only.
+        record.prepass_only = has(opts, protocol::opt_skip_unshown) && (!gen->ready() || !frame.show_generated);
+        gen->begin(commands, !has(opts, protocol::opt_skip_l2_flush));
+        gen->dispatches(commands, gen->phase(), record);
+        if (!has(opts, protocol::opt_one_closing_barrier)) {
+            gen->end(commands);
+        }
+        const bool valid = gen->advance() && !record.prepass_only;
+        g_history_valid.store(valid, std::memory_order_relaxed);
+        if (valid && frame.show_generated) {
+            if (has(opts, protocol::opt_one_closing_barrier)) {
+                gen->end(commands);
+            } else if (has(opts, protocol::opt_present_light_barrier)) {
+                dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image);
+            }
+            for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
+                if (has(opts, protocol::opt_blit_copies)) {
+                    g_gpu.blit(commands, gen->generated(index), Rect{0, 0, config.width, config.height},
+                        g_bridge.output(index), Rect{0, 0, width, height});
+                } else {
+                    g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
+                        config.height, g_bridge.output(index), width, height);
+                }
+            }
+            shown = true;
+        }
+        g_gpu.timestamp(commands, 3);
+    }
+    if (frame.upscale) {
+        g_gpu.blit(commands, g_upscaled->image(), Rect{0, 0, width, height}, g_bridge.output(real_output),
+            Rect{0, 0, width, height});
+    }
+    dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+    g_gpu.submit(true);
+
+    if (gen != nullptr) {
+        const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(2);
+        const auto us = static_cast<std::uint32_t>(spent / 1000U);
+        g_gen_time_us.store(us, std::memory_order_relaxed);
+        if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
+            g_gen_time_max_us.store(us, std::memory_order_relaxed);
+        }
+        // max_generation_time_us: a chain that ran late shows the real frame only.
+        if (frame.max_generation_us != 0 && us > frame.max_generation_us) {
+            g_missed.fetch_add(1, std::memory_order_relaxed);
+            shown = false;
+        }
+    }
+    if (frame.upscale) {
+        g_upscale_time_us.store(
+            static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
+    }
+
+    // The generated frames, each in a window texture of their own, then the
+    // real one. NX-FPS, behind these presents, spaces them at the output rate.
+    if (shown) {
+        for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
+            int target = -1;
+            static NvnObject acquire_sync;
+            static bool acquire_ready = reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(
+                                            acquire_sync.bytes.data(), g_procs.device) != 0;
+            if (!acquire_ready
+                || g_chain.acquire(frame.window, acquire_sync.as<nvn::Sync>(), &target) != 0
+                || target < 0 || target == frame.texture) {
+                break;
+            }
+            static_cast<void>(g_chain.sync_wait(acquire_sync.as<nvn::Sync>(), UINT64_MAX));
+            submit_nvn(frame.queue, g_bridge.present_from(index, static_cast<std::uint32_t>(target)), false);
+            present_texture(frame.queue, frame.window, target);
+        }
+    }
+    if (frame.upscale) {
+        submit_nvn(frame.queue, g_bridge.present_from(real_output, texture), false);
+    }
+    present_texture(frame.queue, frame.window, frame.texture);
+}
+
+void worker(void*) {
+    for (;;) {
+        mutexLock(&g_state_lock);
+        while (!g_frame_pending && !g_build_pending) {
+            condvarWait(&g_wake, &g_state_lock);
+        }
+        const bool build_now = g_build_pending;
+        const Build wanted = g_wanted_build;
+        const instrument::SwapchainMap map = g_map;
+        const std::uint64_t generation = g_map_generation;
+        const CropRect crop = g_game_crop;
+        const bool frame_now = g_frame_pending;
+        const Frame frame = g_frame;
+        mutexUnlock(&g_state_lock);
+
+        if (build_now) {
+            build(wanted, generation, map, crop);
+        }
+        if (frame_now) {
+            if (g_build_ok) {
+                run_frame(frame);
+            } else {
+                present_texture(frame.queue, frame.window, frame.texture);
+            }
+        }
+
+        mutexLock(&g_state_lock);
+        if (build_now) {
+            g_build_pending = false;
+        }
+        if (frame_now) {
+            g_frame_pending = false;
+        }
+        g_busy = g_frame_pending || g_build_pending;
+        if (!g_busy) {
+            condvarWakeAll(&g_idle);
+        }
+        mutexUnlock(&g_state_lock);
+    }
+}
+
+[[nodiscard]] bool start_worker() noexcept {
+    if (g_thread_started) {
+        return true;
+    }
+    // The thread inherits newlib's global state, not the hooking thread's.
+    auto** const reent_slot
+        = reinterpret_cast<_reent**>(static_cast<std::byte*>(armGetTls()) + newlib_reent_tls_offset);
+    _reent* const saved = *reent_slot;
+    *reent_slot = _impure_ptr != nullptr ? _impure_ptr : &_impure_data;
+    const ::Result created = threadCreate(&g_thread, &worker, nullptr, g_stack.data(), g_stack.size(), 0x2c, -2);
+    *reent_slot = saved;
+    if (R_FAILED(created)) {
+        return false;
+    }
+    if (R_FAILED(threadStart(&g_thread))) {
+        threadClose(&g_thread);
+        return false;
+    }
+    g_thread_started = true;
+    return true;
+}
+
+void wait_idle() noexcept {
+    mutexLock(&g_state_lock);
+    while (g_busy) {
+        condvarWait(&g_idle, &g_state_lock);
+    }
+    mutexUnlock(&g_state_lock);
+}
+
+void request_build(const Build& wanted) noexcept {
+    mutexLock(&g_state_lock);
+    g_wanted_build = wanted;
+    g_build_pending = true;
+    g_busy = true;
+    condvarWakeAll(&g_wake);
+    mutexUnlock(&g_state_lock);
+}
+
+// ---- the game thread ----------------------------------------------------
+
+void read_control() noexcept {
+    protocol::ControlBlock control;
+    if (link::read_control(control)) {
+        g_control = control;
+    }
+}
+
+void publish(const GenerationMode mode, const Build& build, const bool upscale) noexcept {
+    protocol::StatusBlock status;
+    status.abi_version = protocol::abi_version;
+    status.struct_size = sizeof(protocol::StatusBlock);
+    status.runtime_version = lsfg::version::runtime_version;
+    status.api = protocol::GraphicsApi::nvn;
+    status.state = !g_build_ok         ? protocol::RuntimeState::unavailable
+        : mode == GenerationMode::off ? protocol::RuntimeState::bypass
+        : g_history_valid.load()       ? protocol::RuntimeState::active
+                                       : protocol::RuntimeState::warming;
+    status.swapchain_buffers = static_cast<std::uint8_t>(g_map.texture_count);
+    status.swapchain_width = g_map.textures[0].width;
+    status.swapchain_height = g_map.textures[0].height;
+    status.swapchain_format = g_map.textures[0].format;
+    const double average = g_pacing.average_ns();
+    const std::uint32_t real_milli = average > 0.0 ? static_cast<std::uint32_t>(1e12 / average) : 0U;
+    status.real_fps_millis = real_milli;
+    status.present_fps_millis = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U
+                                                              : real_milli * (build.generate ? build.generated + 1U : 1U);
+    status.generation_time_avg_us = g_gen_time_us.load();
+    status.generation_time_max_us = g_gen_time_max_us.load();
+    status.missed_deadlines = g_missed.load();
+    status.history_valid = g_history_valid.load() ? 1 : 0;
+    status.active_mode = mode;
+    status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
+    status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
+        | (upscale ? protocol::status_upscale_active : 0U)
+        | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
+        | (limiter::engaged() && g_control.low_latency != 0 ? protocol::status_low_latency_hold : 0U);
+    status.generator_width = static_cast<std::uint16_t>(build.width);
+    status.generator_height = static_cast<std::uint16_t>(build.height);
+    status.render_width = static_cast<std::uint16_t>(g_game_crop.width);
+    status.render_height = static_cast<std::uint16_t>(g_game_crop.height);
+    status.output_refresh_hz = static_cast<std::uint16_t>(policy::output_refresh(mode));
+    status.base_fps = static_cast<std::uint16_t>(policy::info(mode).base_fps);
+    status.barriers_per_frame = g_gen ? static_cast<std::uint16_t>(g_gen->barriers_per_frame(has(g_control.optimizations, protocol::opt_waves))) : 0;
+    status.upscale_time_us = g_upscale_time_us.load();
+    // Under the NVN bridge the real frame is presented in place, so direct
+    // out, real from history and draw into slot have nothing to remove.
+    constexpr std::uint32_t inherent = protocol::opt_direct_out | protocol::opt_real_from_history
+        | protocol::opt_scale_at_present | protocol::opt_draw_into_slot | protocol::opt_one_flush;
+    status.active_optimizations = g_control.optimizations & ~inherent;
+    if (g_draw_into_history == 0) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
+    }
+    const std::size_t length = std::min(std::strlen(g_failure), status.message.size());
+    std::memcpy(status.message.data(), g_failure, length);
+    status.message_size = static_cast<std::uint16_t>(length);
+    link::write_status(status);
+}
+
+void deactivate() noexcept {
+    wait_idle();
+    if (g_active_window != nullptr) {
+        g_chain.set_interval(g_active_window, g_game_interval);
+        if (g_crop_owned && g_crop_seen) {
+            set_crop(g_active_window, g_game_crop);
+        }
+    }
+    g_crop_owned = false;
+    g_active = false;
+    g_active_window = nullptr;
+    limiter::release();
+    if (g_gen) {
+        g_gen->reset();
+    }
+    g_pacing.reset();
+}
+
+} // namespace
+
+void seed(const protocol::ControlBlock& control) noexcept {
+    g_control = control;
+}
+
+void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
+    g_procs = procs;
+    g_chain = chain;
+    g_operation_mode = reinterpret_cast<OeQuery>(SaltySDCore_FindSymbol("_ZN2nn2oe16GetOperationModeEv"));
+    g_focus_state = reinterpret_cast<OeQuery>(SaltySDCore_FindSymbol("_ZN2nn2oe20GetCurrentFocusStateEv"));
+    mutexInit(&g_queue_lock);
+    mutexInit(&g_state_lock);
+    condvarInit(&g_wake);
+    condvarInit(&g_idle);
+    g_configured = procs.complete() && chain.acquire != nullptr && chain.present != nullptr && chain.submit != nullptr
+        && chain.fence_sync != nullptr && chain.sync_wait != nullptr && chain.set_interval != nullptr
+        && chain.queue_flush != nullptr && chain.window_set_crop != nullptr && start_worker();
+    if (!g_configured) {
+        g_failure = "the game's NVN lacks a function the present path needs";
+    }
+}
+
+void on_swapchain(const instrument::SwapchainMap& map) noexcept {
+    if (g_active) {
+        deactivate();
+    }
+    wait_idle();
+    g_map = map;
+    g_map_valid = map.complete() && map.uniform;
+    ++g_map_generation;
+    g_crop_seen = false;
+    g_game_crop = CropRect{0, 0, static_cast<std::int32_t>(map.textures[0].width),
+        static_cast<std::int32_t>(map.textures[0].height)};
+    g_built = Build{};
+    g_build_ok = false;
+}
+
+void on_crop(const nvn::Window* const window, const CropRect crop) noexcept {
+    if (g_map.window != reinterpret_cast<std::uint64_t>(window)) {
+        return;
+    }
+    g_game_crop = crop;
+    g_crop_seen = true;
+}
+
+bool owns_crop(const nvn::Window* const window) noexcept {
+    return g_crop_owned && window == g_active_window;
+}
+
+bool on_interval(const nvn::Window* const window, const int interval) noexcept {
+    if (g_map.window == reinterpret_cast<std::uint64_t>(window)) {
+        g_game_interval = interval;
+    }
+    return g_active && window == g_active_window;
+}
+
+bool planned(const nvn::Window* const window) noexcept {
+    if (!g_configured || !g_map_valid || g_map.window != reinterpret_cast<std::uint64_t>(window)) {
+        return false;
+    }
+    read_control();
+    const std::uint64_t now = now_ns();
+    const bool docked = docked_now();
+    const bool dock_changed = docked != g_docked;
+    g_docked = docked;
+    const std::uint32_t refresh = docked ? g_control.docked_refresh_hz : 60U;
+
+    GenerationMode mode = GenerationMode::off;
+    if (g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
+        if (g_control.mode == GenerationMode::automatic) {
+            bool auto_changed = false;
+            mode = g_auto.decide(now, docked, refresh, auto_changed);
+        } else {
+            mode = policy::fit(g_control.mode, docked, refresh);
+        }
+    }
+    // Every frame needs a window texture of its own besides the real one
+    // being held and the one on screen.
+    std::uint32_t generated = policy::generated_frames(mode);
+    const std::uint32_t textures = g_map.texture_count;
+    if (textures < 3) {
+        generated = 0;
+        if (mode != GenerationMode::off) {
+            g_failure = "the game's swapchain has fewer than three textures";
+        }
+    } else {
+        generated = std::min(generated, textures - 2U);
+    }
+    if (generated == 0) {
+        mode = GenerationMode::off;
+    }
+
+    const protocol::UpscaleSettings& upscale_settings = docked ? g_control.upscale_docked : g_control.upscale_handheld;
+    const bool cropped = g_game_crop.width > 0 && g_game_crop.height > 0
+        && (static_cast<std::uint32_t>(g_game_crop.width) < g_map.textures[0].width
+            || static_cast<std::uint32_t>(g_game_crop.height) < g_map.textures[0].height);
+    const bool upscale = g_control.enabled != 0 && cropped && upscale_settings.mode != protocol::UpscaleMode::off;
+
+    // A change of dock, of mode or of focus drains first.
+    if (g_active && (dock_changed || mode != g_mode || !in_focus())) {
+        deactivate();
+    }
+    g_mode = mode;
+    if (mode == GenerationMode::off && !upscale) {
+        if (g_active) {
+            deactivate();
+        }
+        if (g_control.fps_target != 0) {
+            limiter::set_target(g_control.fps_target);
+        }
+        if (++g_frames % status_period == 0) {
+            publish(mode, Build{}, false);
+        }
+        return false;
+    }
+
+    Build wanted;
+    wanted.generate = mode != GenerationMode::off;
+    if (wanted.generate) {
+        const std::uint32_t max_height = policy::generator_max_height(
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
+        const policy::Extent source = upscale
+            ? policy::Extent{g_map.textures[0].width, g_map.textures[0].height}
+            : policy::Extent{static_cast<std::uint32_t>(g_game_crop.width), static_cast<std::uint32_t>(g_game_crop.height)};
+        const policy::Extent extent = policy::generator_extent(source, max_height);
+        wanted.width = extent.width;
+        wanted.height = extent.height;
+        wanted.generated = generated;
+        wanted.flow = g_control.flow_denominator;
+        wanted.performance = g_control.preset == protocol::QualityPreset::performance;
+        wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+    }
+    const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation
+        || (g_bridge.valid() && !(g_bridge.crop() == g_game_crop));
+    if (rebuild) {
+        mutexLock(&g_state_lock);
+        const bool building = g_build_pending;
+        mutexUnlock(&g_state_lock);
+        if (!building) {
+            if (g_active) {
+                deactivate();
+            }
+            request_build(wanted);
+        }
+        if (++g_frames % status_period == 0) {
+            publish(GenerationMode::off, wanted, false);
+        }
+        return false;
+    }
+    if (!g_build_ok) {
+        if (++g_frames % status_period == 0) {
+            publish(GenerationMode::off, wanted, false);
+        }
+        return false;
+    }
+
+    // renut_lsfg_draw_into_history: NVN's capture copy writes straight into
+    // the history image when nothing scales or upscales in between.
+    if (g_gen && !upscale && has(g_control.optimizations, protocol::opt_draw_into_history)
+        && g_draw_into_history == 0 && wanted.width == static_cast<std::uint32_t>(g_game_crop.width)
+        && wanted.height == static_cast<std::uint32_t>(g_game_crop.height) && g_game_crop.x == 0 && g_game_crop.y == 0) {
+        wait_idle();
+        if (g_gen->set_history(&g_bridge.capture(0), &g_bridge.capture(1))) {
+            g_draw_into_history = 1;
+        }
+    }
+
+    if (!g_active) {
+        g_active_window = const_cast<nvn::Window*>(window);
+        g_chain.set_interval(g_active_window, 1);
+        if (upscale) {
+            set_crop(g_active_window,
+                CropRect{0, 0, static_cast<std::int32_t>(g_map.textures[0].width),
+                    static_cast<std::int32_t>(g_map.textures[0].height)});
+            g_crop_owned = true;
+        }
+        if (wanted.generate) {
+            limiter::engage(policy::output_refresh(mode), docked, g_control.display_sync != 0);
+        }
+        g_active = true;
+    }
+    if (++g_frames % status_period == 0) {
+        publish(mode, wanted, upscale);
+    }
+    return true;
+}
+
+bool active() noexcept {
+    return g_active;
+}
+
+void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
+    const std::uint64_t now = now_ns();
+    static_cast<void>(g_pacing.on_real(now));
+    // Auto measures the game's own work: from the end of the last wait to this
+    // present, which leaves out the limiter's hold.
+    if (g_last_idle_ns != 0 && now > g_last_idle_ns) {
+        g_auto.on_frame(now, now - g_last_idle_ns);
+    }
+    g_last_submit_ns = now;
+
+    const protocol::UpscaleSettings& settings = g_docked ? g_control.upscale_docked : g_control.upscale_handheld;
+    Frame frame;
+    frame.queue = queue;
+    frame.window = window;
+    frame.texture = texture;
+    frame.submitted_ns = now;
+    frame.generate = g_built.generate;
+    frame.upscale = g_crop_owned;
+    frame.optimizations = g_control.optimizations;
+    frame.filter = settings.filter;
+    frame.fp16 = settings.fp16 != 0;
+    frame.sharpness = milli(settings.sharpness_milli);
+    frame.flat = milli(settings.flat_milli);
+    frame.max_generation_us = g_control.max_generation_time_us;
+    frame.show_generated = g_control.emergency_bypass == 0;
+
+    mutexLock(&g_state_lock);
+    g_frame = frame;
+    g_frame_pending = true;
+    g_busy = true;
+    condvarWakeAll(&g_wake);
+    mutexUnlock(&g_state_lock);
+}
+
+void before_draw() noexcept {
+    if (!g_thread_started) {
+        return;
+    }
+    wait_idle();
+    g_last_idle_ns = now_ns();
+}
+
+void drain() noexcept {
+    if (!g_thread_started) {
+        return;
+    }
+    if (g_active) {
+        deactivate();
+    }
+    wait_idle();
+}
+
+void lock_queue() noexcept {
+    mutexLock(&g_queue_lock);
+}
+
+void unlock_queue() noexcept {
+    mutexUnlock(&g_queue_lock);
+}
+
+} // namespace lsfg::plugin::framegen

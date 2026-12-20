@@ -46,6 +46,8 @@ using WindowAcquireTexture = int (*)(Window* window, Sync* sync, int* texture_in
 using QueuePresentTexture = void (*)(Queue* queue, Window* window, int texture_index);
 using QueueSubmitCommands = void (*)(Queue* queue, int count, const std::uint64_t* handles);
 using QueueFinish = void (*)(Queue* queue);
+using QueueFlush = void (*)(Queue* queue);
+using WindowSetCrop = void (*)(Window* window, int x, int y, int width, int height);
 using QueueFenceSync = void (*)(Queue* queue, Sync* sync, int condition, int flags);
 using SyncWait = int (*)(Sync* sync, std::uint64_t timeout_ns);
 
