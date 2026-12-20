@@ -1117,12 +1117,12 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.generated_fps_millis = g_generated_milli;
     // NX-FPS counts every present that reaches it, generated ones included;
     // without it, the real and the generated frames counted here.
-    // While the runtime presents, NX-FPS sees none of it: the frames are
-    // counted here and handed to NX-FPS's block, so FPSLocker shows them
-    // (and stops showing "waiting for frame").
+    // While the runtime presents, NX-FPS sees none of it: the real frames
+    // are handed to NX-FPS's block, so FPSLocker shows the game's own fps
+    // against its lock (and stops showing "waiting for frame").
     if (g_active) {
         status.present_fps_millis = real_milli + g_generated_milli;
-        limiter::report_presented(status.present_fps_millis);
+        limiter::report_presented(real_milli);
     } else {
         status.present_fps_millis
             = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U : real_milli + g_generated_milli;
@@ -1532,10 +1532,14 @@ bool planned(const nvn::Window* const window) noexcept {
                     static_cast<std::int32_t>(g_map.textures[0].height)});
             g_crop_owned = true;
         }
-        // No FPS lock of NX-FPS while generating: the runtime's presents do
-        // not pass through NX-FPS (through it the game crashed in NX-FPS's
-        // present), so its lock saw nothing and only showed odd values in
-        // FPSLocker. The present interval paces the frames.
+        // FPSLocker's lock is the real frames' limit, the mode's base
+        // (x2@60: 60), never the frames shown. NX-FPS does not see the
+        // runtime's presents (through it the game crashed in NX-FPS's
+        // present): the present interval holds the game to it.
+        if (wanted.generate) {
+            limiter::engage(policy::info(mode).base_fps != 0 ? policy::info(mode).base_fps : 30U, docked,
+                g_control.display_sync != 0);
+        }
         g_active = true;
     }
     if (++g_frames % status_period == 0) {

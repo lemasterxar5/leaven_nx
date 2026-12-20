@@ -42,7 +42,7 @@ void set_target(std::uint32_t fps) noexcept;
 
 // The refresh SaltyNX last set (0 without NX-FPS).
 [[nodiscard]] std::uint32_t current_refresh() noexcept;
-// What the runtime presented, into NX-FPS's block (FPS, FPSavg, pluginActive)
+// The real frames per second, into NX-FPS's block (FPS, FPSavg, pluginActive)
 // while NX-FPS cannot count it.
 void report_presented(std::uint32_t fps_millis) noexcept;
 
