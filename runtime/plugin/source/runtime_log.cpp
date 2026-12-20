@@ -77,7 +77,7 @@ void start() noexcept {
         = reinterpret_cast<_reent**>(static_cast<std::byte*>(armGetTls()) + newlib_reent_tls_offset);
     _reent* const saved = *reent_slot;
     *reent_slot = _impure_ptr != nullptr ? _impure_ptr : &_impure_data;
-    const ::Result created = threadCreate(&g_thread, &writer, nullptr, g_stack.data(), g_stack.size(), 0x3f, -2);
+    const ::Result created = threadCreate(&g_thread, &writer, nullptr, g_stack.data(), g_stack.size(), 0x3b, -2);
     *reent_slot = saved;
     if (R_FAILED(created) || R_FAILED(threadStart(&g_thread))) {
         g_enabled = false;

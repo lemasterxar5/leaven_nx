@@ -8,6 +8,7 @@
 #include "framegen/presenter.hpp"
 #include "framegen/virtual_window.hpp"
 #include "imports.hpp"
+#include "runtime_log.hpp"
 #include "nvn_api.hpp"
 #include "observations.hpp"
 #include "report.hpp"
@@ -735,6 +736,7 @@ void* bootstrap_loader(const char* const name) noexcept {
 
     g_proc_address = reinterpret_cast<DeviceGetProcAddress>(address);
     trace(EventKind::bootstrap_loader, 0, handle_of(address));
+    runtime_log::line("lsfg switch: the game asked NVN for its functions, hooks engaged");
     return reinterpret_cast<void*>(&device_get_proc_address);
 }
 

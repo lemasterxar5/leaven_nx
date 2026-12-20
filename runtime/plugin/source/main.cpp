@@ -186,6 +186,9 @@ void install_hooks() {
 
     const lsfg::ErrorCode result = lsfg::plugin::nvn::install(options);
     lsfg::plugin::report::on_install(result);
+    const std::string_view why = lsfg::error_name(result);
+    lsfg::plugin::runtime_log::line("lsfg switch: NVN hooks %s (%.*s)", lsfg::succeeded(result) ? "installed" : "failed",
+        static_cast<int>(why.size()), why.data());
 }
 
 } // namespace

@@ -18,6 +18,8 @@
 extern "C" {
 
 void lsfg_plugin_deferred_thunk_0();
+void lsfg_plugin_deferred_thunk_1();
+void lsfg_plugin_deferred_thunk_2();
 
 void* lsfg_plugin_deferred_enter(std::uint32_t index);
 
@@ -33,8 +35,15 @@ struct Trigger {
     void* original{};
 };
 
-std::array<Trigger, 1> g_triggers{
+// The first of these the game calls installs the hooks. nn::vi::Initialize
+// alone came too late in games that start NVN before it; the ROM is mounted
+// first in nearly every game, while its allocator already runs and after
+// NX-FPS has hooked nvnBootstrapLoader.
+// Each thunk passes its own index: thunk N sits at index N.
+std::array<Trigger, 3> g_triggers{
     Trigger{"_ZN2nn2vi10InitializeEv", &lsfg_plugin_deferred_thunk_0},
+    Trigger{"_ZN2nn2fs23QueryMountRomCacheSizeEPm", &lsfg_plugin_deferred_thunk_1},
+    Trigger{"_ZN2nn2fs8MountRomEPKcPvm", &lsfg_plugin_deferred_thunk_2},
 };
 
 std::atomic<bool> g_fired{false};
