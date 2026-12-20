@@ -39,3 +39,4 @@ Lossless.dll
 # LSFG shader cache prepared from the user's Lossless.dll
 **/Cache/Deko3D/
 *.lsfgcache
+build-*.log

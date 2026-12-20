@@ -19,7 +19,9 @@ dkp_add_embedded_binary_library(lsfg_coexistence_shader lsfg_coexistence_dksh)
 string(
     REGEX REPLACE
     "-specs=[^ ]*switch\\.specs"
-    "-specs=${CMAKE_CURRENT_SOURCE_DIR}/plugin.specs"
+    # Quoted: the link line goes through a shell and the source path may hold
+    # a space.
+    "-specs=\"${CMAKE_CURRENT_SOURCE_DIR}/plugin.specs\""
     CMAKE_EXE_LINKER_FLAGS
     "${CMAKE_EXE_LINKER_FLAGS}"
 )

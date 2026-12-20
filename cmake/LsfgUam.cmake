@@ -32,8 +32,11 @@ file(MAKE_DIRECTORY "${_uam_gen}/glsl/glcpp")
 
 add_custom_command(
     OUTPUT "${_uam_gen}/glsl/glsl_parser.cpp" "${_uam_gen}/glsl/glsl_parser.h"
-    COMMAND "${LSFG_BISON}" -o "${_uam_gen}/glsl/glsl_parser.cpp" -p _mesa_glsl_
-            --defines="${_uam_gen}/glsl/glsl_parser.h" "${LSFG_UAM_SOURCE_DIR}/mesa-imported/glsl/glsl_parser.yy"
+    # Relative outputs: a "--defines=<path>" argument is escaped wrongly when
+    # the build path holds a space.
+    COMMAND "${LSFG_BISON}" -o glsl_parser.cpp -p _mesa_glsl_
+            --defines=glsl_parser.h "${LSFG_UAM_SOURCE_DIR}/mesa-imported/glsl/glsl_parser.yy"
+    WORKING_DIRECTORY "${_uam_gen}/glsl"
     DEPENDS "${LSFG_UAM_SOURCE_DIR}/mesa-imported/glsl/glsl_parser.yy"
     COMMENT "Generating uam GLSL parser"
 )
@@ -48,9 +51,10 @@ add_custom_command(
 
 add_custom_command(
     OUTPUT "${_uam_gen}/glsl/glcpp/glcpp-parse.c" "${_uam_gen}/glsl/glcpp/glcpp-parse.h"
-    COMMAND "${LSFG_BISON}" -o "${_uam_gen}/glsl/glcpp/glcpp-parse.c" -p glcpp_parser_
-            --defines="${_uam_gen}/glsl/glcpp/glcpp-parse.h"
+    COMMAND "${LSFG_BISON}" -o glcpp-parse.c -p glcpp_parser_
+            --defines=glcpp-parse.h
             "${LSFG_UAM_SOURCE_DIR}/mesa-imported/glsl/glcpp/glcpp-parse.y"
+    WORKING_DIRECTORY "${_uam_gen}/glsl/glcpp"
     DEPENDS "${LSFG_UAM_SOURCE_DIR}/mesa-imported/glsl/glcpp/glcpp-parse.y"
     COMMENT "Generating uam GLSL preprocessor parser"
 )

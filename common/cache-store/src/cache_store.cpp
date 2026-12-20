@@ -12,7 +12,12 @@
 #include <lsfg/common/sha256.hpp>
 
 #include <sys/stat.h>
+#if defined(_WIN32)
+#include <direct.h>
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -20,6 +25,24 @@
 
 namespace lsfg::cache {
 namespace {
+
+// Host builds on Windows (lsfg switch) have neither the POSIX mkdir mode nor
+// fsync; the Switch and Linux builds are unchanged.
+int make_directory(const char* const path) noexcept {
+#if defined(_WIN32)
+    return ::_mkdir(path);
+#else
+    return ::mkdir(path, 0777);
+#endif
+}
+
+void sync_file(std::FILE* const file) noexcept {
+#if defined(_WIN32)
+    static_cast<void>(::_commit(::_fileno(file)));
+#else
+    static_cast<void>(::fsync(::fileno(file)));
+#endif
+}
 
 // Section order in the manifest file, after the header.
 template <typename T>
@@ -73,7 +96,7 @@ void make_directories(const std::string_view directory) {
             continue;
         }
 
-        static_cast<void>(::mkdir(path.c_str(), 0777));
+        static_cast<void>(make_directory(path.c_str()));
         if (!end) {
             path.push_back('/');
         }
@@ -89,7 +112,7 @@ void make_directories(const std::string_view directory) {
     const std::size_t written = bytes.empty() ? 0 : std::fwrite(bytes.data(), 1, bytes.size(), file);
     const bool flushed = std::fflush(file) == 0;
     if (flushed) {
-        static_cast<void>(::fsync(::fileno(file)));
+        sync_file(file);
     }
 
     const bool closed = std::fclose(file) == 0;
