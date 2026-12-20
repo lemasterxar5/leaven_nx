@@ -176,8 +176,9 @@ void report_import_survey() {
 }
 
 void install_hooks() {
-    // The game is running by now, and so is its allocator.
-    lsfg::plugin::game_heap::enable();
+    // At nnMain the game's allocator may not be set up yet (Unreal sets its
+    // own up inside nnMain): the plugin's allocations go to it only from the
+    // game's first NVN call, see nvn::bootstrap_loader.
     lsfg::plugin::nvn::Options options{};
     options.reporting_enabled = g_reporting_enabled;
     options.run_coexistence_probe = g_run_coexistence_probe;

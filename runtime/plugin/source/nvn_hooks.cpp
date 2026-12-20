@@ -7,6 +7,7 @@
 #include "coexistence.hpp"
 #include "framegen/presenter.hpp"
 #include "framegen/virtual_window.hpp"
+#include "game_heap.hpp"
 #include "imports.hpp"
 #include "link.hpp"
 #include "runtime_log.hpp"
@@ -754,6 +755,8 @@ void* device_get_proc_address(Device* const device, const char* const name) noex
 }
 
 void* bootstrap_loader(const char* const name) noexcept {
+    // The game starts its graphics: its allocator runs by now.
+    game_heap::enable();
     void* const address = g_bootstrap(name);
     g_engaged.store(true, std::memory_order_release);
     link::count(lsfg::protocol::diag_bootstrap_calls);
