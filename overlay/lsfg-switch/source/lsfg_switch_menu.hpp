@@ -512,12 +512,19 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
     }
     if (protocol::LinkBlock* const block = link(); block != nullptr) {
-        static constexpr const char* names[] = {"install_trigger (1 vi, 2 rom cache, 3 mount rom)",
+        static constexpr const char* names[] = {"install_trigger (1 vi, 2 rom cache, 3 mount rom, 4 nnMain)",
             "install_result (1 ok)", "bootstrap_calls", "proc_address_hooked", "proc_lookups", "functions_hooked",
             "null_device_lookups", "device_initialized", "present_path_set", "configured (1 yes, 2 no)",
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
             "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
             "builds_ok", "builds_failed", "generated_presents", "publishes"};
+        char bootstrap_name[17] = {};
+        for (std::uint32_t word = 0; word < 4; ++word) {
+            const std::uint32_t value = std::atomic_ref<std::uint32_t>{
+                block->diag.counters[protocol::diag_bootstrap_name + word]}.load(std::memory_order_relaxed);
+            std::memcpy(bootstrap_name + word * 4U, &value, sizeof(value));
+        }
+        std::fprintf(file, "first bootstrap name: '%s'\n", bootstrap_name);
         std::fprintf(file, "diagnostics:\n");
         for (std::size_t index = 0; index < std::size(names); ++index) {
             const std::uint32_t value

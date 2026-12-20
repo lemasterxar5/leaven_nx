@@ -757,6 +757,19 @@ void* bootstrap_loader(const char* const name) noexcept {
     void* const address = g_bootstrap(name);
     g_engaged.store(true, std::memory_order_release);
     link::count(lsfg::protocol::diag_bootstrap_calls);
+    if (name != nullptr) {
+        static bool named = false;
+        if (!named) {
+            named = true;
+            std::array<char, 16> text{};
+            std::memcpy(text.data(), name, std::min(std::strlen(name), text.size()));
+            for (std::uint32_t word = 0; word < 4; ++word) {
+                std::uint32_t value = 0;
+                std::memcpy(&value, text.data() + word * 4U, sizeof(value));
+                link::set(static_cast<lsfg::protocol::DiagCounter>(lsfg::protocol::diag_bootstrap_name + word), value);
+            }
+        }
+    }
 
     if (name == nullptr || address == nullptr || std::strcmp(name, proc_address_name) != 0) {
         return address;

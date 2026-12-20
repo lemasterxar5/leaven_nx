@@ -290,6 +290,8 @@ enum DiagCounter : std::uint32_t {
     diag_builds_failed,
     diag_generated_presents,
     diag_publishes,
+    // The first name nvnBootstrapLoader was asked for, 16 characters.
+    diag_bootstrap_name,
     diag_count_ = 28,
 };
 

@@ -22,6 +22,7 @@ extern "C" {
 void lsfg_plugin_deferred_thunk_0();
 void lsfg_plugin_deferred_thunk_1();
 void lsfg_plugin_deferred_thunk_2();
+void lsfg_plugin_deferred_thunk_3();
 
 void* lsfg_plugin_deferred_enter(std::uint32_t index);
 
@@ -37,15 +38,18 @@ struct Trigger {
     void* original{};
 };
 
-// The first of these the game calls installs the hooks. nn::vi::Initialize
-// alone came too late in games that start NVN before it; the ROM is mounted
-// first in nearly every game, while its allocator already runs and after
-// NX-FPS has hooked nvnBootstrapLoader.
+// The first of these the game calls installs the hooks. nnMain, which the
+// SDK calls once nninitStartup has set up the game's allocator and after
+// NX-FPS has hooked nvnBootstrapLoader, comes before any of the game's own
+// NVN calls; the others stay for games whose SDK calls it directly.
+// nn::vi::Initialize and even nn::fs::MountRom came too late: Batman
+// started NVN before both and the hooks never saw it.
 // Each thunk passes its own index: thunk N sits at index N.
-std::array<Trigger, 3> g_triggers{
+std::array<Trigger, 4> g_triggers{
     Trigger{"_ZN2nn2vi10InitializeEv", &lsfg_plugin_deferred_thunk_0},
     Trigger{"_ZN2nn2fs23QueryMountRomCacheSizeEPm", &lsfg_plugin_deferred_thunk_1},
     Trigger{"_ZN2nn2fs8MountRomEPKcPvm", &lsfg_plugin_deferred_thunk_2},
+    Trigger{"nnMain", &lsfg_plugin_deferred_thunk_3},
 };
 
 std::atomic<bool> g_fired{false};
