@@ -1,0 +1,168 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// The window's textures stay NVN's. Their pool is the game's, usually
+// CPU-inaccessible and compressible (Paper Mario's is 0xa1), so mapping its
+// pages into deko3d would read compressed data through other compression
+// tags. Instead the game's own NVN copies between the window textures and
+// pitch-linear RGBA8 images in memory of the plugin's own, which deko3d maps
+// as well: a capture image for the real frame and one output image per frame
+// the runtime presents. The copies go through the 2D engine, which converts
+// formats and scales.
+
+#include "../nvn_api.hpp"
+#include "frame_gen.hpp"
+
+#include <deko3d.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace lsfg::plugin::framegen {
+
+// NVN entry points the bridge needs, resolved by the hooks on the game's device.
+struct NvnProcs {
+    nvn::Device* device{};
+    void* memory_pool_builder_set_defaults{};
+    void* memory_pool_builder_set_device{};
+    void* memory_pool_builder_set_storage{};
+    void* memory_pool_builder_set_flags{};
+    void* memory_pool_initialize{};
+    void* memory_pool_finalize{};
+    void* texture_builder_set_defaults{};
+    void* texture_builder_set_device{};
+    void* texture_builder_set_flags{};
+    void* texture_builder_set_target{};
+    void* texture_builder_set_format{};
+    void* texture_builder_set_size_2d{};
+    void* texture_builder_set_stride{};
+    void* texture_builder_set_storage{};
+    void* texture_initialize{};  // the game's own, not the hook
+    void* texture_finalize{};
+    void* command_buffer_initialize{};
+    void* command_buffer_finalize{};
+    void* command_buffer_add_command_memory{};
+    void* command_buffer_add_control_memory{};
+    void* command_buffer_begin_recording{};
+    void* command_buffer_end_recording{};
+    void* command_buffer_copy_texture_to_texture{};
+    void* sync_initialize{};
+    void* sync_finalize{};
+    void* window_set_crop{};  // the game's own, not the hook
+
+    [[nodiscard]] bool complete() const noexcept;
+};
+
+struct CropRect {
+    std::int32_t x{};
+    std::int32_t y{};
+    std::int32_t width{};
+    std::int32_t height{};
+
+    friend bool operator==(const CropRect&, const CropRect&) = default;
+};
+
+// An NVN object's storage. NVN's objects are opaque; these are larger than
+// any of them.
+struct alignas(16) NvnObject {
+    std::array<std::byte, 0x200> bytes{};
+    template <typename T>
+    [[nodiscard]] T* as() noexcept {
+        return reinterpret_cast<T*>(bytes.data());
+    }
+};
+
+class NvnBridge {
+public:
+    static constexpr std::uint32_t max_outputs = 4;  // three generated frames and the real one
+    static constexpr std::uint32_t captures = 2;     // two, so they can be the chain's history
+    static constexpr std::uint32_t max_window_textures = 8;
+    static constexpr std::uint32_t nvn_format_rgba8 = 37;
+
+    NvnBridge() noexcept = default;
+    ~NvnBridge();
+    NvnBridge(const NvnBridge&) = delete;
+    NvnBridge& operator=(const NvnBridge&) = delete;
+
+    // Shared images at the window's size, and the copies between them and
+    // each window texture, recorded once.
+    [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
+        const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why) noexcept;
+    void destroy() noexcept;
+
+    [[nodiscard]] bool valid() const noexcept {
+        return valid_;
+    }
+    [[nodiscard]] std::uint32_t width() const noexcept {
+        return width_;
+    }
+    [[nodiscard]] std::uint32_t height() const noexcept {
+        return height_;
+    }
+    [[nodiscard]] const CropRect& crop() const noexcept {
+        return crop_;
+    }
+    // Copies recorded for another crop.
+    [[nodiscard]] bool set_crop(CropRect crop) noexcept;
+
+    // deko3d's views of the shared images.
+    [[nodiscard]] const DkImage& capture(std::uint32_t index) const noexcept {
+        return captures_[index].image;
+    }
+    [[nodiscard]] const DkImage& output(std::uint32_t index) const noexcept {
+        return outputs_[index].image;
+    }
+
+    // NVN command handles: window texture -> capture (the crop, unscaled, at
+    // the capture's origin), output -> window texture (the whole texture).
+    [[nodiscard]] std::uint64_t capture_from(std::uint32_t texture, std::uint32_t capture) const noexcept {
+        return capture_commands_[capture][texture];
+    }
+    [[nodiscard]] std::uint64_t present_from(std::uint32_t output, std::uint32_t texture) const noexcept {
+        return present_commands_[output][texture];
+    }
+
+    [[nodiscard]] nvn::Sync* sync() noexcept {
+        return sync_.as<nvn::Sync>();
+    }
+
+private:
+    struct Shared {
+        NvnObject texture;
+        DkImageLayout layout{};
+        DkImage image{};
+        std::uint32_t offset{};
+        bool nvn_ready{};
+    };
+
+    [[nodiscard]] bool record() noexcept;
+
+    NvnProcs procs_{};
+    DkDevice dk_{};
+    void* storage_{};
+    std::size_t storage_size_{};
+    DkMemBlock dk_memory_{};
+    NvnObject pool_;
+    bool pool_ready_{};
+    NvnObject commands_;
+    bool commands_ready_{};
+    void* control_{};
+    NvnObject sync_;
+    bool sync_ready_{};
+    std::array<Shared, captures> captures_{};
+    std::array<Shared, max_outputs> outputs_{};
+    std::array<const nvn::Texture*, max_window_textures> window_{};
+    std::uint32_t window_count_{};
+    std::array<std::array<std::uint64_t, max_window_textures>, captures> capture_commands_{};
+    std::array<std::array<std::uint64_t, max_window_textures>, max_outputs> present_commands_{};
+    std::uint32_t width_{};
+    std::uint32_t height_{};
+    std::uint32_t stride_{};
+    CropRect crop_{};
+    bool valid_{};
+};
+
+} // namespace lsfg::plugin::framegen

@@ -1,0 +1,292 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "nvn_bridge.hpp"
+
+#include <cstdlib>
+#include <cstring>
+
+namespace lsfg::plugin::framegen {
+namespace {
+
+// NVN's values.
+constexpr int pool_cpu_uncached = 0x2;
+constexpr int pool_gpu_cached = 0x20;
+constexpr int texture_flags_linear = 0x10;
+constexpr int texture_target_2d = 1;
+constexpr int copy_linear_filter = 0x1;
+
+constexpr std::uint32_t pool_alignment = 0x1000;
+constexpr std::uint32_t texture_alignment = 0x10000;
+constexpr std::uint32_t stride_alignment = 0x100;
+constexpr std::uint32_t command_memory = 0x10000;
+constexpr std::uint32_t control_memory = 0x4000;
+
+struct CopyRegion {
+    int x;
+    int y;
+    int z;
+    int width;
+    int height;
+    int depth;
+};
+
+using PoolBuilderDefaults = void (*)(void*);
+using PoolBuilderDevice = void (*)(void*, nvn::Device*);
+using PoolBuilderStorage = void (*)(void*, void*, std::size_t);
+using PoolBuilderFlags = void (*)(void*, int);
+using PoolInitialize = int (*)(void*, const void*);
+using PoolFinalize = void (*)(void*);
+using TexBuilderDefaults = void (*)(void*);
+using TexBuilderDevice = void (*)(void*, nvn::Device*);
+using TexBuilderInt = void (*)(void*, int);
+using TexBuilderSize2D = void (*)(void*, int, int);
+using TexBuilderStride = void (*)(void*, std::ptrdiff_t);
+using TexBuilderStorage = void (*)(void*, const void*, std::ptrdiff_t);
+using TexInitialize = int (*)(void*, const void*);
+using TexFinalize = void (*)(void*);
+using CmdInitialize = int (*)(void*, nvn::Device*);
+using CmdFinalize = void (*)(void*);
+using CmdAddCommandMemory = void (*)(void*, const void*, std::ptrdiff_t, std::size_t);
+using CmdAddControlMemory = void (*)(void*, void*, std::size_t);
+using CmdBegin = void (*)(void*);
+using CmdEnd = std::uint64_t (*)(void*);
+using CmdCopy = void (*)(void*, const void*, const void*, const CopyRegion*, const void*, const void*,
+    const CopyRegion*, int);
+using SyncInitialize = int (*)(void*, nvn::Device*);
+using SyncFinalize = void (*)(void*);
+
+template <typename T>
+[[nodiscard]] T fn(void* const address) noexcept {
+    return reinterpret_cast<T>(address);
+}
+
+[[nodiscard]] std::uint32_t align_up(const std::uint64_t value, const std::uint32_t alignment) noexcept {
+    return static_cast<std::uint32_t>((value + alignment - 1U) & ~std::uint64_t{alignment - 1U});
+}
+
+} // namespace
+
+bool NvnProcs::complete() const noexcept {
+    const std::array<void*, 26> all{memory_pool_builder_set_defaults, memory_pool_builder_set_device,
+        memory_pool_builder_set_storage, memory_pool_builder_set_flags, memory_pool_initialize, memory_pool_finalize,
+        texture_builder_set_defaults, texture_builder_set_device, texture_builder_set_flags,
+        texture_builder_set_target, texture_builder_set_format, texture_builder_set_size_2d,
+        texture_builder_set_stride, texture_builder_set_storage, texture_initialize, texture_finalize,
+        command_buffer_initialize, command_buffer_finalize, command_buffer_add_command_memory,
+        command_buffer_add_control_memory, command_buffer_begin_recording, command_buffer_end_recording,
+        command_buffer_copy_texture_to_texture, sync_initialize, sync_finalize, window_set_crop};
+    if (device == nullptr) {
+        return false;
+    }
+    for (void* const address : all) {
+        if (address == nullptr) {
+            return false;
+        }
+    }
+    return true;
+}
+
+NvnBridge::~NvnBridge() {
+    destroy();
+}
+
+void NvnBridge::destroy() noexcept {
+    valid_ = false;
+    if (commands_ready_) {
+        fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_.bytes.data());
+        commands_ready_ = false;
+    }
+    const auto drop = [this](Shared& shared) {
+        if (shared.nvn_ready) {
+            fn<TexFinalize>(procs_.texture_finalize)(shared.texture.bytes.data());
+            shared.nvn_ready = false;
+        }
+    };
+    for (Shared& capture : captures_) {
+        drop(capture);
+    }
+    for (Shared& output : outputs_) {
+        drop(output);
+    }
+    if (sync_ready_) {
+        fn<SyncFinalize>(procs_.sync_finalize)(sync_.bytes.data());
+        sync_ready_ = false;
+    }
+    if (pool_ready_) {
+        fn<PoolFinalize>(procs_.memory_pool_finalize)(pool_.bytes.data());
+        pool_ready_ = false;
+    }
+    if (dk_memory_ != nullptr) {
+        dkMemBlockDestroy(dk_memory_);
+        dk_memory_ = nullptr;
+    }
+    std::free(control_);
+    control_ = nullptr;
+    std::free(storage_);
+    storage_ = nullptr;
+    capture_commands_ = {};
+    present_commands_ = {};
+}
+
+bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
+    const nvn::Texture* const* const window_textures, const std::uint32_t texture_count, const CropRect crop,
+    const char*& why) noexcept {
+    destroy();
+    if (!procs.complete()) {
+        why = "the game's NVN lacks an entry point the bridge needs";
+        return false;
+    }
+    if (texture_count == 0 || texture_count > max_window_textures || width == 0 || height == 0) {
+        why = "unexpected window";
+        return false;
+    }
+    procs_ = procs;
+    dk_ = dk;
+    width_ = width;
+    height_ = height;
+    crop_ = crop;
+    window_count_ = texture_count;
+    for (std::uint32_t index = 0; index < texture_count; ++index) {
+        window_[index] = window_textures[index];
+    }
+
+    // One pool: command memory, then the capture and each output image.
+    stride_ = align_up(std::uint64_t{width} * 4U, stride_alignment);
+    const std::uint32_t image_size = align_up(std::uint64_t{stride_} * height, texture_alignment);
+    for (std::uint32_t index = 0; index < captures; ++index) {
+        captures_[index].offset = command_memory + index * image_size;
+    }
+    for (std::uint32_t index = 0; index < max_outputs; ++index) {
+        outputs_[index].offset = command_memory + (captures + index) * image_size;
+    }
+    storage_size_ = align_up(
+        std::uint64_t{command_memory} + std::uint64_t{image_size} * (captures + max_outputs), pool_alignment);
+    storage_ = std::aligned_alloc(texture_alignment, storage_size_);
+    control_ = std::aligned_alloc(16, control_memory);
+    if (storage_ == nullptr || control_ == nullptr) {
+        why = "no memory for the shared images";
+        destroy();
+        return false;
+    }
+    std::memset(storage_, 0, storage_size_);
+
+    NvnObject builder;
+    fn<PoolBuilderDefaults>(procs_.memory_pool_builder_set_defaults)(builder.bytes.data());
+    fn<PoolBuilderDevice>(procs_.memory_pool_builder_set_device)(builder.bytes.data(), procs_.device);
+    fn<PoolBuilderStorage>(procs_.memory_pool_builder_set_storage)(builder.bytes.data(), storage_, storage_size_);
+    fn<PoolBuilderFlags>(procs_.memory_pool_builder_set_flags)(builder.bytes.data(), pool_cpu_uncached | pool_gpu_cached);
+    pool_ready_ = fn<PoolInitialize>(procs_.memory_pool_initialize)(pool_.bytes.data(), builder.bytes.data()) != 0;
+    if (!pool_ready_) {
+        why = "NVN refused the shared pool";
+        destroy();
+        return false;
+    }
+
+    // deko3d maps the same pages.
+    DkMemBlockMaker block;
+    dkMemBlockMakerDefaults(&block, dk_, static_cast<std::uint32_t>(storage_size_));
+    block.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image;
+    block.storage = storage_;
+    dk_memory_ = dkMemBlockCreate(&block);
+    if (dk_memory_ == nullptr) {
+        why = "deko3d could not map the shared pool";
+        destroy();
+        return false;
+    }
+
+    const auto make = [this, width, height](Shared& shared) {
+        NvnObject texture_builder;
+        void* const tb = texture_builder.bytes.data();
+        fn<TexBuilderDefaults>(procs_.texture_builder_set_defaults)(tb);
+        fn<TexBuilderDevice>(procs_.texture_builder_set_device)(tb, procs_.device);
+        fn<TexBuilderInt>(procs_.texture_builder_set_flags)(tb, texture_flags_linear);
+        fn<TexBuilderInt>(procs_.texture_builder_set_target)(tb, texture_target_2d);
+        fn<TexBuilderInt>(procs_.texture_builder_set_format)(tb, static_cast<int>(nvn_format_rgba8));
+        fn<TexBuilderSize2D>(procs_.texture_builder_set_size_2d)(tb, static_cast<int>(width), static_cast<int>(height));
+        fn<TexBuilderStride>(procs_.texture_builder_set_stride)(tb, static_cast<std::ptrdiff_t>(stride_));
+        fn<TexBuilderStorage>(procs_.texture_builder_set_storage)(tb, pool_.bytes.data(), static_cast<std::ptrdiff_t>(shared.offset));
+        shared.nvn_ready = fn<TexInitialize>(procs_.texture_initialize)(shared.texture.bytes.data(), tb) != 0;
+        if (!shared.nvn_ready) {
+            return false;
+        }
+        DkImageLayoutMaker maker;
+        dkImageLayoutMakerDefaults(&maker, dk_);
+        maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
+        maker.format = DkImageFormat_RGBA8_Unorm;
+        maker.dimensions[0] = width;
+        maker.dimensions[1] = height;
+        maker.pitchStride = stride_;
+        dkImageLayoutInitialize(&shared.layout, &maker);
+        dkImageInitialize(&shared.image, &shared.layout, dk_memory_, shared.offset);
+        return true;
+    };
+    for (Shared& capture : captures_) {
+        if (!make(capture)) {
+            why = "NVN refused a capture image";
+            destroy();
+            return false;
+        }
+    }
+    for (Shared& output : outputs_) {
+        if (!make(output)) {
+            why = "NVN refused an output image";
+            destroy();
+            return false;
+        }
+    }
+
+    sync_ready_ = fn<SyncInitialize>(procs_.sync_initialize)(sync_.bytes.data(), procs_.device) != 0;
+    if (!sync_ready_ || !record()) {
+        why = "the bridge's copies could not be recorded";
+        destroy();
+        return false;
+    }
+    valid_ = true;
+    return true;
+}
+
+bool NvnBridge::set_crop(const CropRect crop) noexcept {
+    if (crop == crop_) {
+        return true;
+    }
+    crop_ = crop;
+    valid_ = record();
+    return valid_;
+}
+
+bool NvnBridge::record() noexcept {
+    if (commands_ready_) {
+        fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_.bytes.data());
+        commands_ready_ = false;
+    }
+    void* const commands = commands_.bytes.data();
+    commands_ready_ = fn<CmdInitialize>(procs_.command_buffer_initialize)(commands, procs_.device) != 0;
+    if (!commands_ready_) {
+        return false;
+    }
+    fn<CmdAddCommandMemory>(procs_.command_buffer_add_command_memory)(commands, pool_.bytes.data(), 0, command_memory);
+    fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands, control_, control_memory);
+
+    const CopyRegion whole{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
+    const CopyRegion crop{crop_.x, crop_.y, 0, crop_.width, crop_.height, 1};
+    const CopyRegion crop_at_origin{0, 0, 0, crop_.width, crop_.height, 1};
+    const auto copy = fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture);
+    for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
+        for (std::uint32_t capture = 0; capture < captures; ++capture) {
+            fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+            copy(commands, window_[texture], nullptr, &crop, captures_[capture].texture.bytes.data(), nullptr,
+                &crop_at_origin, 0);
+            capture_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+        }
+        for (std::uint32_t output = 0; output < max_outputs; ++output) {
+            fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr, &whole,
+                copy_linear_filter);
+            present_commands_[output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+        }
+    }
+    return true;
+}
+
+} // namespace lsfg::plugin::framegen
