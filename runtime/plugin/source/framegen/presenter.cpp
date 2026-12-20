@@ -79,6 +79,7 @@ struct Frame {
     std::uint32_t max_generation_us{};
     bool check{};  // renut_lsfg_check on this frame
     bool generated_only{};  // DebugView::generated_only: the real frame's slot shows the generated one
+    CropRect crop{};  // the game's crop at this present: the part of the texture shown
 };
 
 NvnProcs g_procs{};
@@ -461,7 +462,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     stage(12);
 
-    const CropRect crop = g_bridge.crop();
+    const CropRect crop = frame.crop;
     const Rect real_crop{0, 0, static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)};
     const std::uint32_t width = g_bridge.width();
     const std::uint32_t height = g_bridge.height();
@@ -630,7 +631,7 @@ void finish_frame_body() noexcept {
     const bool checked_input = g_pending.checked_input;
     const std::uint32_t capture = g_pending.capture;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
-    const CropRect crop = g_bridge.crop();
+    const CropRect crop = frame.crop;
     stage(17);
     {
         const std::uint64_t asked = now_ns();
@@ -1382,9 +1383,9 @@ bool planned(const nvn::Window* const window) noexcept {
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
-        const policy::Extent source = upscale
-            ? policy::Extent{g_map.textures[0].width, g_map.textures[0].height}
-            : policy::Extent{static_cast<std::uint32_t>(g_game_crop.width), static_cast<std::uint32_t>(g_game_crop.height)};
+        // The generator's size from the window, not from the crop, so a
+        // dynamic resolution does not rebuild it (the input is drawn to it).
+        const policy::Extent source{g_map.textures[0].width, g_map.textures[0].height};
         const policy::Extent extent = policy::generator_extent(source, max_height);
         wanted.width = extent.width;
         wanted.height = extent.height;
@@ -1393,8 +1394,9 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
     }
-    const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation
-        || (g_bridge.valid() && !(g_bridge.crop() == g_game_crop));
+    // A new crop needs no build: the copies take whole textures and the
+    // crop is drawn from (games with a dynamic resolution change it often).
+    const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation;
     // A build that failed is not tried again for the same settings and the
     // same window: the game runs on without generation until the overlay
     // changes something (or the swapchain is rebuilt). No retries, so no
@@ -1446,7 +1448,11 @@ bool planned(const nvn::Window* const window) noexcept {
 
     // renut_lsfg_draw_into_history: NVN's capture copy writes straight into
     // the history image when nothing scales or upscales in between.
-    if (g_gen && !upscale && has(g_control.optimizations, protocol::opt_draw_into_history)
+    // draw_into_history is left off: its history images are the captures,
+    // the whole window texture, right only while the crop is all of it, and
+    // a dynamic resolution changes the crop under a history already set.
+    constexpr bool history_from_captures = false;
+    if (history_from_captures && g_gen && !upscale && has(g_control.optimizations, protocol::opt_draw_into_history)
         && g_draw_into_history == 0 && wanted.width == static_cast<std::uint32_t>(g_game_crop.width)
         && wanted.height == static_cast<std::uint32_t>(g_game_crop.height) && g_game_crop.x == 0 && g_game_crop.y == 0
         // The captures are the window's size (Batman: 1920x1080, the game in
@@ -1543,6 +1549,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.max_generation_us = g_control.max_generation_time_us;
     frame.show_generated = g_control.emergency_bypass == 0;
     frame.generated_only = g_control.debug_view == protocol::DebugView::generated_only;
+    frame.crop = g_game_crop;
     if (g_control.check_period_s != 0 && frame.generate && now >= g_next_check_ns) {
         frame.check = true;
         g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;

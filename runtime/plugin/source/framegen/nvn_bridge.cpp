@@ -276,18 +276,20 @@ bool NvnBridge::record() noexcept {
     fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands, control_, control_memory);
 
     const CopyRegion whole{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
-    const CopyRegion crop{crop_.x, crop_.y, 0, crop_.width, crop_.height, 1};
-    const CopyRegion crop_at_origin{0, 0, 0, crop_.width, crop_.height, 1};
     const auto copy = fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture);
     for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
         for (std::uint32_t capture = 0; capture < captures; ++capture) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            copy(commands, window_[texture], nullptr, &crop, captures_[capture].texture.bytes.data(), nullptr,
-                &crop_at_origin, 0);
+            // The whole texture, whatever the crop: a game that changes its
+            // resolution as it runs (Pokemon Legends Arceus) changes the
+            // crop all the time, and copies recorded for one crop rebuilt
+            // the generator each time. The crop is applied when drawing.
+            copy(commands, window_[texture], nullptr, &whole, captures_[capture].texture.bytes.data(), nullptr,
+                &whole, 0);
             capture_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            copy(commands, captures_[capture].texture.bytes.data(), nullptr, &crop_at_origin, window_[texture], nullptr,
-                &crop, 0);
+            copy(commands, captures_[capture].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr,
+                &whole, 0);
             restore_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
         for (std::uint32_t output = 0; output < max_outputs; ++output) {
