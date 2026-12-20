@@ -78,6 +78,7 @@ struct Frame {
     float flat{};
     std::uint32_t max_generation_us{};
     bool check{};  // renut_lsfg_check on this frame
+    bool generated_only{};  // DebugView::generated_only: the real frame's slot shows the generated one
 };
 
 NvnProcs g_procs{};
@@ -670,6 +671,39 @@ void finish_frame_body() noexcept {
                 }
             }
         }
+        {
+            // By thirds: the generated frame against the real one.
+            static std::uint32_t every = 0;
+            static std::uint64_t sums[3] = {};
+            static std::uint32_t samples = 0;
+            if (every++ % 4 == 0) {
+                const auto cw = static_cast<std::uint32_t>(crop.width);
+                const auto ch = static_cast<std::uint32_t>(crop.height);
+                for (std::uint32_t gy = 1; gy < 18; ++gy) {
+                    for (std::uint32_t gx = 1; gx < 48; ++gx) {
+                        const std::uint32_t x = cw * gx / 48U;
+                        const std::uint32_t y = ch * gy / 18U;
+                        const std::uint32_t a = g_bridge.capture_texel(capture, x, y);
+                        const std::uint32_t b = g_bridge.output_texel(0, x, y);
+                        std::uint32_t total = 0;
+                        for (std::uint32_t shift = 0; shift < 24; shift += 8) {
+                            const int d = static_cast<int>((a >> shift) & 0xFFU) - static_cast<int>((b >> shift) & 0xFFU);
+                            total += static_cast<std::uint32_t>(d < 0 ? -d : d);
+                        }
+                        sums[std::min(2U, gx * 3U / 48U)] += total;
+                    }
+                }
+                ++samples;
+                if (samples >= 8U) {
+                    const std::uint64_t per_third = std::uint64_t{samples} * 17U * 16U;
+                    link::set(protocol::diag_third_left, static_cast<std::uint32_t>(sums[0] * 100U / per_third));
+                    link::set(protocol::diag_third_middle, static_cast<std::uint32_t>(sums[1] * 100U / per_third));
+                    link::set(protocol::diag_third_right, static_cast<std::uint32_t>(sums[2] * 100U / per_third));
+                    sums[0] = sums[1] = sums[2] = 0;
+                    samples = 0;
+                }
+            }
+        }
         static std::uint32_t sample = 0;
         if (sample++ % 30 == 0) {
             const std::uint32_t x = static_cast<std::uint32_t>(crop.width) / 2U;
@@ -725,7 +759,9 @@ void finish_frame_body() noexcept {
             }
             stage(16);
             // The real frame straight from the capture NVN made (not upscaled).
-            const std::uint64_t copy = output == real_output && !frame.upscale
+            const std::uint64_t copy = frame.generated_only
+                ? g_bridge.present_from(0, static_cast<std::uint32_t>(target))
+                : output == real_output && !frame.upscale
                 ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
                 : g_bridge.present_from(output, static_cast<std::uint32_t>(target));
             submit_nvn(frame.queue, copy, false);
@@ -1428,6 +1464,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.flat = milli(settings.flat_milli);
     frame.max_generation_us = g_control.max_generation_time_us;
     frame.show_generated = g_control.emergency_bypass == 0;
+    frame.generated_only = g_control.debug_view == protocol::DebugView::generated_only;
     if (g_control.check_period_s != 0 && frame.generate && now >= g_next_check_ns) {
         frame.check = true;
         g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;

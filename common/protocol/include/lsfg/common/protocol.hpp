@@ -350,7 +350,13 @@ enum DiagCounter : std::uint32_t {
     diag_long_reals_ours,
     diag_gpu_wait_max_us,
     diag_hook_max_us,
-    diag_count_ = 65,
+    // The generated frame against the real one it leads to, by thirds of the
+    // crop's width (mean channel difference x100): a third far above the
+    // others is wrong in the generated frames only.
+    diag_third_left,
+    diag_third_middle,
+    diag_third_right,
+    diag_count_ = 68,
 };
 
 struct alignas(8) DiagBlock {
@@ -368,7 +374,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 592);
+static_assert(sizeof(LinkBlock) == 600);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

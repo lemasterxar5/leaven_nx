@@ -366,6 +366,16 @@ public:
             g_control.max_generation_time_us = next_of(g_control.max_generation_time_us, limits);
         }));
         list->addItem(toggle_item("Emergency bypass", g_control.emergency_bypass));
+        // Every image shown is a generated one, so a capture shows them.
+        {
+            auto* const item = new tsl::elm::ToggleListItem("Show generated frames only",
+                g_control.debug_view == protocol::DebugView::generated_only);
+            item->setStateChangedListener([](const bool state) {
+                g_control.debug_view = state ? protocol::DebugView::generated_only : protocol::DebugView::none;
+                push_control();
+            });
+            list->addItem(item);
+        }
         // renut_lsfg_check: one frame's chain twice, compared byte for byte.
         list->addItem(cycle_item("A/B check", [] { return number_or(g_control.check_period_s, "Off") + (g_control.check_period_s != 0 ? " s" : ""); }, [] {
             static constexpr std::uint16_t periods[] = {0, 5, 10, 30};
@@ -561,6 +571,10 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<double>(counters[protocol::diag_prev_vs_cur]) / 100.0,
             static_cast<unsigned>(counters[protocol::diag_present_call_max_us]));
         std::fprintf(file, "game acquire wait max %u us\n", static_cast<unsigned>(counters[protocol::diag_game_acquire_max_us]));
+        std::fprintf(file, "generated vs real by thirds: left %.2f, middle %.2f, right %.2f\n",
+            static_cast<double>(counters[protocol::diag_third_left]) / 100.0,
+            static_cast<double>(counters[protocol::diag_third_middle]) / 100.0,
+            static_cast<double>(counters[protocol::diag_third_right]) / 100.0);
         std::fprintf(file, "real frames over 40 ms %u (plugin held over 8 ms in %u); gpu wait max %u us, plugin per frame max %u us\n",
             static_cast<unsigned>(counters[protocol::diag_long_reals]),
             static_cast<unsigned>(counters[protocol::diag_long_reals_ours]),
