@@ -148,6 +148,11 @@ std::uint64_t g_bridge_generation{};
 CropRect g_game_crop{};
 bool g_crop_seen{};
 int g_game_interval{1};
+int g_applied_interval{0};
+int g_pace_interval{1};       // refreshes each present stays on screen
+std::uint32_t g_pace_shown{60}; // frames shown per second at that pace    // the present interval the runtime set, 0 none
+bool g_half_base{};           // a 60-base mode the game runs at 30: paced as 30
+std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
 bool g_crop_owned{};
 nvn::Window* g_active_window{};
@@ -1088,6 +1093,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     const double average = g_pacing.average_ns();
     const std::uint32_t real_milli = average > 0.0 ? static_cast<std::uint32_t>(1e12 / average) : 0U;
     status.real_fps_millis = real_milli;
+    g_real_milli = real_milli;
     // Generated frames presented per second, measured over at least a second.
     {
         const std::uint64_t now = now_ns();
@@ -1149,6 +1155,7 @@ void deactivate() noexcept {
     wait_idle();
     if (g_active_window != nullptr) {
         g_chain.set_interval(g_active_window, g_game_interval);
+        g_applied_interval = 0;
         if (g_crop_owned && g_crop_seen) {
             set_crop(g_active_window, g_game_crop);
         }
@@ -1328,7 +1335,13 @@ bool planned(const nvn::Window* const window) noexcept {
     // No refresh setting of our own: Auto stays at 60 Hz; a mode over 60
     // chosen by hand in the dock needs the display set over 60 with
     // FPSLocker's overclock wizard.
-    const std::uint32_t refresh = docked && g_control.mode != GenerationMode::automatic ? 120U : 60U;
+    // The display's refresh as it is (NX-FPS reads it; 120 Hz in the dock
+    // only after FPSLocker's wizard), never set from here.
+    std::uint32_t refresh = 60U;
+    if (docked) {
+        const std::uint32_t current = limiter::current_refresh();
+        refresh = current >= 40U && current <= 240U ? current : 60U;
+    }
 
     GenerationMode mode = GenerationMode::off;
     if (g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
@@ -1471,9 +1484,38 @@ bool planned(const nvn::Window* const window) noexcept {
     if (!g_active && dock_settling) {
         return false;
     }
+    // Every present, generated or real, stays on screen for the same time:
+    // refresh / (real fps x frames per real frame) refreshes. A present
+    // interval of 1 on a 120 Hz display showed a 30 fps game's generated
+    // frame for 8 ms and the real one for 25 ms, and generation could not
+    // be seen (Batman in the dock). A 60-base mode the game cannot hold is
+    // paced as 30 (hysteresis 42/52 fps).
+    {
+        const policy::ModeInfo mode_info = policy::info(mode);
+        if (mode_info.base_fps < 60U) {
+            g_half_base = false;
+        } else if (g_real_milli != 0 && g_real_milli < 42'000U) {
+            g_half_base = true;
+        } else if (g_real_milli > 52'000U) {
+            g_half_base = false;
+        }
+        const std::uint32_t base = g_half_base ? 30U : std::max<std::uint32_t>(mode_info.base_fps, 30U);
+        const std::uint32_t shown = base * std::max<std::uint32_t>(mode_info.multiplier, 1U);
+        g_pace_shown = shown;
+        g_pace_interval = static_cast<int>(std::clamp<std::uint32_t>((refresh + shown / 2U) / shown, 1U, 4U));
+    }
+    if (g_active && g_applied_interval != g_pace_interval) {
+        g_chain.set_interval(g_active_window, g_pace_interval);
+        g_applied_interval = g_pace_interval;
+        // NX-FPS's lock follows: a lock over what is shown sped the pairs up.
+        if (limiter::engaged()) {
+            limiter::engage(std::min(g_pace_shown, refresh), docked, g_control.display_sync != 0);
+        }
+    }
     if (!g_active) {
         g_active_window = const_cast<nvn::Window*>(window);
-        g_chain.set_interval(g_active_window, 1);
+        g_chain.set_interval(g_active_window, g_pace_interval);
+        g_applied_interval = g_pace_interval;
         if (upscale) {
             set_crop(g_active_window,
                 CropRect{0, 0, static_cast<std::int32_t>(g_map.textures[0].width),
@@ -1481,7 +1523,7 @@ bool planned(const nvn::Window* const window) noexcept {
             g_crop_owned = true;
         }
         if (wanted.generate) {
-            limiter::engage(policy::output_refresh(mode), docked, g_control.display_sync != 0);
+            limiter::engage(std::min(g_pace_shown, refresh), docked, g_control.display_sync != 0);
         }
         g_active = true;
     }
