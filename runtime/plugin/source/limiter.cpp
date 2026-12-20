@@ -46,7 +46,6 @@ bool g_engaged{};
 bool g_set_refresh{};
 std::uint8_t g_saved_locked{};
 std::uint8_t g_saved_locked_docked{};
-std::uint32_t g_saved_refresh{};
 bool g_engaged_docked{};
 
 [[nodiscard]] std::uint8_t read(const std::size_t offset) noexcept {
@@ -172,8 +171,6 @@ void engage(std::uint32_t output_fps, const bool docked, const bool display_sync
             g_saved_locked = read(offset_fps_locked);
             g_saved_locked_docked = read(offset_fps_locked_docked);
         }
-        g_saved_refresh = 0;
-        static_cast<void>(get_refresh(g_saved_refresh));
         g_engaged = true;
         g_engaged_docked = docked;
     }
@@ -182,12 +179,9 @@ void engage(std::uint32_t output_fps, const bool docked, const bool display_sync
     if (g_block != nullptr) {
         write(docked ? offset_fps_locked_docked : offset_fps_locked, fps);
     }
-    // Display Sync follows the lock by itself; otherwise the refresh is ours.
-    const bool synced = g_block != nullptr && display_sync
-        && (read(offset_display_sync) & (docked ? 0x2U : 0x1U)) != 0;
-    if (!synced) {
-        g_set_refresh = set_refresh(output_fps) || g_set_refresh;
-    }
+    // The display's refresh is never set from here: over 60 Hz only through
+    // FPSLocker's overclock wizard (each refresh confirmed within 10 s).
+    static_cast<void>(display_sync);
 }
 
 void release(const bool docked) noexcept {
@@ -198,12 +192,7 @@ void release(const bool docked) noexcept {
         write(offset_fps_locked, g_saved_locked);
         write(offset_fps_locked_docked, g_saved_locked_docked);
     }
-    if (g_set_refresh) {
-        // The refresh saved belongs to the display of the engage: after a dock
-        // change it is the other display's, and the console's screen gets 60.
-        const std::uint32_t back = docked == g_engaged_docked && g_saved_refresh != 0 ? g_saved_refresh : 60U;
-        static_cast<void>(set_refresh(docked ? back : std::min<std::uint32_t>(back, 60U)));
-    }
+    static_cast<void>(docked);
     g_set_refresh = false;
     g_engaged = false;
 }

@@ -1310,7 +1310,10 @@ bool planned(const nvn::Window* const window) noexcept {
         dock_since = now;
     }
     const bool dock_settling = docked && now - dock_since < 3'000'000'000ULL;
-    const std::uint32_t refresh = docked ? g_control.docked_refresh_hz : 60U;
+    // No refresh setting of our own: Auto stays at 60 Hz; a mode over 60
+    // chosen by hand in the dock needs the display set over 60 with
+    // FPSLocker's overclock wizard.
+    const std::uint32_t refresh = docked && g_control.mode != GenerationMode::automatic ? 120U : 60U;
 
     GenerationMode mode = GenerationMode::off;
     if (g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {

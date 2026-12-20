@@ -348,10 +348,7 @@ public:
             static constexpr std::uint8_t flows[] = {1, 2, 4};
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
-        list->addItem(cycle_item("Docked refresh", [] { return std::to_string(g_control.docked_refresh_hz) + " Hz"; }, [] {
-            static constexpr std::uint8_t rates[] = {60, 90, 100, 120};
-            g_control.docked_refresh_hz = next_of(g_control.docked_refresh_hz, rates);
-        }));
+
         list->addItem(cycle_item("Generator height, docked", [] { return number_or(g_control.height_docked, "Max"); }, [] {
             static constexpr std::uint16_t heights[] = {0, 360, 480, 540, 720, 900, 1080};
             g_control.height_docked = next_of(g_control.height_docked, heights);
