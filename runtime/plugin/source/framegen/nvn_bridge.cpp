@@ -14,7 +14,6 @@ constexpr int pool_cpu_uncached = 0x2;
 constexpr int pool_gpu_cached = 0x20;
 constexpr int texture_flags_linear = 0x10;
 constexpr int texture_target_2d = 1;
-constexpr int copy_linear_filter = 0x1;
 
 constexpr std::uint32_t pool_alignment = 0x1000;
 constexpr std::uint32_t texture_alignment = 0x10000;
@@ -282,8 +281,10 @@ bool NvnBridge::record() noexcept {
         }
         for (std::uint32_t output = 0; output < max_outputs; ++output) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr, &whole,
-                copy_linear_filter);
+            // Unfiltered, as the capture is copied (the same size needs no
+            // filter): the filtered copy out of a pitch-linear image left
+            // every row one colour on Batman's window.
+            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr, &whole, 0);
             present_commands_[output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
     }
