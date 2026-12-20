@@ -37,6 +37,14 @@ struct NvnChain {
 // The settings the runtime starts from, for when the overlay's block is missing.
 void seed(const protocol::ControlBlock& control) noexcept;
 
+// The profile's presentation.window_textures (lsfg::profile::Presentation).
+void seed_window_textures(std::uint8_t setting) noexcept;
+
+// From nvnWindowBuilderSetTextures: when generation needs more textures than
+// the game gave, the window's own (virtual_window.hpp).
+[[nodiscard]] bool extend_window(const nvn::WindowBuilder* builder, nvn::Texture* const* game, std::uint32_t game_count,
+    const instrument::TextureRecord& layout, nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
+
 // Called once the game's device and functions are known.
 void configure(const NvnProcs& procs, const NvnChain& chain) noexcept;
 
@@ -53,7 +61,8 @@ void on_crop(const nvn::Window* window, CropRect crop) noexcept;
 [[nodiscard]] bool planned(const nvn::Window* window) noexcept;
 [[nodiscard]] bool active() noexcept;
 
-// Hands a real frame to the present thread.
+// Hands a real frame to the present thread. texture is the index the game
+// presents: with a virtual window, one of its own textures.
 void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
 // Waits until the present thread has finished with the window.
 void before_draw() noexcept;

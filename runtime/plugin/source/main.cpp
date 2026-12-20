@@ -239,6 +239,8 @@ int main() {
 
     const lsfg::protocol::ControlBlock control = initial_control(profiled);
     lsfg::plugin::framegen::seed(control);
+    lsfg::plugin::framegen::seed_window_textures(profiled ? g_profile.presentation.window_textures
+                                                          : lsfg::profile::Presentation::window_textures_auto);
     if (lsfg::plugin::link::prepare()) {
         lsfg::plugin::link::seed_control(control);
     } else {

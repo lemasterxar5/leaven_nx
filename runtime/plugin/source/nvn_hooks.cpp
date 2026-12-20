@@ -6,6 +6,7 @@
 
 #include "coexistence.hpp"
 #include "framegen/presenter.hpp"
+#include "framegen/virtual_window.hpp"
 #include "imports.hpp"
 #include "nvn_api.hpp"
 #include "observations.hpp"
@@ -265,19 +266,48 @@ void window_builder_set_textures(
     WindowBuilder* const builder, const int count, Texture* const* const textures) noexcept {
     const auto original
         = chained<WindowBuilderSetTextures>(Fn::window_builder_set_textures);
-    original(builder, count, textures);
+
+    // Too few textures to generate with: the window gets its own, laid out as
+    // the game's first (framegen/virtual_window.hpp).
+    Texture* const* used = textures;
+    int used_count = count;
+    if (count > 0 && textures != nullptr) {
+        instrument::TextureRecord layout{};
+        {
+            const Observe observe;
+            if (const instrument::TextureRecord* const found = observe->textures.find(handle_of(textures[0]));
+                found != nullptr) {
+                layout = *found;
+            }
+        }
+        Texture* const* own = nullptr;
+        std::uint32_t own_count = 0;
+        if (framegen::extend_window(builder, textures, static_cast<std::uint32_t>(count), layout, own, own_count)) {
+            used = own;
+            used_count = static_cast<int>(own_count);
+            const Observe observe;
+            for (std::uint32_t index = 0; index < own_count; ++index) {
+                instrument::TextureRecord record = layout;
+                record.handle = handle_of(own[index]);
+                record.memory_pool = 0;
+                record.texture_address = 0;
+                observe->textures.record(record);
+            }
+        }
+    }
+    original(builder, used_count, used);
 
     const Observe observe;
     g_staged = StagedTextures{};
     g_staged.builder = builder;
-    if (count > 0 && textures != nullptr) {
-        const auto requested = static_cast<std::uint32_t>(count);
+    if (used_count > 0 && used != nullptr) {
+        const auto requested = static_cast<std::uint32_t>(used_count);
         g_staged.overflowed = requested > instrument::SwapchainMap::capacity;
         g_staged.count = g_staged.overflowed
             ? static_cast<std::uint32_t>(instrument::SwapchainMap::capacity)
             : requested;
         for (std::uint32_t index = 0; index < g_staged.count; ++index) {
-            g_staged.handles[index] = handle_of(textures[index]);
+            g_staged.handles[index] = handle_of(used[index]);
         }
     }
 
@@ -292,6 +322,7 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
     framegen::drain();
     const auto original = chained<WindowInitialize>(Fn::window_initialize);
     const int result = original(window, builder);
+    framegen::virtual_window::on_window(builder, window, result != 0);
 
     trace(EventKind::window_initialize, handle_of(window), static_cast<std::uint64_t>(result));
     if (result == 0) {
@@ -366,7 +397,11 @@ void window_set_present_interval(Window* const window, const int interval) noexc
 void window_set_num_active_textures(Window* const window, const int count) noexcept {
     const auto original
         = chained<WindowSetNumActiveTextures>(Fn::window_set_num_active_textures);
-    original(window, count);
+    // A virtual window keeps all its textures: the game counts only its own.
+    original(window,
+        framegen::virtual_window::owns(window)
+            ? static_cast<int>(framegen::virtual_window::window_texture_count())
+            : count);
 
     const Observe observe;
     ++observe->active_texture_changes;
@@ -391,6 +426,10 @@ int window_acquire_texture(
     framegen::before_draw();
     const auto original = chained<WindowAcquireTexture>(Fn::window_acquire_texture);
     const int result = original(window, sync, texture_index);
+    // The game draws in one of its own textures; the window's waits for its present.
+    if (result == 0 && texture_index != nullptr && framegen::virtual_window::owns(window)) {
+        *texture_index = framegen::virtual_window::on_acquire(*texture_index);
+    }
 
     const std::int32_t index
         = (result == 0 && texture_index != nullptr) ? *texture_index : -1;
@@ -420,8 +459,21 @@ void queue_present_texture(
         }
     }
 
-    if (framegen::planned(window)) {
+    const bool virtual_window = framegen::virtual_window::owns(window);
+    if (framegen::planned(window) && (!virtual_window || framegen::virtual_window::real_of(texture_index) >= 0)) {
         framegen::submit_frame(queue, window, texture_index);
+    } else if (virtual_window) {
+        // The game's texture into the window texture its acquire was given.
+        const int real = framegen::virtual_window::real_of(texture_index);
+        const std::uint64_t copy = framegen::virtual_window::copy(texture_index, real);
+        const auto original = chained<QueuePresentTexture>(Fn::queue_present_texture);
+        const auto submit = chained<QueueSubmitCommands>(Fn::queue_submit_commands);
+        framegen::lock_queue();
+        if (copy != 0) {
+            submit(queue, 1, &copy);
+        }
+        original(queue, window, real >= 0 ? real : texture_index);
+        framegen::unlock_queue();
     } else {
         const auto original = chained<QueuePresentTexture>(Fn::queue_present_texture);
         framegen::lock_queue();

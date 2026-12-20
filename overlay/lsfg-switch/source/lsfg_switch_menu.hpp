@@ -125,15 +125,26 @@ inline bool save_profile(const std::uint64_t title_id) {
     mkdir(directory, 0777);
     char path[160];
     std::snprintf(path, sizeof(path), "%s/profile.ini", directory);
-    static char text[4096];
-    const int head = std::snprintf(text, sizeof(text), "; lsfg switch, saved by the overlay\n\n[title]\ntitle_id = %016lX\n\n", title_id);
-    const std::size_t body = lsfg::profile::write_settings(
-        g_control, text + head, sizeof(text) - static_cast<std::size_t>(head));
+    // The shipped profile's [title], [builds] and [presentation] stay.
+    static char existing[4096];
+    std::size_t existing_size = 0;
+    if (FILE* const in = std::fopen(path, "rb"); in != nullptr) {
+        existing_size = std::fread(existing, 1, sizeof(existing), in);
+        std::fclose(in);
+        if (existing_size == sizeof(existing)) {
+            return false;
+        }
+    }
+    static char text[8192];
+    const std::size_t size = lsfg::profile::merge_settings(
+        std::string_view{existing, existing_size}, title_id, g_control, text, sizeof(text));
+    if (size >= sizeof(text)) {
+        return false;
+    }
     FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
         return false;
     }
-    const std::size_t size = static_cast<std::size_t>(head) + body;
     const bool written = std::fwrite(text, 1, size, file) == size;
     std::fclose(file);
     return written;

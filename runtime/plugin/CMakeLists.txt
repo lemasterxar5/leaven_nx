@@ -74,6 +74,7 @@ add_executable(
     source/framegen/gpu.cpp
     source/framegen/nvn_bridge.cpp
     source/framegen/presenter.cpp
+    source/framegen/virtual_window.cpp
     source/game_heap.cpp
     source/imports.cpp
     source/limiter.cpp

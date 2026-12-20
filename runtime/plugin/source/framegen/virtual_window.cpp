@@ -1,0 +1,323 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "virtual_window.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <cstring>
+
+namespace lsfg::plugin::framegen::virtual_window {
+namespace {
+
+// NVN's values.
+constexpr int pool_cpu_no_access = 0x1;
+constexpr int pool_cpu_uncached = 0x2;
+constexpr int pool_gpu_cached = 0x20;
+constexpr int pool_compressible = 0x80;
+constexpr std::uint32_t texture_flags_compressible = 0x8;
+constexpr std::uint32_t texture_flags_linear = 0x10;
+
+constexpr std::size_t page = 0x1000;
+constexpr std::size_t pool_alignment = 0x10000;
+constexpr std::size_t command_memory = 0x4000;
+constexpr std::size_t control_memory = 0x4000;
+
+struct CopyRegion {
+    int x;
+    int y;
+    int z;
+    int width;
+    int height;
+    int depth;
+};
+
+using PoolBuilderDefaults = void (*)(void*);
+using PoolBuilderDevice = void (*)(void*, nvn::Device*);
+using PoolBuilderStorage = void (*)(void*, void*, std::size_t);
+using PoolBuilderFlags = void (*)(void*, int);
+using PoolInitialize = int (*)(void*, const void*);
+using PoolFinalize = void (*)(void*);
+using TexBuilderDefaults = void (*)(void*);
+using TexBuilderDevice = void (*)(void*, nvn::Device*);
+using TexBuilderInt = void (*)(void*, int);
+using TexBuilderSize2D = void (*)(void*, int, int);
+using TexBuilderStride = void (*)(void*, std::ptrdiff_t);
+using TexBuilderStorage = void (*)(void*, const void*, std::ptrdiff_t);
+using TexInitialize = int (*)(void*, const void*);
+using TexFinalize = void (*)(void*);
+using CmdInitialize = int (*)(void*, nvn::Device*);
+using CmdFinalize = void (*)(void*);
+using CmdAddCommandMemory = void (*)(void*, const void*, std::ptrdiff_t, std::size_t);
+using CmdAddControlMemory = void (*)(void*, void*, std::size_t);
+using CmdBegin = void (*)(void*);
+using CmdEnd = std::uint64_t (*)(void*);
+using CmdCopy = void (*)(void*, const void*, const void*, const CopyRegion*, const void*, const void*,
+    const CopyRegion*, int);
+
+template <typename T>
+[[nodiscard]] T fn(void* const address) noexcept {
+    return reinterpret_cast<T>(address);
+}
+
+[[nodiscard]] std::size_t align_up(const std::size_t value, const std::size_t alignment) noexcept {
+    return (value + alignment - 1U) & ~(alignment - 1U);
+}
+
+struct State {
+    NvnProcs procs{};
+    const nvn::WindowBuilder* builder{};
+    const nvn::Window* window{};
+    bool bound{};
+
+    std::array<nvn::Texture*, max_game_textures> game{};
+    std::uint32_t game_count{};
+
+    instrument::TextureRecord layout{};
+    std::array<NvnObject, max_textures> own{};
+    std::array<bool, max_textures> own_ready{};
+    std::array<nvn::Texture*, max_textures> own_pointers{};
+    std::uint32_t count{};
+
+    void* storage{};
+    NvnObject pool;
+    bool pool_ready{};
+    void* command_storage{};
+    NvnObject command_pool;
+    bool command_pool_ready{};
+    NvnObject commands;
+    bool commands_ready{};
+    void* control{};
+
+    std::array<std::array<std::uint64_t, max_textures>, max_game_textures> copies{};
+    std::array<int, max_game_textures> real{-1, -1};
+    std::uint32_t next{};
+};
+
+State g_state;
+
+void destroy() noexcept {
+    State& s = g_state;
+    if (s.commands_ready) {
+        fn<CmdFinalize>(s.procs.command_buffer_finalize)(s.commands.bytes.data());
+        s.commands_ready = false;
+    }
+    for (std::uint32_t index = 0; index < max_textures; ++index) {
+        if (s.own_ready[index]) {
+            fn<TexFinalize>(s.procs.texture_finalize)(s.own[index].bytes.data());
+            s.own_ready[index] = false;
+        }
+    }
+    if (s.pool_ready) {
+        fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.pool.bytes.data());
+        s.pool_ready = false;
+    }
+    if (s.command_pool_ready) {
+        fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.command_pool.bytes.data());
+        s.command_pool_ready = false;
+    }
+    std::free(s.storage);
+    std::free(s.command_storage);
+    std::free(s.control);
+    s.storage = nullptr;
+    s.command_storage = nullptr;
+    s.control = nullptr;
+    s.count = 0;
+    s.copies = {};
+    s.bound = false;
+    s.window = nullptr;
+}
+
+[[nodiscard]] bool make_pool(NvnObject& pool, void* const storage, const std::size_t size, const int flags) noexcept {
+    const State& s = g_state;
+    NvnObject builder;
+    fn<PoolBuilderDefaults>(s.procs.memory_pool_builder_set_defaults)(builder.bytes.data());
+    fn<PoolBuilderDevice>(s.procs.memory_pool_builder_set_device)(builder.bytes.data(), s.procs.device);
+    fn<PoolBuilderStorage>(s.procs.memory_pool_builder_set_storage)(builder.bytes.data(), storage, size);
+    fn<PoolBuilderFlags>(s.procs.memory_pool_builder_set_flags)(builder.bytes.data(), flags);
+    return fn<PoolInitialize>(s.procs.memory_pool_initialize)(pool.bytes.data(), builder.bytes.data()) != 0;
+}
+
+[[nodiscard]] bool create(const std::uint32_t wanted) noexcept {
+    State& s = g_state;
+    const instrument::TextureRecord& layout = s.layout;
+    const std::size_t alignment = std::max<std::size_t>(page, layout.storage_alignment);
+    const std::size_t slot = align_up(layout.storage_size, alignment);
+    const std::size_t size = align_up(slot * wanted, page);
+    s.storage = std::aligned_alloc(std::max(alignment, pool_alignment), size);
+    s.command_storage = std::aligned_alloc(page, command_memory);
+    s.control = std::aligned_alloc(16, control_memory);
+    if (s.storage == nullptr || s.command_storage == nullptr || s.control == nullptr) {
+        return false;
+    }
+
+    // The game's pool flags when NVN told them, else what a display texture
+    // of these flags needs.
+    int flags = static_cast<int>(layout.pool_flags);
+    if (flags == 0) {
+        flags = pool_cpu_no_access | pool_gpu_cached
+            | ((layout.flags & texture_flags_compressible) != 0 ? pool_compressible : 0);
+    }
+    s.pool_ready = make_pool(s.pool, s.storage, size, flags);
+    s.command_pool_ready
+        = make_pool(s.command_pool, s.command_storage, command_memory, pool_cpu_uncached | pool_gpu_cached);
+    if (!s.pool_ready || !s.command_pool_ready) {
+        return false;
+    }
+
+    for (std::uint32_t index = 0; index < wanted; ++index) {
+        NvnObject texture_builder;
+        void* const tb = texture_builder.bytes.data();
+        fn<TexBuilderDefaults>(s.procs.texture_builder_set_defaults)(tb);
+        fn<TexBuilderDevice>(s.procs.texture_builder_set_device)(tb, s.procs.device);
+        fn<TexBuilderInt>(s.procs.texture_builder_set_flags)(tb, static_cast<int>(layout.flags));
+        fn<TexBuilderInt>(s.procs.texture_builder_set_target)(tb, static_cast<int>(layout.target));
+        fn<TexBuilderInt>(s.procs.texture_builder_set_format)(tb, static_cast<int>(layout.format));
+        fn<TexBuilderSize2D>(s.procs.texture_builder_set_size_2d)(
+            tb, static_cast<int>(layout.width), static_cast<int>(layout.height));
+        if ((layout.flags & texture_flags_linear) != 0 && layout.stride != 0) {
+            fn<TexBuilderStride>(s.procs.texture_builder_set_stride)(tb, static_cast<std::ptrdiff_t>(layout.stride));
+        }
+        fn<TexBuilderStorage>(s.procs.texture_builder_set_storage)(
+            tb, s.pool.bytes.data(), static_cast<std::ptrdiff_t>(slot * index));
+        s.own_ready[index] = fn<TexInitialize>(s.procs.texture_initialize)(s.own[index].bytes.data(), tb) != 0;
+        if (!s.own_ready[index]) {
+            return false;
+        }
+        s.own_pointers[index] = s.own[index].as<nvn::Texture>();
+    }
+    s.count = wanted;
+    return true;
+}
+
+[[nodiscard]] bool record() noexcept {
+    State& s = g_state;
+    if (s.commands_ready) {
+        fn<CmdFinalize>(s.procs.command_buffer_finalize)(s.commands.bytes.data());
+        s.commands_ready = false;
+    }
+    void* const commands = s.commands.bytes.data();
+    s.commands_ready = fn<CmdInitialize>(s.procs.command_buffer_initialize)(commands, s.procs.device) != 0;
+    if (!s.commands_ready) {
+        return false;
+    }
+    fn<CmdAddCommandMemory>(s.procs.command_buffer_add_command_memory)(
+        commands, s.command_pool.bytes.data(), 0, command_memory);
+    fn<CmdAddControlMemory>(s.procs.command_buffer_add_control_memory)(commands, s.control, control_memory);
+    const CopyRegion whole{
+        0, 0, 0, static_cast<int>(s.layout.width), static_cast<int>(s.layout.height), 1};
+    const auto copy = fn<CmdCopy>(s.procs.command_buffer_copy_texture_to_texture);
+    for (std::uint32_t game = 0; game < s.game_count; ++game) {
+        for (std::uint32_t real = 0; real < s.count; ++real) {
+            fn<CmdBegin>(s.procs.command_buffer_begin_recording)(commands);
+            copy(commands, s.game[game], nullptr, &whole, s.own_pointers[real], nullptr, &whole, 0);
+            s.copies[game][real] = fn<CmdEnd>(s.procs.command_buffer_end_recording)(commands);
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] bool same_layout(const instrument::TextureRecord& a, const instrument::TextureRecord& b) noexcept {
+    return a.width == b.width && a.height == b.height && a.format == b.format && a.flags == b.flags
+        && a.target == b.target && a.stride == b.stride && a.pool_flags == b.pool_flags
+        && a.storage_size == b.storage_size && a.storage_alignment == b.storage_alignment;
+}
+
+} // namespace
+
+bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
+    const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
+    nvn::Texture* const*& textures, std::uint32_t& count) noexcept {
+    State& s = g_state;
+    wanted = std::min(wanted, max_textures);
+    if (!procs.complete() || game == nullptr || game_count == 0 || game_count > max_game_textures
+        || game_count >= wanted || !layout.valid() || layout.storage_size == 0 || layout.samples > 1
+        || layout.depth > 1 || layout.width == 0 || layout.height == 0) {
+        return false;
+    }
+    // A rebuilt window of the same layout keeps the textures; the old window
+    // is finalized by then.
+    if (s.count != wanted || !same_layout(s.layout, layout)) {
+        destroy();
+        s.procs = procs;
+        s.layout = layout;
+        if (!create(wanted)) {
+            destroy();
+            return false;
+        }
+    }
+    s.game_count = game_count;
+    for (std::uint32_t index = 0; index < game_count; ++index) {
+        s.game[index] = game[index];
+    }
+    if (!record()) {
+        destroy();
+        return false;
+    }
+    s.builder = builder;
+    s.bound = false;
+    s.window = nullptr;
+    s.real = {-1, -1};
+    s.next = 0;
+    textures = s.own_pointers.data();
+    count = s.count;
+    return true;
+}
+
+void on_window(const nvn::WindowBuilder* const builder, const nvn::Window* const window, const bool initialized) noexcept {
+    State& s = g_state;
+    if (s.count == 0 || builder != s.builder) {
+        return;
+    }
+    s.bound = initialized;
+    s.window = initialized ? window : nullptr;
+}
+
+bool owns(const nvn::Window* const window) noexcept {
+    return g_state.bound && window != nullptr && window == g_state.window;
+}
+
+std::uint32_t window_texture_count() noexcept {
+    return g_state.count;
+}
+
+std::uint32_t game_texture_count() noexcept {
+    return g_state.game_count;
+}
+
+const nvn::Texture* game_texture(const std::uint32_t index) noexcept {
+    return index < g_state.game_count ? g_state.game[index] : nullptr;
+}
+
+int on_acquire(const int real) noexcept {
+    State& s = g_state;
+    if (real < 0 || static_cast<std::uint32_t>(real) >= s.count || s.game_count == 0) {
+        return real;
+    }
+    // The game's textures in turn: the copy out of the one drawn last frame
+    // is ahead in the queue of anything the game draws next.
+    const std::uint32_t game = s.next;
+    s.next = (s.next + 1U) % s.game_count;
+    s.real[game] = real;
+    return static_cast<int>(game);
+}
+
+int real_of(const int game) noexcept {
+    const State& s = g_state;
+    if (game < 0 || static_cast<std::uint32_t>(game) >= s.game_count) {
+        return -1;
+    }
+    return s.real[static_cast<std::uint32_t>(game)];
+}
+
+std::uint64_t copy(const int game, const int real) noexcept {
+    const State& s = g_state;
+    if (game < 0 || real < 0 || static_cast<std::uint32_t>(game) >= s.game_count
+        || static_cast<std::uint32_t>(real) >= s.count) {
+        return 0;
+    }
+    return s.copies[static_cast<std::uint32_t>(game)][static_cast<std::uint32_t>(real)];
+}
+
+} // namespace lsfg::plugin::framegen::virtual_window

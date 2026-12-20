@@ -38,6 +38,14 @@ struct Presentation {
     std::uint32_t texture_format{};
     std::uint32_t handheld_width{};
     std::uint32_t handheld_height{};
+    // window_textures: how many textures the window gets when the game gives
+    // it fewer than generation needs (each frame presented needs one of its
+    // own, plus the one held and the one on screen). auto = two plus the
+    // frames the profile's mode generates (x2 and Auto: 3); off = never more
+    // than the game's; or 3 to 5. Read at boot: a change needs a restart.
+    std::uint8_t window_textures{window_textures_auto};
+    static constexpr std::uint8_t window_textures_auto = 0xff;
+    static constexpr std::uint8_t window_textures_off = 0;
 };
 
 struct Profile {
@@ -67,6 +75,13 @@ enum class Targeting : std::uint8_t {
 
 // Writes the [lsfg] and [upscale] sections for settings, as the overlay saves them.
 [[nodiscard]] std::size_t write_settings(const protocol::ControlBlock& settings, char* out, std::size_t capacity) noexcept;
+
+// A profile file with its [lsfg] and [upscale] sections replaced by
+// settings, the rest ([title], [builds], [presentation], comments) kept as
+// they were. existing may be empty: then a [title] for title_id is written.
+// Returns the size written, or capacity when it did not fit.
+[[nodiscard]] std::size_t merge_settings(std::string_view existing, std::uint64_t title_id,
+    const protocol::ControlBlock& settings, char* out, std::size_t capacity) noexcept;
 
 // Ignore unknown values, but fail on a bad known value.
 [[nodiscard]] ErrorCode parse(std::string_view text, Profile& out) noexcept;

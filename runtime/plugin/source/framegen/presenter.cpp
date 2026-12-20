@@ -9,8 +9,10 @@
 #include "../nv_session.hpp"
 #include "frame_gen.hpp"
 #include "gpu.hpp"
+#include "virtual_window.hpp"
 
 #include <lsfg/common/policy.hpp>
+#include <lsfg/common/profile.hpp>
 #include <lsfg/common/version.hpp>
 
 #include <saltysd_dynamic.h>
@@ -59,7 +61,9 @@ struct Build {
 struct Frame {
     nvn::Queue* queue{};
     nvn::Window* window{};
-    int texture{-1};
+    int texture{-1};      // the window texture presented as the real frame
+    int game{-1};         // with a virtual window, the game's texture it holds
+    std::uint32_t source{};  // the bridge's index of the texture the real frame is in
     std::uint64_t submitted_ns{};
     bool generate{};
     bool upscale{};
@@ -73,6 +77,7 @@ struct Frame {
 };
 
 NvnProcs g_procs{};
+std::uint8_t g_window_textures{profile::Presentation::window_textures_auto};
 NvnChain g_chain{};
 bool g_configured{};
 OeQuery g_operation_mode{};
@@ -186,12 +191,20 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     g_gpu.idle();
     if (map_generation != g_bridge_generation || !g_bridge.valid()) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
-        for (std::uint32_t index = 0; index < map.texture_count && index < textures.size(); ++index) {
-            textures[index] = reinterpret_cast<const nvn::Texture*>(map.handles[index]);
+        std::uint32_t count = 0;
+        for (; count < map.texture_count && count < textures.size(); ++count) {
+            textures[count] = reinterpret_cast<const nvn::Texture*>(map.handles[count]);
+        }
+        // A virtual window's real frames are in the game's textures, after these.
+        if (virtual_window::owns(reinterpret_cast<const nvn::Window*>(map.window))) {
+            for (std::uint32_t index = 0; index < virtual_window::game_texture_count() && count < textures.size();
+                 ++index) {
+                textures[count++] = virtual_window::game_texture(index);
+            }
         }
         const char* why = nullptr;
         if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
-                map.texture_count, crop, why)) {
+                count, crop, why)) {
             g_failure = why;
             return;
         }
@@ -262,7 +275,7 @@ void run_frame(const Frame& frame) noexcept {
     // The real frame out of the window texture. With draw-into-history the
     // copy lands in the history image of the phase.
     const std::uint32_t capture = gen != nullptr && g_draw_into_history != 0 ? gen->input_index() : 0U;
-    submit_nvn(frame.queue, g_bridge.capture_from(texture, capture), true);
+    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true);
     static_cast<void>(g_chain.sync_wait(g_bridge.sync(), UINT64_MAX));
 
     const CropRect crop = g_bridge.crop();
@@ -373,6 +386,8 @@ void run_frame(const Frame& frame) noexcept {
     }
     if (frame.upscale) {
         submit_nvn(frame.queue, g_bridge.present_from(real_output, texture), false);
+    } else if (frame.game >= 0) {
+        submit_nvn(frame.queue, virtual_window::copy(frame.game, frame.texture), false);
     }
     present_texture(frame.queue, frame.window, frame.texture);
 }
@@ -541,6 +556,29 @@ void seed(const protocol::ControlBlock& control) noexcept {
     g_control = control;
 }
 
+void seed_window_textures(const std::uint8_t setting) noexcept {
+    g_window_textures = setting;
+}
+
+bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
+    const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
+    std::uint32_t& count) noexcept {
+    // Only a title the profile enables pays for the textures, and the window
+    // is built once: the overlay cannot add them later.
+    if (!g_configured || g_control.enabled == 0 || g_window_textures == profile::Presentation::window_textures_off) {
+        return false;
+    }
+    std::uint32_t wanted = g_window_textures;
+    if (g_window_textures == profile::Presentation::window_textures_auto) {
+        const std::uint32_t generated = policy::generated_frames(g_control.mode);
+        wanted = 2U + std::max(generated, 1U);
+    }
+    if (game_count >= wanted) {
+        return false;
+    }
+    return virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count);
+}
+
 void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
     g_procs = procs;
     g_chain = chain;
@@ -619,7 +657,7 @@ bool planned(const nvn::Window* const window) noexcept {
     if (textures < 3) {
         generated = 0;
         if (mode != GenerationMode::off) {
-            g_failure = "the game's swapchain has fewer than three textures";
+            g_failure = "too few window textures: save the profile enabled and restart the game";
         }
     } else {
         generated = std::min(generated, textures - 2U);
@@ -742,6 +780,12 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     frame.queue = queue;
     frame.window = window;
     frame.texture = texture;
+    frame.source = static_cast<std::uint32_t>(texture);
+    if (virtual_window::owns(window)) {
+        frame.game = texture;
+        frame.texture = virtual_window::real_of(texture);
+        frame.source = virtual_window::window_texture_count() + static_cast<std::uint32_t>(texture);
+    }
     frame.submitted_ns = now;
     frame.generate = g_built.generate;
     frame.upscale = g_crop_owned;

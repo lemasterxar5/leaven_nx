@@ -144,6 +144,9 @@ void test_profile_settings() {
     constexpr std::string_view text = R"([title]
 title_id = 0100ECD018EBE000
 
+[presentation]
+window_textures = 4
+
 [lsfg]
 enabled = true
 mode = x3_30
@@ -183,6 +186,13 @@ handheld = off
     require(settings.upscale_docked.sharpness_milli == 250 && settings.upscale_docked.flat_milli == 40, "docked Mako");
     require(settings.upscale_docked.fp16 == 0, "docked precision");
     require(settings.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off, "handheld upscale");
+    require(profile.presentation.window_textures == 4, "window textures");
+    {
+        lsfg::profile::Profile plain;
+        require(lsfg::succeeded(lsfg::profile::parse("[title]\ntitle_id = 0100ECD018EBE000\n", plain)), "plain");
+        require(plain.presentation.window_textures == lsfg::profile::Presentation::window_textures_auto,
+            "window textures default to auto");
+    }
 
     std::array<char, 4096> written{};
     const std::size_t size = lsfg::profile::write_settings(settings, written.data(), written.size());
@@ -193,12 +203,39 @@ handheld = off
     require(lsfg::succeeded(lsfg::profile::parse(round, again)), "written settings parse");
     require(std::memcmp(&again.settings, &settings, sizeof(settings)) == 0, "written settings round-trip");
 
+    // The overlay's save keeps what it does not own.
+    {
+        const std::string_view shipped = "; comment\n[title]\ntitle_id = 0100ECD018EBE000\n[builds]\n1.0.1 = "
+                                         "0EFFE4AF1DEC3A79\n[lsfg]\nenabled = false\n[presentation]\nwindow_textures = 4\n"
+                                         "[upscale]\ndocked = off\n";
+        std::array<char, 4096> merged{};
+        const std::size_t merged_size
+            = lsfg::profile::merge_settings(shipped, 0x0100ECD018EBE000ULL, settings, merged.data(), merged.size());
+        require(merged_size < merged.size(), "merged fits");
+        const std::string_view text_out{merged.data(), merged_size};
+        require(text_out.starts_with("; comment\n[title]"), "the head is kept");
+        require(text_out.find("enabled = false") == std::string_view::npos, "the old settings are gone");
+        lsfg::profile::Profile parsed;
+        require(lsfg::succeeded(lsfg::profile::parse(text_out, parsed)), "merged parses");
+        require(parsed.build_count == 1 && parsed.presentation.window_textures == 4, "builds and presentation kept");
+        require(std::memcmp(&parsed.settings, &settings, sizeof(settings)) == 0, "merged settings");
+        const std::size_t fresh_size
+            = lsfg::profile::merge_settings({}, 0x0100ECD018EBE000ULL, settings, merged.data(), merged.size());
+        lsfg::profile::Profile fresh;
+        require(fresh_size < merged.size()
+                && lsfg::succeeded(lsfg::profile::parse({merged.data(), fresh_size}, fresh))
+                && fresh.title_id == 0x0100ECD018EBE000ULL,
+            "a new profile gets its title");
+    }
+
     for (const std::string_view bad : {
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nmode = x5\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nflow = 3\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nheight_docked = 100\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\nsharpness_docked = 2000\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\ndocked = sometimes\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 2\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 6\n"},
          }) {
         lsfg::profile::Profile refused;
         require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");

@@ -5,6 +5,7 @@
 #include <lsfg/common/profile.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace lsfg::profile {
@@ -201,6 +202,19 @@ struct Seen {
             out.present_interval = static_cast<std::uint8_t>(number);
         } else {
             out.swapchain_buffers = static_cast<std::uint8_t>(number);
+        }
+        return ErrorCode::ok;
+    }
+
+    if (key == "window_textures") {
+        if (value == "auto") {
+            out.window_textures = Presentation::window_textures_auto;
+        } else if (value == "off") {
+            out.window_textures = Presentation::window_textures_off;
+        } else if (parse_number(value, 5U, number) && number >= 3U) {
+            out.window_textures = static_cast<std::uint8_t>(number);
+        } else {
+            return ErrorCode::invalid_argument;
         }
         return ErrorCode::ok;
     }
@@ -635,6 +649,65 @@ void format_id(const std::uint64_t value, std::array<char, 17>& out) noexcept {
         out[index] = digits[static_cast<std::size_t>((value >> shift) & 0xfU)];
     }
     out[16] = '\0';
+}
+
+std::size_t merge_settings(const std::string_view existing, const std::uint64_t title_id,
+    const protocol::ControlBlock& settings, char* const out, const std::size_t capacity) noexcept {
+    std::size_t size = 0;
+    const auto append = [&](const std::string_view text) noexcept {
+        if (size + text.size() > capacity) {
+            size = capacity;
+            return;
+        }
+        std::memcpy(out + size, text.data(), text.size());
+        size += text.size();
+    };
+
+    if (existing.empty()) {
+        std::array<char, 64> head{};
+        const int written = std::snprintf(head.data(), head.size(), "[title]\ntitle_id = %016llX\n",
+            static_cast<unsigned long long>(title_id));
+        if (written <= 0) {
+            return capacity;
+        }
+        append(std::string_view{head.data(), static_cast<std::size_t>(written)});
+    }
+
+    bool skipping = false;
+    std::string_view rest = existing;
+    while (!rest.empty() && size < capacity) {
+        const std::size_t end = rest.find('\n');
+        const std::string_view line = end == std::string_view::npos ? rest : rest.substr(0, end + 1);
+        rest.remove_prefix(line.size());
+        std::string_view trimmed = line;
+        while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) {
+            trimmed.remove_prefix(1);
+        }
+        if (!trimmed.empty() && trimmed.front() == '[') {
+            skipping = trimmed.starts_with("[lsfg]") || trimmed.starts_with("[upscale]");
+        }
+        if (!skipping) {
+            append(line);
+            if (end == std::string_view::npos) {
+                append("\n");
+            }
+        }
+    }
+    if (size >= capacity) {
+        return capacity;
+    }
+    if (size != 0 && out[size - 1] != '\n') {
+        append("\n");
+    }
+    append("\n");
+    if (size >= capacity) {
+        return capacity;
+    }
+    const std::size_t body = write_settings(settings, out + size, capacity - size);
+    if (body >= capacity - size) {
+        return capacity;
+    }
+    return size + body;
 }
 
 } // namespace lsfg::profile

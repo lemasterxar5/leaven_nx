@@ -1,0 +1,53 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// A window with more textures than the game gave it. Each frame presented
+// needs a window texture of its own besides the one the game holds and the
+// one on screen, so a game with a double-buffered window (Paper Mario's) can
+// show nothing generated. Then the window is built from textures of the
+// runtime's, laid out as the game's, and the game's own textures become
+// plain render targets: its acquire gets the index of one of them, its
+// present is turned into a copy to the window texture NVN handed out and a
+// present of that. The game never sees an index of its own window.
+//
+// The memory is the game's heap's, at window creation only, and only for a
+// title whose profile enables generation (presentation.window_textures).
+
+#include "../nvn_api.hpp"
+#include "nvn_bridge.hpp"
+
+#include <lsfg/instrument/presentation.hpp>
+
+#include <cstdint>
+
+namespace lsfg::plugin::framegen::virtual_window {
+
+inline constexpr std::uint32_t max_textures = 5;
+inline constexpr std::uint32_t max_game_textures = 2;
+
+// From nvnWindowBuilderSetTextures. When the game gave fewer textures than
+// wanted, textures and count are set to the window's own, laid out as
+// layout, and true is returned; the builder then gets those.
+[[nodiscard]] bool extend(const NvnProcs& procs, const nvn::WindowBuilder* builder, nvn::Texture* const* game,
+    std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
+    nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
+
+// From nvnWindowInitialize, once it returned.
+void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, bool initialized) noexcept;
+
+[[nodiscard]] bool owns(const nvn::Window* window) noexcept;
+[[nodiscard]] std::uint32_t window_texture_count() noexcept;
+[[nodiscard]] std::uint32_t game_texture_count() noexcept;
+[[nodiscard]] const nvn::Texture* game_texture(std::uint32_t index) noexcept;
+
+// The window gave the game's acquire window texture real: the index of the
+// game's texture it draws in instead.
+[[nodiscard]] int on_acquire(int real) noexcept;
+// The window texture behind the game's index, or -1.
+[[nodiscard]] int real_of(int game) noexcept;
+// NVN commands: the game's texture into the window texture, whole.
+[[nodiscard]] std::uint64_t copy(int game, int real) noexcept;
+
+} // namespace lsfg::plugin::framegen::virtual_window
