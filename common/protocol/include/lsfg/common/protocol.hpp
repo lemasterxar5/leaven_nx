@@ -325,7 +325,13 @@ enum DiagCounter : std::uint32_t {
     diag_texel_capture_right,
     diag_texel_capture_up,
     diag_crop_size,
-    diag_count_ = 54,
+    // Window textures added: 1 not configured, 2 generation off at build,
+    // 3 profile off, 4 enough already, 5 refused, 6 added; count << 8.
+    diag_window_extend,
+    // Real presents that waited for a window texture (the game's frame) and
+    // the longest such wait in microseconds over the last second.
+    diag_present_wait_max_us,
+    diag_count_ = 56,
 };
 
 struct alignas(8) DiagBlock {
@@ -343,7 +349,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 544);
+static_assert(sizeof(LinkBlock) == 552);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

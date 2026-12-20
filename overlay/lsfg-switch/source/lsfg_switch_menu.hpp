@@ -551,6 +551,10 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(counters[protocol::diag_texel_capture_up]),
             static_cast<unsigned>(counters[protocol::diag_crop_size] >> 16U),
             static_cast<unsigned>(counters[protocol::diag_crop_size] & 0xFFFFU));
+        std::fprintf(file, "window extend %u (count %u), real acquire wait max %u us\n",
+            static_cast<unsigned>(counters[protocol::diag_window_extend] & 0xFFU),
+            static_cast<unsigned>(counters[protocol::diag_window_extend] >> 8U),
+            static_cast<unsigned>(counters[protocol::diag_present_wait_max_us]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

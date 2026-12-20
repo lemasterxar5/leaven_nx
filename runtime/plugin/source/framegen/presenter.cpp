@@ -550,9 +550,22 @@ void run_frame(const Frame& frame) noexcept {
             const std::uint32_t output = index < count ? index : real_output;
             int target = -1;
             stage(14);
+            const std::uint64_t asked = now_ns();
             if (!acquire_ready || g_chain.acquire(frame.window, acquire_sync.as<nvn::Sync>(), &target) != 0
                 || target < 0) {
                 break;
+            }
+            {
+                static std::uint64_t window_start = 0;
+                static std::uint32_t worst = 0;
+                const std::uint64_t got = now_ns();
+                const auto waited = static_cast<std::uint32_t>((got - asked) / 1000U);
+                worst = std::max(worst, waited);
+                if (got - window_start > 1'000'000'000ULL) {
+                    link::set(protocol::diag_present_wait_max_us, worst);
+                    worst = 0;
+                    window_start = got;
+                }
             }
             stage(15);
             if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
@@ -915,7 +928,16 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // needs a texture free besides the one on screen, the real one the
     // worker holds and the one the game renders into next: three plus one
     // per generated frame (three was too few: acquiring waited forever).
-    if (!g_configured || g_control.enabled == 0 || g_window_textures == profile::Presentation::window_textures_off) {
+    if (!g_configured) {
+        link::set(protocol::diag_window_extend, 1);
+        return false;
+    }
+    if (g_control.enabled == 0) {
+        link::set(protocol::diag_window_extend, 2);
+        return false;
+    }
+    if (g_window_textures == profile::Presentation::window_textures_off) {
+        link::set(protocol::diag_window_extend, 3);
         return false;
     }
     // Three are enough to show the frames, but then the game's next acquire
@@ -930,9 +952,12 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         wanted = 3U + std::max(policy::generated_frames(g_control.mode), 1U);
     }
     if (game_count >= wanted) {
+        link::set(protocol::diag_window_extend, 4U | (game_count << 8U));
         return false;
     }
-    return virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count);
+    const bool added = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count);
+    link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U));
+    return added;
 }
 
 void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
