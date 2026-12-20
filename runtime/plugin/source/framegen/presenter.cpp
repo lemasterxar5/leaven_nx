@@ -643,6 +643,9 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
 // The game's threads wait for the frame in the worker, never for a build,
 // and never past frame_timeout_ns: then generation is given up.
 void wait_idle() noexcept {
+    if (g_abandoned.load(std::memory_order_relaxed)) {
+        return;
+    }
     const std::uint64_t deadline = now_ns() + frame_timeout_ns;
     mutexLock(&g_state_lock);
     while (g_frame_busy) {
@@ -859,14 +862,17 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
     // Only a title the profile enables pays for the textures, and the window
-    // is built once: the overlay cannot add them later.
+    // is built once: the overlay cannot add them later. A generated frame
+    // needs a texture free besides the one on screen, the real one the
+    // worker holds and the one the game renders into next: three plus one
+    // per generated frame (three was too few: acquiring waited forever).
     if (!g_configured || g_control.enabled == 0 || g_window_textures == profile::Presentation::window_textures_off) {
         return false;
     }
     std::uint32_t wanted = g_window_textures;
     if (g_window_textures == profile::Presentation::window_textures_auto) {
         const std::uint32_t generated = policy::generated_frames(g_control.mode);
-        wanted = 2U + std::max(generated, 1U);
+        wanted = 3U + std::max(generated, 1U);
     }
     if (game_count >= wanted) {
         return false;
@@ -992,13 +998,14 @@ bool planned(const nvn::Window* const window) noexcept {
     // being held and the one on screen.
     std::uint32_t generated = policy::generated_frames(mode);
     const std::uint32_t textures = g_map.texture_count;
-    if (textures < 3) {
+    // With fewer, acquiring a texture for a generated frame waits forever.
+    if (textures < 4) {
         generated = 0;
         if (mode != GenerationMode::off) {
             g_failure = "too few window textures: save the profile enabled and restart the game";
         }
     } else {
-        generated = std::min(generated, textures - 2U);
+        generated = std::min(generated, textures - 3U);
     }
     if (generated == 0) {
         mode = GenerationMode::off;
