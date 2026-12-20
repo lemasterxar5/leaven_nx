@@ -435,6 +435,17 @@ int window_acquire_texture(
         observe->timeline.on_acquire_begin(begin);
     }
 
+    // While frames run the window is the runtime's: the game gets its own
+    // next texture at once, whatever the last frame's presents are doing.
+    if (texture_index != nullptr && framegen::owns_acquire(window)) {
+        const int game = framegen::acquire_for_game(sync);
+        if (game >= 0) {
+            *texture_index = game;
+            const Observe observe;
+            observe->timeline.on_acquire_end(now(), game);
+            return 0;
+        }
+    }
     // renut's BeforeDraw: the present thread finishes with the window first.
     framegen::before_draw();
     const auto original = chained<WindowAcquireTexture>(Fn::window_acquire_texture);
@@ -486,8 +497,10 @@ void queue_present_texture(
     }
 
     const bool virtual_window = framegen::virtual_window::owns(window);
-    if (framegen::planned(window) && (!virtual_window || framegen::virtual_window::real_of(texture_index) >= 0)) {
+    if (framegen::planned(window)) {
         framegen::submit_frame(queue, window, texture_index);
+    } else if (virtual_window && framegen::virtual_window::real_of(texture_index) < 0) {
+        framegen::present_virtual(queue, window, texture_index);
     } else if (virtual_window) {
         // The game's texture into the window texture its acquire was given.
         const int real = framegen::virtual_window::real_of(texture_index);

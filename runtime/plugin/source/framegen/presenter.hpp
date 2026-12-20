@@ -69,6 +69,15 @@ void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
 // From the game's NVN calls on its present thread: moves a pending frame on
 // (generation, then presents) without waiting.
 void poll() noexcept;
+
+// With a virtual window while frames run, the game's acquire is answered
+// here (acquire_for_game, its own texture, its sync signalled) and the
+// window's textures are the runtime's.
+[[nodiscard]] bool owns_acquire(const nvn::Window* window) noexcept;
+[[nodiscard]] int acquire_for_game(nvn::Sync* sync) noexcept;
+// A game texture with no window texture yet (the runtime owned the window
+// at its acquire), presented as it is.
+void present_virtual(nvn::Queue* queue, nvn::Window* window, int game) noexcept;
 // Waits until the present thread has finished with the window.
 void before_draw() noexcept;
 // Waits for everything in flight, then puts the interval, crop, limiter and

@@ -375,6 +375,39 @@ bool gpu_wait(nvn::Sync* const sync) noexcept {
     return false;
 }
 
+// A window texture of the runtime's own, ready for a copy: the queue waits
+// for the display to let it go. -1 when none.
+int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept {
+    int target = -1;
+    if (!g_acquire_ready || g_chain.acquire(window, g_acquire_sync.as<nvn::Sync>(), &target) != 0 || target < 0) {
+        return -1;
+    }
+    if (g_chain.queue_wait_sync != nullptr) {
+        using QueueWaitSync = int (*)(nvn::Queue*, const nvn::Sync*);
+        reinterpret_cast<QueueWaitSync>(g_chain.queue_wait_sync)(queue, g_acquire_sync.as<nvn::Sync>());
+    } else if (!gpu_wait(g_acquire_sync.as<nvn::Sync>())) {
+        return -1;
+    }
+    return target;
+}
+
+// The game's own picture, unchanged: with a virtual window, its texture
+// copied into a window texture (the one its acquire got, or one acquired
+// here when the runtime owns the window).
+void present_game(const Frame& frame) noexcept {
+    int target = frame.texture;
+    if (frame.game >= 0 && target < 0) {
+        target = acquire_target(frame.queue, frame.window);
+        if (target < 0) {
+            return;
+        }
+    }
+    if (frame.game >= 0) {
+        submit_nvn(frame.queue, virtual_window::copy(frame.game, target), false);
+    }
+    present_texture(frame.queue, frame.window, target);
+}
+
 // A frame whose generation is on the GPU and whose presents wait for the
 // game's next acquire.
 enum class Phase : std::uint8_t { captured, generating };
@@ -388,6 +421,11 @@ struct Pending {
 };
 Pending g_pending{};
 bool g_pending_valid{};
+// While frames run, the window's textures are the runtime's: the game's
+// acquire gets one of its own (virtual) textures and never waits for the
+// window or for the last frame's presents.
+bool g_owns_window{};
+nvn::Queue* g_game_queue{};
 
 void run_frame(const Frame& frame) noexcept {
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
@@ -579,7 +617,6 @@ void finish_frame_body() noexcept {
     const bool checking = g_pending.checking;
     const bool checked_input = g_pending.checked_input;
     const std::uint32_t capture = g_pending.capture;
-    const auto texture = static_cast<std::uint32_t>(frame.texture);
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = g_bridge.crop();
     stage(17);
@@ -717,8 +754,17 @@ void finish_frame_body() noexcept {
             link::set(protocol::diag_crop_size, (static_cast<std::uint32_t>(crop.width) << 16U)
                     | (static_cast<std::uint32_t>(crop.height) & 0xFFFFU));
         }
-        submit_nvn(frame.queue, g_bridge.present_from(0, texture), false);
-        present_texture(frame.queue, frame.window, frame.texture);
+        // With the window the runtime's, the generated frame's texture too is
+        // acquired here.
+        int first = frame.texture;
+        if (first < 0) {
+            first = acquire_target(frame.queue, frame.window);
+            if (first < 0) {
+                return;
+            }
+        }
+        submit_nvn(frame.queue, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), false);
+        present_texture(frame.queue, frame.window, first);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
@@ -774,11 +820,15 @@ void finish_frame_body() noexcept {
         return;
     }
     if (frame.upscale) {
-        submit_nvn(frame.queue, g_bridge.present_from(real_output, texture), false);
-    } else if (frame.game >= 0) {
-        submit_nvn(frame.queue, virtual_window::copy(frame.game, frame.texture), false);
+        int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
+        if (target < 0) {
+            return;
+        }
+        submit_nvn(frame.queue, g_bridge.present_from(real_output, static_cast<std::uint32_t>(target)), false);
+        present_texture(frame.queue, frame.window, target);
+        return;
     }
-    present_texture(frame.queue, frame.window, frame.texture);
+    present_game(frame);
 }
 
 void worker(void*) {
@@ -1082,6 +1132,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 
 void deactivate() noexcept {
     finish_frame();
+    g_owns_window = false;
     wait_idle();
     if (g_active_window != nullptr) {
         g_chain.set_interval(g_active_window, g_game_interval);
@@ -1481,14 +1532,47 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
     if (building || !g_build_ok || g_abandoned.load()) {
-        present_texture(queue, window, texture);
+        g_owns_window = false;
+        present_game(frame);
         return;
     }
+    g_game_queue = queue;
+    g_owns_window = frame.game >= 0;
     run_frame(frame);
     stage(19);
     if (g_gpu.timed_out()) {
         abandon();
     }
+}
+
+bool owns_acquire(const nvn::Window* const window) noexcept {
+    return g_owns_window && g_acquire_ready && g_game_queue != nullptr && virtual_window::owns(window)
+        && !g_abandoned.load(std::memory_order_relaxed);
+}
+
+int acquire_for_game(nvn::Sync* const sync) noexcept {
+    poll();
+    const int game = virtual_window::acquire_virtual();
+    if (game < 0) {
+        return -1;
+    }
+    // The game waits on its sync before drawing: signalled on its queue,
+    // behind the copies out of this texture already queued.
+    lock_queue();
+    g_chain.fence_sync(g_game_queue, sync, 0, 0);
+    flush(g_game_queue);
+    unlock_queue();
+    return game;
+}
+
+void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const int game) noexcept {
+    finish_frame();
+    Frame frame;
+    frame.queue = queue;
+    frame.window = window;
+    frame.game = game;
+    frame.texture = virtual_window::real_of(game);
+    present_game(frame);
 }
 
 void poll() noexcept {
