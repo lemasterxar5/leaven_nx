@@ -342,7 +342,15 @@ enum DiagCounter : std::uint32_t {
     // The longest the game's own nvnWindowAcquireTexture waited, in us, each
     // second: a window short of textures holds the game here.
     diag_game_acquire_max_us,
-    diag_count_ = 61,
+    // Where the drops come from: real frames over 40 ms (cumulative), those
+    // of them in which the plugin held the game's thread over 8 ms, the
+    // longest wait for the generation's GPU work on the game's thread and
+    // the longest time in the plugin a real frame (us, each second).
+    diag_long_reals,
+    diag_long_reals_ours,
+    diag_gpu_wait_max_us,
+    diag_hook_max_us,
+    diag_count_ = 65,
 };
 
 struct alignas(8) DiagBlock {
@@ -360,7 +368,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 576);
+static_assert(sizeof(LinkBlock) == 592);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

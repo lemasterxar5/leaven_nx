@@ -514,10 +514,32 @@ void run_frame(const Frame& frame) noexcept {
     g_pending_valid = true;
 }
 
+// Time the plugin held the game's thread since the last real frame.
+std::uint64_t g_hook_ns{};
+
+void max_per_second(const protocol::DiagCounter counter, std::uint32_t& worst, std::uint64_t& start,
+    const std::uint32_t value) noexcept {
+    worst = std::max(worst, value);
+    const std::uint64_t now = now_ns();
+    if (now - start > 1'000'000'000ULL) {
+        link::set(counter, worst);
+        worst = 0;
+        start = now;
+    }
+}
+
+void finish_frame_body() noexcept;
+
 void finish_frame() noexcept {
     if (!g_pending_valid) {
         return;
     }
+    const std::uint64_t begin = now_ns();
+    finish_frame_body();
+    g_hook_ns += now_ns() - begin;
+}
+
+void finish_frame_body() noexcept {
     g_pending_valid = false;
     const Frame frame = g_pending.frame;
     bool shown = g_pending.shown;
@@ -528,7 +550,13 @@ void finish_frame() noexcept {
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = g_bridge.crop();
     stage(17);
-    g_gpu.wait_current();
+    {
+        const std::uint64_t asked = now_ns();
+        g_gpu.wait_current();
+        static std::uint32_t worst = 0;
+        static std::uint64_t start = 0;
+        max_per_second(protocol::diag_gpu_wait_max_us, worst, start, static_cast<std::uint32_t>((now_ns() - asked) / 1000U));
+    }
     stage(18);
 
     if (gen != nullptr) {
@@ -1300,7 +1328,29 @@ bool active() noexcept {
     return g_active;
 }
 
+void submit_frame_body(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
+
 void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
+    const std::uint64_t begin = now_ns();
+    static std::uint64_t last = 0;
+    if (last != 0 && g_built.generate) {
+        if (begin - last > 40'000'000ULL) {
+            link::count(protocol::diag_long_reals);
+            if (g_hook_ns > 8'000'000ULL) {
+                link::count(protocol::diag_long_reals_ours);
+            }
+        }
+        static std::uint32_t worst = 0;
+        static std::uint64_t start = 0;
+        max_per_second(protocol::diag_hook_max_us, worst, start, static_cast<std::uint32_t>(g_hook_ns / 1000U));
+    }
+    last = begin;
+    g_hook_ns = 0;
+    submit_frame_body(queue, window, texture);
+    g_hook_ns += now_ns() - begin;
+}
+
+void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     const std::uint64_t now = now_ns();
     static_cast<void>(g_pacing.on_real(now));
     // Auto measures the game's own work: from the end of the last wait to this
