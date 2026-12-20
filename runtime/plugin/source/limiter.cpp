@@ -97,22 +97,37 @@ void write(const std::size_t offset, const std::uint8_t value) noexcept {
 
 } // namespace
 
-bool attach() noexcept {
-    if (g_block != nullptr) {
+static SharedMemory g_memory{};
+static std::uint32_t g_scans{};
+
+bool map() noexcept {
+    if (g_memory.map_addr != nullptr) {
         return true;
     }
     Handle handle = INVALID_HANDLE;
     if (R_FAILED(SaltySD_GetSharedMemoryHandle(&handle))) {
         return false;
     }
-    static SharedMemory memory{};
-    if (memory.map_addr == nullptr) {
-        shmemLoadRemote(&memory, handle, shared_memory_size, Perm_Rw);
-        if (R_FAILED(shmemMap(&memory))) {
-            return false;
-        }
+    shmemLoadRemote(&g_memory, handle, shared_memory_size, Perm_Rw);
+    if (R_FAILED(shmemMap(&g_memory))) {
+        g_memory = SharedMemory{};
+        return false;
     }
-    auto* const base = static_cast<std::uint8_t*>(shmemGetAddr(&memory));
+    return true;
+}
+
+bool attach() noexcept {
+    if (g_block != nullptr) {
+        return true;
+    }
+    if (g_memory.map_addr == nullptr) {
+        return false;
+    }
+    // NX-FPS writes its magic once it runs; until then a scan now and then.
+    if ((g_scans++ % 60U) != 0U) {
+        return false;
+    }
+    auto* const base = static_cast<std::uint8_t*>(shmemGetAddr(&g_memory));
     for (std::size_t offset = 0; offset + nxfps_size <= shared_memory_size; offset += 4) {
         std::uint32_t magic = 0;
         std::memcpy(&magic, base + offset, sizeof(magic));
@@ -142,6 +157,7 @@ bool get_refresh(std::uint32_t& hz) noexcept {
 }
 
 void engage(const std::uint32_t output_fps, const bool docked, const bool display_sync) noexcept {
+    static_cast<void>(attach());
     const auto fps = static_cast<std::uint8_t>(output_fps > 255 ? 255 : output_fps);
     if (!g_engaged) {
         if (g_block != nullptr) {
@@ -184,6 +200,7 @@ bool engaged() noexcept {
 }
 
 void set_target(const std::uint32_t fps) noexcept {
+    static_cast<void>(attach());
     if (g_block == nullptr || g_engaged) {
         return;
     }
@@ -193,10 +210,12 @@ void set_target(const std::uint32_t fps) noexcept {
 }
 
 std::uint32_t current_refresh() noexcept {
+    static_cast<void>(attach());
     return g_block != nullptr ? read(offset_current_refresh) : 0U;
 }
 
 std::uint32_t presented_fps() noexcept {
+    static_cast<void>(attach());
     return g_block != nullptr ? read(offset_fps) : 0U;
 }
 

@@ -17,8 +17,11 @@
 
 namespace lsfg::plugin::limiter {
 
-// Finds NX-FPS's block in SaltyNX's shared memory. Only while the plugin's
-// main runs, when SaltyNX's core still holds its session.
+// Maps SaltyNX's shared memory. Only while the plugin's main runs, when
+// SaltyNX's core still holds its session.
+[[nodiscard]] bool map() noexcept;
+// Finds NX-FPS's block in it. NX-FPS starts after the plugins, so this is
+// tried again (every 60th call) until it is there; the calls below do it.
 [[nodiscard]] bool attach() noexcept;
 [[nodiscard]] bool attached() noexcept;
 

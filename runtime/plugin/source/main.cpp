@@ -56,7 +56,10 @@ constexpr std::array<std::string_view, 2> profile_roots{
     "sdmc:/SaltySD/plugins/lsfg-switch/profiles",
     "sdmc:/SaltySD/plugins/lsfg-nx/profiles",
 };
-constexpr const char* log_flag = "sdmc:/SaltySD/flags/log.flag";
+// lsfg-nx's report transport takes 3.6 KiB of SaltyNX's 4 KiB shared
+// memory, which leaves NX-FPS (FPSLocker) none: a flag of its own, not
+// SaltyNX's log.flag, so logging SaltyNX does not stop the limiter.
+constexpr const char* log_flag = "sdmc:/switch/lsfg-switch/report.flag";
 constexpr const char* trace_flag = "sdmc:/switch/lsfg-nx/trace.flag";
 constexpr const char* coexistence_flag = "sdmc:/switch/lsfg-nx/coexist.flag";
 constexpr const char* permissive_flag = "sdmc:/switch/lsfg-nx/permissive.flag";
@@ -247,8 +250,10 @@ int main() {
         SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
     }
     register_exit();
-    SaltySDCore_printf("lsfg switch: FPSLocker's limiter %s\n",
-        lsfg::plugin::limiter::attach() ? "found" : "not running, the runtime sets the refresh itself");
+    // NX-FPS starts after the plugins: map the shared memory now, while the
+    // core's session is ours, and look for its block when it is needed.
+    SaltySDCore_printf("lsfg switch: SaltyNX's shared memory %s\n",
+        lsfg::plugin::limiter::map() ? "mapped" : "unavailable, the runtime sets the refresh itself");
 
     g_reporting_enabled = flag_present(log_flag);
     g_verbose_trace = flag_present(trace_flag);
