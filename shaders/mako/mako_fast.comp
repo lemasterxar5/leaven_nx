@@ -1,0 +1,127 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), eugeniosegala (MAKO)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// MAKO Scaler (github.com/eugeniosegala/MAKO, engine/mako-render/src/shaders/
+// spatial_scaling.comp) back as a compute pass, with renut's fast form
+// (ui_upscale_mako_fast_ps.deko3d.glsl):
+//   - 8 bilinear samples instead of 9: the middle tap is the bilinear mix of
+//     the four texels the clamps already load;
+//   - the flat early exit (renut_mako_flat): a 2x2 neighbourhood whose colour
+//     range is under the threshold takes the bilinear result;
+//   - a bound texture, so uam emits the short TEXS / TLDS forms rather than
+//     bindless accesses.
+// It reads the game's crop rectangle out of the window texture and writes the
+// whole output. Sample coordinates are clamped to the crop's texel centres,
+// which with a linear sampler is exactly MAKO's clamp to edge, also when the
+// crop is smaller than the texture.
+
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(std140, binding = 0) uniform MakoParams {
+    vec2 src_size;      // the crop's size in texels
+    vec2 src_origin;    // the crop's top-left texel
+    vec2 tex_inv;       // 1 / the source texture's size
+    vec2 out_inv;       // 1 / the output's size
+    ivec2 out_size;
+    ivec2 out_origin;
+    float sharpness;    // renut_mako_sharpness, 0 to 1
+    float flat_threshold; // renut_mako_flat, 0 disables the early exit
+} p;
+
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 0, rgba8) uniform writeonly image2D dst;
+
+float makoLuma(vec3 c)
+{
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// MAKO's sharpenedCubicWeights (tension 0.8) for the taps at -1, 0, 1, 2.
+vec4 makoCubicWeights(float f)
+{
+    const float t = 0.8;
+    float f2 = f * f;
+    float f3 = f2 * f;
+    return vec4(t * (-f + 2.0 * f2 - f3),
+                1.0 + (t - 3.0) * f2 + (2.0 - t) * f3,
+                t * f + (3.0 - 2.0 * t) * f2 + (t - 2.0) * f3,
+                t * (-f2 + f3));
+}
+
+vec4 tap(float x, float y)
+{
+    vec2 lo = p.src_origin + 0.5;
+    vec2 hi = p.src_origin + p.src_size - 0.5;
+    vec2 c = clamp(vec2(x, y) + 0.5, lo, hi);
+    return textureLod(src, c * p.tex_inv, 0.0);
+}
+
+void main()
+{
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
+        return;
+    }
+
+    vec2 uv = (vec2(o) + 0.5) * p.out_inv;
+    vec2 pos = uv * p.src_size - 0.5;
+    vec2 bf = floor(pos);
+    vec2 fr = pos - bf;
+    ivec2 b = ivec2(bf);
+    ivec2 lo = ivec2(p.src_origin);
+    ivec2 mx = ivec2(p.src_size) - 1;
+    ivec2 c0 = clamp(b, ivec2(0), mx) + lo;
+    ivec2 c1 = clamp(b + 1, ivec2(0), mx) + lo;
+    vec4 t00 = texelFetch(src, c0, 0);
+    vec4 t10 = texelFetch(src, ivec2(c1.x, c0.y), 0);
+    vec4 t01 = texelFetch(src, ivec2(c0.x, c1.y), 0);
+    vec4 t11 = texelFetch(src, c1, 0);
+    vec4 lmin = min(min(t00, t10), min(t01, t11));
+    vec4 lmax = max(max(t00, t10), max(t01, t11));
+    vec4 bilinear = mix(mix(t00, t10, fr.x), mix(t01, t11, fr.x), fr.y);
+    vec3 range = lmax.rgb - lmin.rgb;
+    if (max(max(range.r, range.g), range.b) < p.flat_threshold) {
+        imageStore(dst, o + p.out_origin, bilinear);
+        return;
+    }
+
+    vec4 wx = makoCubicWeights(fr.x);
+    vec4 wy = makoCubicWeights(fr.y);
+    float hw1 = wx.y + wx.z;  // 1 + 0.8 f (1 - f): at least 1
+    float vw1 = wy.y + wy.z;
+    float tx = wx.z / hw1;
+    float ty = wy.z / vw1;
+    vec4 centre = mix(mix(t00, t10, tx), mix(t01, t11, tx), ty);
+    vec3 hx = vec3(bf.x - 1.0, bf.x + tx, bf.x + 2.0) + p.src_origin.x;
+    vec3 vy = vec3(bf.y - 1.0, bf.y + ty, bf.y + 2.0) + p.src_origin.y;
+    vec4 rec = centre * (hw1 * vw1);
+    rec += tap(hx.x, vy.x) * (wx.x * wy.x);
+    rec += tap(hx.y, vy.x) * (hw1 * wy.x);
+    rec += tap(hx.z, vy.x) * (wx.w * wy.x);
+    rec += tap(hx.x, vy.y) * (wx.x * vw1);
+    rec += tap(hx.z, vy.y) * (wx.w * vw1);
+    rec += tap(hx.x, vy.z) * (wx.x * wy.w);
+    rec += tap(hx.y, vy.z) * (hw1 * wy.w);
+    rec += tap(hx.z, vy.z) * (wx.w * wy.w);
+    rec = clamp(rec, lmin, lmax);
+
+    float l00 = makoLuma(t00.rgb);
+    float l10 = makoLuma(t10.rgb);
+    float l01 = makoLuma(t01.rgb);
+    float l11 = makoLuma(t11.rgb);
+    float contrast = max(max(l00, l10), max(l01, l11)) - min(min(l00, l10), min(l01, l11));
+    float ringingRisk = smoothstep(0.06, 0.30, contrast);
+    vec3 baseColor = mix(rec.rgb, bilinear.rgb, ringingRisk * 0.22);
+    vec3 localAverage = 0.25 * (t00.rgb + t10.rgb + t01.rgb + t11.rgb);
+    float horizontalEdge = abs(l10 - l00) + abs(l11 - l01);
+    float verticalEdge = abs(l01 - l00) + abs(l11 - l10);
+    float confidence = abs(horizontalEdge - verticalEdge) / (horizontalEdge + verticalEdge + 0.0001);
+    float gain = 3.0 * p.sharpness * mix(0.18, 0.32, confidence) * mix(1.0, 0.55, ringingRisk);
+    vec3 sharpened = baseColor + (baseColor - localAverage) * gain;
+    float envelope = 3.0 * (0.02 + contrast * 0.08);
+    sharpened = clamp(sharpened, lmin.rgb - envelope, lmax.rgb + envelope);
+    imageStore(dst, o + p.out_origin, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
+}

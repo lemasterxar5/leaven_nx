@@ -98,3 +98,8 @@ add_test(NAME lsfg_order_tests COMMAND lsfg_order_tests)
 add_executable(lsfg_policy_tests policy_tests.cpp)
 target_link_libraries(lsfg_policy_tests PRIVATE lsfg::policy lsfg_project_options)
 add_test(NAME lsfg_policy_tests COMMAND lsfg_policy_tests)
+
+add_executable(lsfg_mako_tests mako_tests.cpp)
+target_link_libraries(lsfg_mako_tests PRIVATE lsfg_project_options)
+target_compile_definitions(lsfg_mako_tests PRIVATE "LSFG_SHADERS_DIR=\"${PROJECT_SOURCE_DIR}/shaders\"")
+add_test(NAME lsfg_mako_tests COMMAND lsfg_mako_tests)
