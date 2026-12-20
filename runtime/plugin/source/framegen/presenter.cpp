@@ -466,6 +466,10 @@ void run_frame(const Frame& frame) noexcept {
     if (frame.upscale) {
         g_gpu.blit(commands, g_upscaled->image(), Rect{0, 0, width, height}, g_bridge.output(real_output),
             Rect{0, 0, width, height});
+    } else if (shown) {
+        // The game's texture takes the first generated frame: the real one
+        // goes out of an output into a texture acquired after that present.
+        g_gpu.blit(commands, *real, real_rect, g_bridge.output(real_output), real_rect);
     }
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
     g_gpu.submit(true);
@@ -501,29 +505,43 @@ void run_frame(const Frame& frame) noexcept {
             static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
     }
 
-    // The generated frames, each in a window texture of their own, then the
-    // real one. NX-FPS, behind these presents, spaces them at the output rate.
+    // The first generated frame goes into the game's own texture and is
+    // presented; each later frame, the real one last, into a texture
+    // acquired after that: the present before it frees the one on screen at
+    // the next flip, so three window textures are enough (acquiring before
+    // any present waited forever with three). NX-FPS, behind these
+    // presents, spaces them at the output rate.
     if (shown) {
-        for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
+        stage(13);
+        submit_nvn(frame.queue, g_bridge.present_from(0, texture), false);
+        present_texture(frame.queue, frame.window, frame.texture);
+        g_generated_presents.fetch_add(1, std::memory_order_relaxed);
+        link::count(protocol::diag_generated_presents);
+        const std::uint32_t count = gen->generated_count();
+        static NvnObject acquire_sync;
+        static bool acquire_ready = reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(
+                                        acquire_sync.bytes.data(), g_procs.device) != 0;
+        for (std::uint32_t index = 1; index <= count; ++index) {
+            const std::uint32_t output = index < count ? index : real_output;
             int target = -1;
-            static NvnObject acquire_sync;
-            static bool acquire_ready = reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(
-                                            acquire_sync.bytes.data(), g_procs.device) != 0;
-            if (!acquire_ready
-                || g_chain.acquire(frame.window, acquire_sync.as<nvn::Sync>(), &target) != 0
-                || target < 0 || target == frame.texture) {
-                break;
-            }
             stage(14);
-            if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
+            if (!acquire_ready || g_chain.acquire(frame.window, acquire_sync.as<nvn::Sync>(), &target) != 0
+                || target < 0) {
                 break;
             }
             stage(15);
-            submit_nvn(frame.queue, g_bridge.present_from(index, static_cast<std::uint32_t>(target)), false);
+            if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
+                break;
+            }
+            stage(16);
+            submit_nvn(frame.queue, g_bridge.present_from(output, static_cast<std::uint32_t>(target)), false);
             present_texture(frame.queue, frame.window, target);
-            g_generated_presents.fetch_add(1, std::memory_order_relaxed);
-            link::count(protocol::diag_generated_presents);
+            if (index < count) {
+                g_generated_presents.fetch_add(1, std::memory_order_relaxed);
+                link::count(protocol::diag_generated_presents);
+            }
         }
+        return;
     }
     if (frame.upscale) {
         submit_nvn(frame.queue, g_bridge.present_from(real_output, texture), false);
@@ -869,11 +887,13 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     if (!g_configured || g_control.enabled == 0 || g_window_textures == profile::Presentation::window_textures_off) {
         return false;
     }
-    std::uint32_t wanted = g_window_textures;
+    // Auto adds none: the first generated frame takes the game's texture,
+    // so three are enough, and the textures of our own crashed Batman's
+    // acquire. Only a count the profile sets adds them.
     if (g_window_textures == profile::Presentation::window_textures_auto) {
-        const std::uint32_t generated = policy::generated_frames(g_control.mode);
-        wanted = 3U + std::max(generated, 1U);
+        return false;
     }
+    const std::uint32_t wanted = g_window_textures;
     if (game_count >= wanted) {
         return false;
     }
@@ -998,14 +1018,12 @@ bool planned(const nvn::Window* const window) noexcept {
     // being held and the one on screen.
     std::uint32_t generated = policy::generated_frames(mode);
     const std::uint32_t textures = g_map.texture_count;
-    // With fewer, acquiring a texture for a generated frame waits forever.
-    if (textures < 4) {
+    // One on screen, one the game draws into, one the frames take turns in.
+    if (textures < 3) {
         generated = 0;
         if (mode != GenerationMode::off) {
-            g_failure = "too few window textures: save the profile enabled and restart the game";
+            g_failure = "too few window textures";
         }
-    } else {
-        generated = std::min(generated, textures - 3U);
     }
     if (generated == 0) {
         mode = GenerationMode::off;
