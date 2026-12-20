@@ -302,7 +302,10 @@ enum DiagCounter : std::uint32_t {
     diag_sd_opens,                              // files opened through it
     diag_sd_open_failures,                      // and refused, with the last result below
     diag_sd_last_open_result,
-    diag_count_ = 40,
+    // The spare session to sm: (1 held, 2 refused) and its last result.
+    diag_spare_state,
+    diag_spare_result,
+    diag_count_ = 42,
 };
 
 struct alignas(8) DiagBlock {
@@ -320,7 +323,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 488);
+static_assert(sizeof(LinkBlock) == 496);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

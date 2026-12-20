@@ -5,6 +5,8 @@
 
 #include <atomic>
 
+#include "link.hpp"
+
 namespace lsfg::plugin::salty_session {
 namespace {
 
@@ -18,10 +20,14 @@ bool take_spare() noexcept {
     if (g_spare != INVALID_HANDLE) {
         return true;
     }
-    if (R_FAILED(svcConnectToNamedPort(&g_spare, "sm:"))) {
+    const ::Result result = svcConnectToNamedPort(&g_spare, "sm:");
+    link::set(lsfg::protocol::diag_spare_result, result);
+    if (R_FAILED(result)) {
         g_spare = INVALID_HANDLE;
+        link::set(lsfg::protocol::diag_spare_state, 2);
         return false;
     }
+    link::set(lsfg::protocol::diag_spare_state, 1);
     return true;
 }
 
@@ -47,19 +53,22 @@ void reserve() noexcept {
     }
     ::Result last = 0;
     // SaltyNX serves one session at a time: a few tries, a second at most.
-    const int attempts = patient ? 20 : 1;
+    // The spare's place comes back to the process only once sm: has closed
+    // its end too, a moment later: the spare is given up once, and the
+    // connection tried again while it frees, not retaken between tries.
+    give_spare();
+    const int attempts = patient ? 40 : 1;
     for (int attempt = 0; attempt < attempts; ++attempt) {
-        give_spare();
         last = svcConnectToNamedPort(&session, "SaltySD");
         if (R_SUCCEEDED(last)) {
             return 0;
         }
         session = INVALID_HANDLE;
-        static_cast<void>(take_spare());
         if (attempt + 1 < attempts) {
-            svcSleepThread(50'000'000);
+            svcSleepThread(attempt < 10 ? 5'000'000 : 50'000'000);
         }
     }
+    static_cast<void>(take_spare());
     g_busy.clear(std::memory_order_release);
     return last;
 }
