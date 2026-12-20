@@ -1163,17 +1163,15 @@ void seed_window_textures(const std::uint8_t setting) noexcept {
 bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
-    // Only a title the profile enables pays for the textures, and the window
-    // is built once: the overlay cannot add them later. A generated frame
+    // Every title gets them (the profile can turn them off): the window is
+    // built once at the game's start, and a game enabled later from the
+    // overlay found two or three and never generated (Pokemon Legends
+    // Arceus: two, "too few window textures"). A generated frame
     // needs a texture free besides the one on screen, the real one the
     // worker holds and the one the game renders into next: three plus one
     // per generated frame (three was too few: acquiring waited forever).
     if (!g_configured) {
         link::set(protocol::diag_window_extend, 1);
-        return false;
-    }
-    if (g_control.enabled == 0) {
-        link::set(protocol::diag_window_extend, 2);
         return false;
     }
     if (g_window_textures == profile::Presentation::window_textures_off) {
