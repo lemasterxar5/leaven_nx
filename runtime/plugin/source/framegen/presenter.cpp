@@ -1111,8 +1111,16 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.generated_fps_millis = g_generated_milli;
     // NX-FPS counts every present that reaches it, generated ones included;
     // without it, the real and the generated frames counted here.
-    status.present_fps_millis
-        = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U : real_milli + g_generated_milli;
+    // While the runtime presents, NX-FPS sees none of it: the frames are
+    // counted here and handed to NX-FPS's block, so FPSLocker shows them
+    // (and stops showing "waiting for frame").
+    if (g_active) {
+        status.present_fps_millis = real_milli + g_generated_milli;
+        limiter::report_presented(status.present_fps_millis);
+    } else {
+        status.present_fps_millis
+            = limiter::presented_fps() != 0 ? limiter::presented_fps() * 1000U : real_milli + g_generated_milli;
+    }
     status.generation_time_avg_us = g_gen_time_us.load();
     status.generation_time_max_us = g_gen_time_max_us.load();
     status.missed_deadlines = g_missed.load();
@@ -1507,10 +1515,6 @@ bool planned(const nvn::Window* const window) noexcept {
     if (g_active && g_applied_interval != g_pace_interval) {
         g_chain.set_interval(g_active_window, g_pace_interval);
         g_applied_interval = g_pace_interval;
-        // NX-FPS's lock follows: a lock over what is shown sped the pairs up.
-        if (limiter::engaged()) {
-            limiter::engage(std::min(g_pace_shown, refresh), docked, g_control.display_sync != 0);
-        }
     }
     if (!g_active) {
         g_active_window = const_cast<nvn::Window*>(window);
@@ -1522,9 +1526,10 @@ bool planned(const nvn::Window* const window) noexcept {
                     static_cast<std::int32_t>(g_map.textures[0].height)});
             g_crop_owned = true;
         }
-        if (wanted.generate) {
-            limiter::engage(std::min(g_pace_shown, refresh), docked, g_control.display_sync != 0);
-        }
+        // No FPS lock of NX-FPS while generating: the runtime's presents do
+        // not pass through NX-FPS (through it the game crashed in NX-FPS's
+        // present), so its lock saw nothing and only showed odd values in
+        // FPSLocker. The present interval paces the frames.
         g_active = true;
     }
     if (++g_frames % status_period == 0) {

@@ -26,6 +26,8 @@ namespace {
 // u16, forceOriginalRefreshRate, dontForce60InDocked, forceSuspend,
 // currentRefreshRate, readSpeedPerSecond f32, FPSlockedDocked.
 constexpr std::size_t offset_fps = 4;
+constexpr std::size_t offset_fps_avg = 5;
+constexpr std::size_t offset_plugin_active = 9;
 constexpr std::size_t offset_fps_locked = 10;
 constexpr std::size_t offset_display_sync = 59;
 constexpr std::size_t offset_current_refresh = 159;
@@ -214,6 +216,22 @@ void set_target(const std::uint32_t fps) noexcept {
 std::uint32_t current_refresh() noexcept {
     static_cast<void>(attach());
     return g_block != nullptr ? read(offset_current_refresh) : 0U;
+}
+
+void report_presented(const std::uint32_t fps_millis) noexcept {
+    static_cast<void>(attach());
+    if (g_block == nullptr) {
+        return;
+    }
+    const std::uint32_t fps = (fps_millis + 500U) / 1000U;
+    write(offset_fps, static_cast<std::uint8_t>(fps > 254U ? 254U : fps));
+    const float average = static_cast<float>(fps_millis) / 1000.0F;
+    std::uint8_t bytes[sizeof(float)];
+    std::memcpy(bytes, &average, sizeof(float));
+    for (std::size_t i = 0; i < sizeof(float); ++i) {
+        write(offset_fps_avg + i, bytes[i]);
+    }
+    write(offset_plugin_active, 1);
 }
 
 std::uint32_t presented_fps() noexcept {
