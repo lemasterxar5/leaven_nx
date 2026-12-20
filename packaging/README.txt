@@ -1,18 +1,20 @@
-LSFG-NX development package
+lsfg switch
+===========
 
-Nothing in this package generates frames yet. The plugin observes the game's
-presentation path and forwards every call unchanged.
+Copia el contenido de esta carpeta en la raíz de la microSD (Atmosphère).
 
-Do not place Lossless.dll in a distributed package. Each user must supply their
-own legally obtained file at:
+  SaltySD/plugins/lsfg-switch.elf              el plugin (se carga en todos los juegos)
+  SaltySD/plugins/lsfg-switch/profiles/<TID>/  perfiles por juego
+  switch/.overlays/lsfg switch.ovl             el overlay (Ultrahand / Tesla)
+  switch/lsfg-switch/prepare.nro               prepara la caché de shaders
+  atmosphere/contents/0000000000534C56/        SaltyNX sin bloqueo de 120 Hz (si viene incluido)
 
-  `/switch/lsfg-nx/Lossless.dll`
+Este paquete NO contiene Lossless.dll ni su caché de shaders. Copia tu propia
+copia legal de Lossless Scaling a:
 
-The plugin only loads in these games:
+  /switch/lsfg-switch/Lossless.dll
 
-  `/SaltySD/plugins/0100ECD018EBE000/`  Paper Mario: The Thousand-Year Door
-  `/SaltySD/plugins/0100E95004038000/`  Xenoblade Chronicles 2
+y abre prepare.nro una vez desde el menú de homebrew. La caché queda en
+/switch/lsfg-switch/cache.
 
-It reads its title record from:
-
-  `/SaltySD/plugins/lsfg-nx/profiles/<title-id>/profile.ini`
+Licencia: GPL-3.0-or-later (ver LICENSE.txt y THIRD_PARTY_NOTICES.md).

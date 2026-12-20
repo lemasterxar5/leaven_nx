@@ -40,3 +40,4 @@ Lossless.dll
 **/Cache/Deko3D/
 *.lsfgcache
 build-*.log
+/dist/*.zip

@@ -56,6 +56,7 @@ if(LSFG_BUILD_SWITCH_APPS)
     add_subdirectory(apps/test-pattern)
     add_subdirectory(runtime/plugin)
     add_subdirectory(overlay/lsfg-switch)
+    include(LsfgSaltyNXSysmodule)
     add_subdirectory(packaging)
 endif()
 

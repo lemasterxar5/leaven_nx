@@ -92,7 +92,7 @@ add_executable(
 set_target_properties(
     lsfg_plugin
     PROPERTIES
-        OUTPUT_NAME lsfg-nx
+        OUTPUT_NAME lsfg-switch
         SUFFIX .elf
 )
 
