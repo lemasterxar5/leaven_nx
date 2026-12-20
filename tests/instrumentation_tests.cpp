@@ -1,4 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <lsfg/common/profile.hpp>
@@ -6,6 +7,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -134,6 +136,73 @@ void test_targeting() {
         lsfg::profile::check(empty, 0, 0, lsfg::profile::Targeting::permissive)
             == lsfg::ErrorCode::title_not_allowed,
         "an unparsed profile refuses everything");
+}
+
+// lsfg switch's per-title settings: parsed, refused when out of range, and
+// written back by the overlay in a form that parses to the same block.
+void test_profile_settings() {
+    constexpr std::string_view text = R"([title]
+title_id = 0100ECD018EBE000
+
+[lsfg]
+enabled = true
+mode = x3_30
+preset = balanced
+flow = 2
+low_latency = false
+docked_refresh = 90
+height_docked = 900
+height_handheld = 540
+max_height = 720
+fps_target = 30
+opt_waves = false
+opt_sampler_base_level = true
+
+[upscale]
+docked = always
+filter_docked = bilinear
+sharpness_docked = 250
+flat_docked = 40
+fp16_docked = false
+handheld = off
+)";
+    lsfg::profile::Profile profile;
+    require(lsfg::succeeded(lsfg::profile::parse(text, profile)), "settings parse");
+    require(profile.has_settings, "settings are recorded");
+    const lsfg::protocol::ControlBlock& settings = profile.settings;
+    require(settings.enabled == 1 && settings.mode == lsfg::protocol::GenerationMode::x3_base30, "mode");
+    require(settings.preset == lsfg::protocol::QualityPreset::balanced && settings.flow_denominator == 2, "preset and flow");
+    require(settings.low_latency == 0 && settings.docked_refresh_hz == 90, "latency and refresh");
+    require(settings.height_docked == 900 && settings.height_handheld == 540, "heights");
+    require(settings.fps_target == 30, "limiter target");
+    require((settings.optimizations & lsfg::protocol::opt_waves) == 0, "an optimisation off");
+    require((settings.optimizations & lsfg::protocol::opt_sampler_base_level) != 0, "an optimisation on");
+    require((settings.optimizations & lsfg::protocol::opt_blit_copies) != 0, "the rest keep their defaults");
+    require(settings.upscale_docked.mode == lsfg::protocol::UpscaleMode::always, "docked upscale");
+    require(settings.upscale_docked.filter == lsfg::protocol::UpscaleFilter::bilinear, "docked filter");
+    require(settings.upscale_docked.sharpness_milli == 250 && settings.upscale_docked.flat_milli == 40, "docked Mako");
+    require(settings.upscale_docked.fp16 == 0, "docked precision");
+    require(settings.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off, "handheld upscale");
+
+    std::array<char, 4096> written{};
+    const std::size_t size = lsfg::profile::write_settings(settings, written.data(), written.size());
+    require(size < written.size(), "the settings fit");
+    std::string round = "[title]\ntitle_id = 0100ECD018EBE000\n";
+    round.append(written.data(), size);
+    lsfg::profile::Profile again;
+    require(lsfg::succeeded(lsfg::profile::parse(round, again)), "written settings parse");
+    require(std::memcmp(&again.settings, &settings, sizeof(settings)) == 0, "written settings round-trip");
+
+    for (const std::string_view bad : {
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nmode = x5\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nflow = 3\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nheight_docked = 100\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\nsharpness_docked = 2000\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\ndocked = sometimes\n"},
+         }) {
+        lsfg::profile::Profile refused;
+        require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");
+    }
 }
 
 void test_profile_path() {
@@ -346,6 +415,7 @@ int main() {
     test_profile_refusals();
     test_profile_forward_compatibility();
     test_targeting();
+    test_profile_settings();
     test_profile_path();
     test_shipped_profiles();
     test_texture_log();

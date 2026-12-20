@@ -1,9 +1,11 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
 #include <lsfg/common/error.hpp>
+#include <lsfg/common/protocol.hpp>
 
 #include <array>
 #include <cstddef>
@@ -46,6 +48,10 @@ struct Profile {
     std::array<BuildEntry, max_builds> builds{};
     std::uint8_t build_count{};
     Presentation presentation{};
+    // [lsfg] and [upscale]: the title's settings, which seed the control block
+    // the overlay then changes. A title without a profile is not enabled.
+    protocol::ControlBlock settings{};
+    bool has_settings{};
 
     [[nodiscard]] std::string_view name_view() const noexcept {
         return {name.data(), name_size};
@@ -58,6 +64,9 @@ enum class Targeting : std::uint8_t {
     strict = 0,
     permissive = 1,
 };
+
+// Writes the [lsfg] and [upscale] sections for settings, as the overlay saves them.
+[[nodiscard]] std::size_t write_settings(const protocol::ControlBlock& settings, char* out, std::size_t capacity) noexcept;
 
 // Ignore unknown values, but fail on a bad known value.
 [[nodiscard]] ErrorCode parse(std::string_view text, Profile& out) noexcept;

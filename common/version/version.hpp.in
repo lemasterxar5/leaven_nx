@@ -11,6 +11,9 @@
 namespace lsfg::version {
 
 inline constexpr std::string_view project = "@PROJECT_VERSION@";
+// The runtime's version as the status block reports it: major << 16 | minor << 8 | patch.
+inline constexpr std::uint32_t runtime_version
+    = (@PROJECT_VERSION_MAJOR@U << 16U) | (@PROJECT_VERSION_MINOR@U << 8U) | @PROJECT_VERSION_PATCH@U;
 inline constexpr std::string_view git_revision = "@LSFG_GIT_REVISION@";
 inline constexpr std::string_view build_type = "@CMAKE_BUILD_TYPE@";
 inline constexpr std::string_view compiler = "@CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@";

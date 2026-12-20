@@ -11,7 +11,7 @@ target_link_libraries(lsfg_logging PUBLIC lsfg::error lsfg_project_options)
 add_library(lsfg_profile STATIC profile/src/profile.cpp)
 add_library(lsfg::profile ALIAS lsfg_profile)
 target_include_directories(lsfg_profile PUBLIC profile/include)
-target_link_libraries(lsfg_profile PUBLIC lsfg::error lsfg_project_options)
+target_link_libraries(lsfg_profile PUBLIC lsfg::error lsfg::protocol lsfg_project_options)
 
 add_library(lsfg_hash STATIC hash/src/sha256.cpp)
 add_library(lsfg::hash ALIAS lsfg_hash)
