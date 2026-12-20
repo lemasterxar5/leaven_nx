@@ -30,15 +30,40 @@ function(lsfg_patched_fork out_dir name source_dir patch)
         string(REPLACE "\r\n" "\n" _patch_text "${_patch_text}")
         file(WRITE "${_fork}/lsfg-switch.patch" "${_patch_text}")
         find_package(Git REQUIRED QUIET)
+        # The fork is inside the project's work tree, where git apply skips,
+        # silently and successfully, every path outside the current
+        # directory: the fork gets a repository of its own first.
         execute_process(
-            COMMAND "${GIT_EXECUTABLE}" apply --unidiff-zero lsfg-switch.patch
+            COMMAND "${GIT_EXECUTABLE}" init -q
             WORKING_DIRECTORY "${_fork}"
             RESULT_VARIABLE _result
+        )
+        if(NOT _result EQUAL 0)
+            message(FATAL_ERROR "could not prepare ${_fork} for patching")
+        endif()
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C LANG=C LANGUAGE=C
+                    "${GIT_EXECUTABLE}" apply --verbose --unidiff-zero lsfg-switch.patch
+            WORKING_DIRECTORY "${_fork}"
+            RESULT_VARIABLE _result
+            OUTPUT_VARIABLE _output
             ERROR_VARIABLE _error
         )
         if(NOT _result EQUAL 0)
             message(FATAL_ERROR "could not apply ${patch} to ${name}: ${_error}")
         endif()
+        # Every file the patch names must have been patched.
+        string(REGEX MATCHALL "\n\\+\\+\\+ b/[^\n]+" _targets "\n${_patch_text}")
+        if(NOT _targets)
+            message(FATAL_ERROR "${patch} names no file")
+        endif()
+        foreach(_target IN LISTS _targets)
+            string(REGEX REPLACE "^\n\\+\\+\\+ b/" "" _target "${_target}")
+            string(FIND "${_error}${_output}" "Applied patch ${_target} cleanly" _found)
+            if(_found EQUAL -1)
+                message(FATAL_ERROR "${patch} did not patch ${_target} in ${name}: ${_error}")
+            endif()
+        endforeach()
         file(TOUCH "${_stamp}")
     endif()
     set(${out_dir} "${_fork}" PARENT_SCOPE)

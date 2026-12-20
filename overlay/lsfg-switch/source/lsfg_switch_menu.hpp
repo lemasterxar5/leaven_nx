@@ -97,7 +97,7 @@ inline bool sys_dock_installed() {
     }
     bool found = false;
     while (const dirent* const entry = readdir(contents)) {
-        char path[160];
+        char path[320];
         std::snprintf(path, sizeof(path), "sdmc:/atmosphere/contents/%s/toolbox.json", entry->d_name);
         FILE* const file = std::fopen(path, "rb");
         if (file == nullptr) {
@@ -190,7 +190,7 @@ inline const char* upscale_mode_name(const protocol::UpscaleMode mode) {
     return "?";
 }
 
-inline const char* state_name(const protocol::RuntimeState state) {
+inline const char* state_text(const protocol::RuntimeState state) {
     switch (state) {
     case protocol::RuntimeState::unavailable:
         return "unavailable";
@@ -415,8 +415,8 @@ public:
             status_[1][0] = status_[2][0] = status_[3][0] = '\0';
             return;
         }
-        std::snprintf(status_[0], sizeof(status_[0]), "%s, %s, %s", state_name(status.state),
-            protocol::mode_name(status.active_mode), (status.flags & protocol::status_docked) != 0 ? "docked" : "handheld");
+        std::snprintf(status_[0], sizeof(status_[0]), "%s, %s, %s", state_text(status.state),
+            std::string(protocol::mode_name(status.active_mode)).c_str(), (status.flags & protocol::status_docked) != 0 ? "docked" : "handheld");
         std::snprintf(status_[1], sizeof(status_[1]), "Real %.1f fps  presented %.1f fps  %u Hz",
             static_cast<double>(status.real_fps_millis) / 1000.0, static_cast<double>(status.present_fps_millis) / 1000.0,
             static_cast<unsigned>(status.output_refresh_hz));
@@ -431,7 +431,7 @@ public:
                 static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
         }
         if ((status.flags & protocol::status_upscale_active) != 0) {
-            std::snprintf(status_[3], sizeof(status_[3]), "%s from %ux%u, %u.%02u ms", protocol::filter_name(status.upscale_filter),
+            std::snprintf(status_[3], sizeof(status_[3]), "%s from %ux%u, %u.%02u ms", std::string(protocol::filter_name(status.upscale_filter)).c_str(),
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 status.upscale_time_us / 1000U, (status.upscale_time_us % 1000U) / 10U);
         } else {
