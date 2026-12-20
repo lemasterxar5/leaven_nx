@@ -699,6 +699,7 @@ void configure_present_path(Device* const device) noexcept {
     chain.fence_sync = reinterpret_cast<QueueFenceSync>(get("nvnQueueFenceSync"));
     chain.sync_wait = reinterpret_cast<SyncWait>(get("nvnSyncWait"));
     chain.set_interval = reinterpret_cast<WindowSetPresentInterval>(get("nvnWindowSetPresentInterval"));
+    chain.get_interval = reinterpret_cast<WindowGetPresentInterval>(get("nvnWindowGetPresentInterval"));
     chain.queue_flush = get("nvnQueueFlush");
     chain.queue_wait_sync = get("nvnQueueWaitSync");
     chain.window_set_crop = procs.window_set_crop;

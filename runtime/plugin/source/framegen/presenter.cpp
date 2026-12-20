@@ -117,6 +117,19 @@ constexpr std::uint64_t frame_timeout_ns = 400'000'000ULL;
 std::uint32_t g_frames_unshown{};
 constexpr std::uint32_t black_frames = 20;
 
+// The window's present interval. With its lock on, NX-FPS's hook ignores a
+// positive interval (the game's) and takes a negative one (its own): a
+// positive one that did not take is sent again negative.
+void set_pace(nvn::Window* const window, const int interval) noexcept {
+    if (g_chain.set_interval == nullptr || window == nullptr) {
+        return;
+    }
+    g_chain.set_interval(window, interval);
+    if (g_chain.get_interval != nullptr && g_chain.get_interval(window) != interval) {
+        g_chain.set_interval(window, -interval);
+    }
+}
+
 void stage(const std::uint32_t step) noexcept {
     link::set(protocol::diag_worker_stage, step);
 }
@@ -1519,12 +1532,12 @@ bool planned(const nvn::Window* const window) noexcept {
         g_pace_interval = static_cast<int>(std::clamp<std::uint32_t>((refresh + shown / 2U) / shown, 1U, 4U));
     }
     if (g_active && g_applied_interval != g_pace_interval) {
-        g_chain.set_interval(g_active_window, g_pace_interval);
+        set_pace(g_active_window, g_pace_interval);
         g_applied_interval = g_pace_interval;
     }
     if (!g_active) {
         g_active_window = const_cast<nvn::Window*>(window);
-        g_chain.set_interval(g_active_window, g_pace_interval);
+        set_pace(g_active_window, g_pace_interval);
         g_applied_interval = g_pace_interval;
         if (upscale) {
             set_crop(g_active_window,
@@ -1659,7 +1672,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // hook from its lock (a lock of 30 on 60 Hz gave 2, and with two
     // presents per real frame the game fell to 15, "15 x2").
     if (g_active && g_active_window == window) {
-        g_chain.set_interval(g_active_window, g_pace_interval);
+        set_pace(g_active_window, g_pace_interval);
         g_applied_interval = g_pace_interval;
     }
     run_frame(frame);
