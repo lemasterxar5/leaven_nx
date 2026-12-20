@@ -1,4 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -13,17 +14,79 @@
 namespace lsfg::protocol {
 
 // Bump on any layout or semantic change.
-inline constexpr std::uint32_t abi_version = 2;
+// 3: lsfg switch. x3, x4, x2 at a 60 FPS base and Auto; renut's optimisations
+// as switches; generator size, flow and low latency; Mako; FPSLocker's limiter
+// and Display Sync.
+inline constexpr std::uint32_t abi_version = 3;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
 inline constexpr std::size_t report_line_capacity = 192;
 inline constexpr std::size_t report_slot_count = 18;
 
+// The base is the real frame rate the limiter holds while generation runs, and
+// the output refresh is base times multiplier.
 enum class GenerationMode : std::uint8_t {
     off = 0,
-    interpolate_2x = 1,
+    x2_base30 = 1,  // 60 Hz, handheld and docked
+    x3_base30 = 2,  // 90 Hz, docked
+    x4_base30 = 3,  // 120 Hz, docked
+    x2_base60 = 4,  // 120 Hz, docked
+    automatic = 5,  // chosen from the measured frame rate (lsfg::modes::AutoController)
+    // lsfg-nx's name for x2 at a 30 FPS base.
+    interpolate_2x = x2_base30,
 };
+
+// One bit per optimisation ported from renut (docs/optimizations.md). Set means
+// on. The defaults are default_optimizations.
+enum Optimization : std::uint32_t {
+    opt_waves = 1U << 0U,                // renut_lsfg_waves, A/B 640
+    opt_direct_out = 1U << 1U,           // renut_lsfg_direct_out, 641
+    opt_real_from_history = 1U << 2U,    // renut_lsfg_real_from_history, 642
+    opt_scale_at_present = 1U << 3U,     // renut_lsfg_scale_at_present, 649
+    opt_draw_into_history = 1U << 4U,    // renut_lsfg_draw_into_history, 650
+    opt_draw_into_slot = 1U << 5U,       // renut_lsfg_draw_into_slot, 652
+    opt_blit_copies = 1U << 6U,          // renut_lsfg_blit_copies, 653
+    // Withdrawn in renut, reconstructed here and off until measured (643-648).
+    opt_skip_l2_flush = 1U << 7U,          // 643
+    opt_one_closing_barrier = 1U << 8U,    // 644
+    opt_one_flush = 1U << 9U,              // 645
+    opt_present_light_barrier = 1U << 10U, // 646
+    opt_sampler_base_level = 1U << 11U,    // 647
+    opt_skip_unshown = 1U << 12U,          // 648
+    // Diagnostics.
+    opt_profile_passes = 1U << 13U,      // renut_lsfg_profile_passes
+};
+
+inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
+    | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
+    | opt_draw_into_slot | opt_blit_copies;
+inline constexpr std::uint32_t known_optimizations = (opt_profile_passes << 1U) - 1U;
+
+// Which upscaler runs when the game renders below the output.
+enum class UpscaleMode : std::uint8_t {
+    off = 0,
+    automatic = 1,  // only when the render resolution is below the output
+    always = 2,
+};
+
+enum class UpscaleFilter : std::uint8_t {
+    mako = 0,
+    fsr1 = 1,
+    bilinear = 2,
+};
+
+// Per console mode, so docking and undocking switch profiles on their own.
+struct alignas(4) UpscaleSettings {
+    UpscaleMode mode{UpscaleMode::automatic};
+    UpscaleFilter filter{UpscaleFilter::mako};
+    std::uint8_t fp16{1};           // renut_mako_fp16
+    std::uint8_t reserved0_{};
+    std::uint16_t sharpness_milli{500};  // renut_mako_sharpness, 0-1000
+    std::uint16_t flat_milli{0};         // renut_mako_flat, 0 disables the early exit
+};
+
+static_assert(sizeof(UpscaleSettings) == 8);
 
 enum class QualityPreset : std::uint8_t {
     conservative = 0,
@@ -61,7 +124,9 @@ struct alignas(8) ControlBlock {
 
     std::uint8_t enabled{};
     GenerationMode mode{GenerationMode::off};
-    QualityPreset preset{QualityPreset::conservative};
+    // performance runs LSFG's light network (renut_lsfg_performance, the
+    // default); conservative and balanced run the quality network.
+    QualityPreset preset{QualityPreset::performance};
     std::uint8_t strict_targeting{1};
     DebugView debug_view{DebugView::none};
     // Sampled before any generated presentation work rather than at the normal
@@ -71,6 +136,43 @@ struct alignas(8) ControlBlock {
 
     std::uint32_t reset_history_counter{};
     std::uint32_t max_generation_time_us{};
+
+    // renut's optimisations, one bit each.
+    std::uint32_t optimizations{default_optimizations};
+
+    // renut_lsfg_flow: 1, 2 or 4.
+    std::uint8_t flow_denominator{4};
+    // renut_lsfg_low_latency: the limiter holds the base, not the presenter.
+    std::uint8_t low_latency{1};
+    // Auto and the docked modes target this refresh: 60, 90, 100 or 120.
+    std::uint8_t docked_refresh_hz{120};
+    std::uint8_t reserved1_{};
+
+    // renut_lsfg_height_docked / _handheld: 360-1080, 0 for max_height.
+    std::uint16_t height_docked{0};
+    std::uint16_t height_handheld{0};
+    std::uint16_t max_height{720};
+    std::uint16_t reserved2_{};
+
+    // renut_lsfg_profile and renut_lsfg_check, in seconds; 0 is off.
+    std::uint16_t profile_period_s{0};
+    std::uint16_t check_period_s{0};
+
+    // FPSLocker's limiter when generation is off (0: none), and Display Sync.
+    std::uint8_t fps_target{0};
+    std::uint8_t display_sync{1};
+    std::uint8_t reserved3_[2]{};
+
+    UpscaleSettings upscale_docked{};
+    UpscaleSettings upscale_handheld{};
+};
+
+enum StatusFlag : std::uint32_t {
+    status_docked = 1U << 0U,
+    status_limiter_engaged = 1U << 1U,
+    status_upscale_active = 1U << 2U,
+    status_waves_active = 1U << 3U,
+    status_low_latency_hold = 1U << 4U,
 };
 
 // Written by the runtime, read by the overlay.
@@ -108,8 +210,25 @@ struct alignas(8) StatusBlock {
 
     ErrorCode last_error{ErrorCode::ok};
     std::uint16_t message_size{};
-    // Sized so the block ends on an 8-byte boundary without implicit padding.
-    std::uint8_t reserved1_[6]{};
+    // The mode generation runs in now; Auto resolves to one of the others.
+    GenerationMode active_mode{GenerationMode::off};
+    UpscaleFilter upscale_filter{UpscaleFilter::mako};
+    std::uint32_t flags{};
+
+    std::uint16_t generator_width{};
+    std::uint16_t generator_height{};
+    std::uint16_t render_width{};   // the game's crop, what Mako scales from
+    std::uint16_t render_height{};
+    std::uint16_t output_refresh_hz{};
+    std::uint16_t base_fps{};
+    std::uint16_t barriers_per_frame{};
+    std::uint16_t reserved2_{};
+
+    std::uint32_t upscale_time_us{};
+    std::uint32_t active_optimizations{};
+    std::uint32_t checks{};
+    std::uint32_t check_failures{};
+
     std::array<char, message_capacity> message{};
 
     [[nodiscard]] std::string_view message_view() const noexcept {
@@ -137,8 +256,8 @@ struct alignas(8) ReportBlock {
     std::array<ReportSlot, report_slot_count> slots{};
 };
 
-static_assert(sizeof(ControlBlock) == 32);
-static_assert(sizeof(StatusBlock) == 208);
+static_assert(sizeof(ControlBlock) == 72);
+static_assert(sizeof(StatusBlock) == 240);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);
@@ -165,5 +284,7 @@ void consume_report(ReportBlock& reports) noexcept;
 void set_message(StatusBlock& status, std::string_view message) noexcept;
 
 [[nodiscard]] std::string_view state_name(RuntimeState state) noexcept;
+[[nodiscard]] std::string_view mode_name(GenerationMode mode) noexcept;
+[[nodiscard]] std::string_view filter_name(UpscaleFilter filter) noexcept;
 
 } // namespace lsfg::protocol

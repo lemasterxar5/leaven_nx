@@ -94,3 +94,7 @@ add_test(NAME lsfg_translation_tests COMMAND lsfg_translation_tests)
 add_executable(lsfg_order_tests order_tests.cpp)
 target_link_libraries(lsfg_order_tests PRIVATE lsfg::backend lsfg_project_options)
 add_test(NAME lsfg_order_tests COMMAND lsfg_order_tests)
+
+add_executable(lsfg_policy_tests policy_tests.cpp)
+target_link_libraries(lsfg_policy_tests PRIVATE lsfg::policy lsfg_project_options)
+add_test(NAME lsfg_policy_tests COMMAND lsfg_policy_tests)

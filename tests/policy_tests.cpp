@@ -1,0 +1,214 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <lsfg/common/policy.hpp>
+#include <lsfg/common/protocol.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+
+namespace {
+
+using lsfg::protocol::GenerationMode;
+namespace policy = lsfg::policy;
+
+int g_failures = 0;
+
+void require(const bool condition, const std::string_view what) {
+    if (!condition) {
+        std::printf("FAIL: %.*s\n", static_cast<int>(what.size()), what.data());
+        ++g_failures;
+    }
+}
+
+constexpr std::uint64_t ms = 1'000'000ULL;
+
+void test_refresh() {
+    // The acceptance targets: x2, x3, x4 at a 30 base give 60, 90, 120 Hz;
+    // x2 at a 60 base gives 120 Hz.
+    require(policy::output_refresh(GenerationMode::x2_base30) == 60, "x2 @30 outputs 60 Hz");
+    require(policy::output_refresh(GenerationMode::x3_base30) == 90, "x3 @30 outputs 90 Hz");
+    require(policy::output_refresh(GenerationMode::x4_base30) == 120, "x4 @30 outputs 120 Hz");
+    require(policy::output_refresh(GenerationMode::x2_base60) == 120, "x2 @60 outputs 120 Hz");
+    require(policy::output_refresh(GenerationMode::off) == 60, "off restores 60 Hz");
+    require(policy::generated_frames(GenerationMode::x3_base30) == 2, "x3 generates two frames");
+    require(policy::generated_frames(GenerationMode::x4_base30) == 3, "x4 generates three frames");
+    require(policy::info(GenerationMode::x2_base60).base_fps == 60, "x2 @60 holds a 60 base");
+}
+
+void test_availability() {
+    for (const auto mode : {GenerationMode::x3_base30, GenerationMode::x4_base30, GenerationMode::x2_base60}) {
+        require(!policy::available(mode, false, 120), "handheld offers x2 @30 only");
+    }
+    require(policy::available(GenerationMode::x2_base30, false, 60), "handheld offers x2 @30");
+    require(policy::available(GenerationMode::x4_base30, true, 120), "docked 120 Hz offers x4");
+    require(!policy::available(GenerationMode::x4_base30, true, 90), "docked 90 Hz has no x4");
+    require(policy::available(GenerationMode::x3_base30, true, 90), "docked 90 Hz offers x3");
+
+    // Undocking drops any docked mode to x2 @30 on its own.
+    for (const auto mode : {GenerationMode::x3_base30, GenerationMode::x4_base30, GenerationMode::x2_base60}) {
+        require(policy::fit(mode, false, 120) == GenerationMode::x2_base30, "undocking drops to x2 @30");
+    }
+    require(policy::fit(GenerationMode::x4_base30, true, 90) == GenerationMode::x3_base30,
+        "a lower refresh drops x4 to x3");
+    require(policy::fit(GenerationMode::x3_base30, true, 60) == GenerationMode::x2_base30,
+        "a 60 Hz dock drops x3 to x2");
+}
+
+// Feeds frames of a given rate of game work for a duration.
+void run(policy::AutoController& controller, std::uint64_t& now, const double fps,
+    const std::uint64_t duration, const bool docked, const std::uint32_t refresh,
+    std::uint32_t& changes) {
+    const auto work = static_cast<std::uint64_t>(1e9 / fps);
+    const std::uint64_t end = now + duration;
+    while (now < end) {
+        // While LSFG holds the base the interval is longer than the work.
+        now += std::max<std::uint64_t>(work, 33 * ms);
+        controller.on_frame(now, work);
+        bool changed = false;
+        static_cast<void>(controller.decide(now, docked, refresh, changed));
+        changes += changed ? 1U : 0U;
+    }
+}
+
+void test_auto() {
+    policy::AutoController controller;
+    std::uint64_t now = 1000 * ms;
+    std::uint32_t changes = 0;
+
+    run(controller, now, 60.0, 3000 * ms, true, 120, changes);
+    require(controller.current() == GenerationMode::x2_base60, "docked at 60 FPS Auto picks x2 @60");
+    require(controller.fps_milli() > 55'000, "the work-based rate sees through the hold");
+
+    // 52 FPS stays inside x2 @60's hysteresis.
+    changes = 0;
+    run(controller, now, 52.0, 3000 * ms, true, 120, changes);
+    require(controller.current() == GenerationMode::x2_base60 && changes == 0,
+        "52 FPS keeps x2 @60 (hysteresis)");
+
+    // 40 FPS: one step down to the 30 base, x4 at 120 Hz.
+    run(controller, now, 40.0, 3000 * ms, true, 120, changes);
+    require(controller.current() == GenerationMode::x4_base30, "40 FPS steps down to x4 @30 at 120 Hz");
+
+    // 26 FPS keeps the 30 base; 20 turns LSFG off.
+    changes = 0;
+    run(controller, now, 26.0, 3000 * ms, true, 120, changes);
+    require(controller.current() == GenerationMode::x4_base30 && changes == 0, "26 FPS keeps the 30 base");
+    run(controller, now, 20.0, 3000 * ms, true, 120, changes);
+    require(controller.current() == GenerationMode::off, "20 FPS turns LSFG off");
+
+    // From off, a rate flickering around 28 FPS switches on at most once.
+    changes = 0;
+    for (int round = 0; round < 10; ++round) {
+        run(controller, now, 29.0, 300 * ms, true, 90, changes);
+        run(controller, now, 27.0, 300 * ms, true, 90, changes);
+    }
+    require(changes <= 1, "no oscillation around 28 FPS from off");
+
+    // At 90 Hz the 30 base is x3, and once on, the same flicker changes nothing.
+    run(controller, now, 35.0, 3000 * ms, true, 90, changes);
+    require(controller.current() == GenerationMode::x3_base30, "at 90 Hz the 30 base is x3");
+    changes = 0;
+    for (int round = 0; round < 10; ++round) {
+        run(controller, now, 29.0, 300 * ms, true, 90, changes);
+        run(controller, now, 27.0, 300 * ms, true, 90, changes);
+    }
+    require(changes == 0, "no oscillation around 28 FPS once on");
+
+    // Undocking takes effect at once and drops to x2 @30.
+    bool changed = false;
+    require(controller.decide(now, false, 90, changed) == GenerationMode::x2_base30 && changed,
+        "undocking moves Auto to x2 @30 at once");
+
+    // Handheld, a game that reaches 60 is left alone.
+    run(controller, now, 60.0, 3000 * ms, false, 60, changes);
+    require(controller.current() == GenerationMode::off, "handheld at 60 FPS stays off");
+}
+
+void test_generator() {
+    require(policy::generator_max_height(true, 0, 0, 720) == 720, "docked default follows max_height");
+    require(policy::generator_max_height(false, 0, 540, 720) == 540, "handheld height applies");
+    require(policy::generator_max_height(true, 200, 0, 720) == 720, "out-of-range height is ignored");
+    require(policy::generator_max_height(true, 1080, 0, 720) == 1080, "docked 1080 applies");
+
+    const policy::Extent docked = policy::generator_extent({1920, 1080}, 720);
+    require(docked == policy::Extent{1280, 720}, "docked 1080p generates at 1280x720");
+    const policy::Extent handheld = policy::generator_extent({1280, 720}, 720);
+    require(handheld == policy::Extent{1280, 720}, "handheld generates at the output");
+    const policy::Extent odd = policy::generator_extent({1920, 1080}, 541);
+    require(odd.height == 541 && odd.width % 2 == 0, "the width stays even");
+}
+
+void test_pacing() {
+    policy::Pacing pacing;
+    std::uint64_t now = 1000 * ms;
+    require(!pacing.on_real(now), "the first frame restarts nothing");
+    for (int frame = 0; frame < 120; ++frame) {
+        now += 33 * ms;
+        require(!pacing.on_real(now), "steady frames restart nothing");
+    }
+    require(pacing.average_ns() > 32e6 && pacing.average_ns() < 34e6, "average follows the interval");
+    require(pacing.step_ns(1) > 16e6 && pacing.step_ns(1) < 17e6, "x2 shows each image half the interval");
+    require(pacing.step_ns(3) > 8e6 && pacing.step_ns(3) < 8.5e6, "x4 a quarter");
+    require(policy::Pacing::interval_for(pacing.step_ns(3), 120) == 1, "x4 at 120 Hz presents every refresh");
+    require(policy::Pacing::interval_for(pacing.step_ns(1), 60) == 1, "x2 at 60 Hz presents every refresh");
+    now += 300 * ms;
+    require(pacing.on_real(now), "a 300 ms gap restarts history");
+    require(pacing.average_ns() <= 34e6 + 0.15 * 100e6, "a gap counts at most 100 ms");
+}
+
+void test_cache_directories() {
+    const auto dirs = policy::cache_directories(true);
+    require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
+    require(dirs[1] == "sdmc:/switch/lsfg-switch/Cache/Performance", "then lsfg switch's own");
+    require(policy::cache_directories(false)[0].ends_with("/Quality"), "quality has its own folder");
+}
+
+void test_protocol_v3() {
+    lsfg::protocol::ControlBlock control{};
+    lsfg::protocol::initialize(control);
+    require(lsfg::protocol::abi_version == 3, "protocol bumped to 3");
+    require(lsfg::succeeded(lsfg::protocol::validate(control)), "defaults are valid");
+    require(control.optimizations == lsfg::protocol::default_optimizations, "renut's optimisations on by default");
+    require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
+    require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
+
+    control.mode = GenerationMode::automatic;
+    require(lsfg::succeeded(lsfg::protocol::validate(control)), "Auto is valid");
+    control.mode = static_cast<GenerationMode>(6);
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "an unknown mode is refused");
+
+    lsfg::protocol::initialize(control);
+    control.flow_denominator = 3;
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "flow 1/3 is refused");
+    lsfg::protocol::initialize(control);
+    control.height_docked = 100;
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "a 100-line generator is refused");
+    lsfg::protocol::initialize(control);
+    control.optimizations |= 1U << 30U;
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "an unknown optimisation bit is refused");
+    lsfg::protocol::initialize(control);
+    control.upscale_docked.sharpness_milli = 1001;
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "sharpness above 1 is refused");
+
+    require(lsfg::protocol::mode_name(GenerationMode::x4_base30) == "x4 @30", "mode names");
+}
+
+} // namespace
+
+int main() {
+    test_refresh();
+    test_availability();
+    test_auto();
+    test_generator();
+    test_pacing();
+    test_cache_directories();
+    test_protocol_v3();
+    if (g_failures != 0) {
+        std::printf("policy_tests: %d failures\n", g_failures);
+        return EXIT_FAILURE;
+    }
+    std::printf("policy_tests: OK\n");
+    return EXIT_SUCCESS;
+}

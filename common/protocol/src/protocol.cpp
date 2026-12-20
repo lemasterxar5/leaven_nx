@@ -40,8 +40,29 @@ ErrorCode validate(const ControlBlock& control) noexcept {
     if (!sequence_is_stable(control.sequence)) {
         return ErrorCode::protocol_message_invalid;
     }
-    if (control.mode > GenerationMode::interpolate_2x) {
+    if (control.mode > GenerationMode::automatic) {
         return ErrorCode::protocol_message_invalid;
+    }
+    if ((control.optimizations & ~known_optimizations) != 0) {
+        return ErrorCode::protocol_message_invalid;
+    }
+    if (control.flow_denominator != 1 && control.flow_denominator != 2
+        && control.flow_denominator != 4) {
+        return ErrorCode::protocol_message_invalid;
+    }
+    for (const std::uint16_t height : {control.height_docked, control.height_handheld}) {
+        if (height != 0 && (height < 360 || height > 1080)) {
+            return ErrorCode::protocol_message_invalid;
+        }
+    }
+    if (control.max_height < 360 || control.max_height > 1080) {
+        return ErrorCode::protocol_message_invalid;
+    }
+    for (const UpscaleSettings& upscale : {control.upscale_docked, control.upscale_handheld}) {
+        if (upscale.mode > UpscaleMode::always || upscale.filter > UpscaleFilter::bilinear
+            || upscale.sharpness_milli > 1000 || upscale.flat_milli > 1000) {
+            return ErrorCode::protocol_message_invalid;
+        }
     }
     if (control.preset > QualityPreset::performance) {
         return ErrorCode::protocol_message_invalid;
@@ -66,6 +87,10 @@ ErrorCode validate(const StatusBlock& status) noexcept {
         return ErrorCode::protocol_message_invalid;
     }
     if (status.api > GraphicsApi::vulkan) {
+        return ErrorCode::protocol_message_invalid;
+    }
+    if (status.active_mode > GenerationMode::automatic
+        || status.upscale_filter > UpscaleFilter::bilinear) {
         return ErrorCode::protocol_message_invalid;
     }
     if (status.message_size > message_capacity) {
@@ -161,6 +186,36 @@ std::string_view state_name(const RuntimeState state) noexcept {
         return "degraded";
     case RuntimeState::error:
         return "error";
+    }
+    return "unknown";
+}
+
+std::string_view mode_name(const GenerationMode mode) noexcept {
+    switch (mode) {
+    case GenerationMode::off:
+        return "Off";
+    case GenerationMode::x2_base30:
+        return "x2 @30";
+    case GenerationMode::x3_base30:
+        return "x3 @30";
+    case GenerationMode::x4_base30:
+        return "x4 @30";
+    case GenerationMode::x2_base60:
+        return "x2 @60";
+    case GenerationMode::automatic:
+        return "Auto";
+    }
+    return "unknown";
+}
+
+std::string_view filter_name(const UpscaleFilter filter) noexcept {
+    switch (filter) {
+    case UpscaleFilter::mako:
+        return "Mako";
+    case UpscaleFilter::fsr1:
+        return "FSR 1";
+    case UpscaleFilter::bilinear:
+        return "Bilinear";
     }
     return "unknown";
 }
