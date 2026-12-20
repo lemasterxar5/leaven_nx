@@ -75,6 +75,12 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
 - [x] Hooks NVN instalados (nninitStartup, slots lazy resueltos), ventana 1920x1080 y presentaciones vistas.
 - [x] Worker en hilo del SDK, memoria del plugin en pool propio, mutex de libnx sobre address arbiter.
 - [x] Sin reintentos de build fallidos (no hay tirones mientras no se genera).
-- [~] Caché de shaders: el juego agota las sesiones del proceso (0x10801) y el plugin no puede abrir SaltySD
-      en partida; ahora la caché se lee a memoria en el main del plugin (SaltySDCore_ReserveMemory). Sin probar.
-- [ ] Frames generados visibles en Status Monitor.
+- [x] Caché de shaders: el juego agota las sesiones del proceso (0x10801); la caché se lee a memoria en el main
+      del plugin (SaltySDCore_ReserveMemory, 4 MiB, 208 archivos).
+- [x] Frames en el hilo de presentación del juego (la ventana NVN no admite dos hilos); 3 texturas bastan
+      (generado en la textura del juego, real en la siguiente).
+- [x] Imágenes compartidas en el formato de la ventana (154); real copiado desde la captura NVN; generado
+      dibujado con shader (las copias 2D de deko3d a imágenes pitch-linear no se veían).
+- [x] Status Monitor: 60 fps (30 reales + 30 generados), generación ~6.3 ms a 1280x720.
+- [~] Generados al derecho (shader de presentación invertido en Y): corregido, sin probar.
+- [ ] Mako: provoca el fallo de imagen; aparcado, no descartado.
