@@ -555,6 +555,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(counters[protocol::diag_window_extend] & 0xFFU),
             static_cast<unsigned>(counters[protocol::diag_window_extend] >> 8U),
             static_cast<unsigned>(counters[protocol::diag_present_wait_max_us]));
+        std::fprintf(file, "generated vs previous real %.2f, vs current real %.2f, real vs real %.2f; present call max %u us\n",
+            static_cast<double>(counters[protocol::diag_gen_vs_prev]) / 100.0,
+            static_cast<double>(counters[protocol::diag_gen_vs_cur]) / 100.0,
+            static_cast<double>(counters[protocol::diag_prev_vs_cur]) / 100.0,
+            static_cast<unsigned>(counters[protocol::diag_present_call_max_us]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

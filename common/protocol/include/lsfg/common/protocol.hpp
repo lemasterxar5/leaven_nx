@@ -331,7 +331,15 @@ enum DiagCounter : std::uint32_t {
     // Real presents that waited for a window texture (the game's frame) and
     // the longest such wait in microseconds over the last second.
     diag_present_wait_max_us,
-    diag_count_ = 56,
+    // Over a grid of the crop, the mean difference (x100, 0-25500) between
+    // the generated frame and the previous real one, the generated and the
+    // current real one, and the two real ones: an interpolated frame sits
+    // between them. And the longest present call (NX-FPS behind it) in us.
+    diag_gen_vs_prev,
+    diag_gen_vs_cur,
+    diag_prev_vs_cur,
+    diag_present_call_max_us,
+    diag_count_ = 60,
 };
 
 struct alignas(8) DiagBlock {
@@ -349,7 +357,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 552);
+static_assert(sizeof(LinkBlock) == 568);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

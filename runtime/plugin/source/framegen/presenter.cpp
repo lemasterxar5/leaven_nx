@@ -302,9 +302,19 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
 
 void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     lock_queue();
+    const std::uint64_t begin = now_ns();
     g_chain.present(queue, window, texture);
     flush(queue);
+    const std::uint64_t end = now_ns();
     unlock_queue();
+    static std::uint64_t window_start = 0;
+    static std::uint32_t worst = 0;
+    worst = std::max(worst, static_cast<std::uint32_t>((end - begin) / 1000U));
+    if (end - window_start > 1'000'000'000ULL) {
+        link::set(protocol::diag_present_call_max_us, worst);
+        worst = 0;
+        window_start = end;
+    }
 }
 
 void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence) noexcept {
@@ -525,6 +535,46 @@ void run_frame(const Frame& frame) noexcept {
     // presents, spaces them at the output rate.
     if (shown) {
         stage(13);
+        // Where the generated frame sits: the CPU reads a grid of the
+        // previous capture, the current one and the generated output.
+        if (gen != nullptr && g_draw_into_history != 0) {
+            static std::uint32_t every = 0;
+            static std::uint64_t sums[3] = {};
+            static std::uint32_t samples = 0;
+            if (every++ % 4 == 0) {
+                const std::uint32_t previous = (capture + 1U) % NvnBridge::captures;
+                const auto channel_diff = [](const std::uint32_t a, const std::uint32_t b) {
+                    std::uint32_t total = 0;
+                    for (std::uint32_t shift = 0; shift < 24; shift += 8) {
+                        const int d = static_cast<int>((a >> shift) & 0xFFU) - static_cast<int>((b >> shift) & 0xFFU);
+                        total += static_cast<std::uint32_t>(d < 0 ? -d : d);
+                    }
+                    return total;
+                };
+                const auto cw = static_cast<std::uint32_t>(crop.width);
+                const auto ch = static_cast<std::uint32_t>(crop.height);
+                for (std::uint32_t gy = 1; gy < 18; ++gy) {
+                    for (std::uint32_t gx = 1; gx < 32; ++gx) {
+                        const std::uint32_t x = cw * gx / 32U;
+                        const std::uint32_t y = ch * gy / 18U;
+                        const std::uint32_t p = g_bridge.capture_texel(previous, x, y);
+                        const std::uint32_t c = g_bridge.capture_texel(capture, x, y);
+                        const std::uint32_t g = g_bridge.output_texel(0, x, y);
+                        sums[0] += channel_diff(g, p);
+                        sums[1] += channel_diff(g, c);
+                        sums[2] += channel_diff(p, c);
+                        ++samples;
+                    }
+                }
+                if (samples >= 31U * 17U * 8U) {
+                    link::set(protocol::diag_gen_vs_prev, static_cast<std::uint32_t>(sums[0] * 100U / samples));
+                    link::set(protocol::diag_gen_vs_cur, static_cast<std::uint32_t>(sums[1] * 100U / samples));
+                    link::set(protocol::diag_prev_vs_cur, static_cast<std::uint32_t>(sums[2] * 100U / samples));
+                    sums[0] = sums[1] = sums[2] = 0;
+                    samples = 0;
+                }
+            }
+        }
         static std::uint32_t sample = 0;
         if (sample++ % 30 == 0) {
             const std::uint32_t x = static_cast<std::uint32_t>(crop.width) / 2U;
