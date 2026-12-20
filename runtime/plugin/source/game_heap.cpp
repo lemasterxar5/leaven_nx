@@ -5,9 +5,10 @@
 // resolved. lsfg-nx kept a fixed 4 KiB arena so the plugin could not perturb
 // the game's heap; generation needs the shader cache (around a megabyte), the
 // chain's tables and deko3d's objects, which only the game's allocator can
-// supply without reserving that memory in every title. Until resolve() runs
-// (static initialisation, the profile read), newlib's own malloc on the
-// arena serves as before.
+// supply without reserving that memory in every title. The plugin's main
+// runs before the game has set up its heap, so until enable() (the deferred
+// install point, once the game runs) newlib's own malloc on the arena serves
+// as before.
 
 #include "game_heap.hpp"
 
@@ -58,10 +59,13 @@ bool resolve() noexcept {
     g_free = reinterpret_cast<Free>(SaltySDCore_FindSymbol("free"));
     g_realloc = reinterpret_cast<Realloc>(SaltySDCore_FindSymbol("realloc"));
     g_aligned = reinterpret_cast<AlignedAlloc>(SaltySDCore_FindSymbol("aligned_alloc"));
-    const bool ready = g_malloc != nullptr && g_free != nullptr && g_realloc != nullptr
-        && g_aligned != nullptr;
-    g_ready.store(ready, std::memory_order_release);
-    return ready;
+    return g_malloc != nullptr && g_free != nullptr && g_realloc != nullptr && g_aligned != nullptr;
+}
+
+void enable() noexcept {
+    if (g_malloc != nullptr && g_free != nullptr && g_realloc != nullptr && g_aligned != nullptr) {
+        g_ready.store(true, std::memory_order_release);
+    }
 }
 
 bool ready() noexcept {

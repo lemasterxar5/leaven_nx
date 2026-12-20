@@ -172,6 +172,8 @@ void report_import_survey() {
 }
 
 void install_hooks() {
+    // The game is running by now, and so is its allocator.
+    lsfg::plugin::game_heap::enable();
     lsfg::plugin::nvn::Options options{};
     options.reporting_enabled = g_reporting_enabled;
     options.run_coexistence_probe = g_run_coexistence_probe;
@@ -212,7 +214,7 @@ int main() {
         title_id,
         build_id);
 
-    // From here the plugin's allocations come from the game's allocator.
+    // The plugin's allocations go to the game's allocator once the game runs.
     if (!lsfg::plugin::game_heap::resolve()) {
         SaltySDCore_printf("lsfg switch: the game's allocator is not exported, staying out of the way\n");
         return 0;

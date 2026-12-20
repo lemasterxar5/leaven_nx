@@ -9,6 +9,9 @@ namespace lsfg::plugin::game_heap {
 // arena, which is enough to stay out of the way and too little to generate.
 [[nodiscard]] bool resolve() noexcept;
 
+// Forwards from now on: only once the game's own heap is up.
+void enable() noexcept;
+
 [[nodiscard]] bool ready() noexcept;
 
 } // namespace lsfg::plugin::game_heap
