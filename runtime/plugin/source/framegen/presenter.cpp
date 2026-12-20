@@ -102,6 +102,8 @@ bool g_busy{};
 // A frame handed to the worker and not yet done (builds are not waited for
 // by the game's threads).
 bool g_frame_busy{};
+NvnObject g_acquire_sync{};
+bool g_acquire_ready{};
 // Set when the GPU or the worker took too long: generation is given up for
 // the rest of the run, so nothing can hold the game.
 std::atomic<bool> g_abandoned{false};
@@ -284,6 +286,14 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_gen.reset();
     }
     g_built = wanted;
+    // The sync for acquiring window textures, made here, on the worker, not
+    // in a function-local static (the first frame stuck at its first use).
+    if (!g_acquire_ready) {
+        stage(4);
+        g_acquire_ready = reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(
+                              g_acquire_sync.bytes.data(), g_procs.device) != 0;
+        stage(5);
+    }
     g_build_ok = true;
     g_failure = "";
     link::count(protocol::diag_builds_ok);
@@ -517,10 +527,10 @@ void run_frame(const Frame& frame) noexcept {
         present_texture(frame.queue, frame.window, frame.texture);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
+        stage(20);
         const std::uint32_t count = gen->generated_count();
-        static NvnObject acquire_sync;
-        static bool acquire_ready = reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(
-                                        acquire_sync.bytes.data(), g_procs.device) != 0;
+        NvnObject& acquire_sync = g_acquire_sync;
+        const bool acquire_ready = g_acquire_ready;
         for (std::uint32_t index = 1; index <= count; ++index) {
             const std::uint32_t output = index < count ? index : real_output;
             int target = -1;
