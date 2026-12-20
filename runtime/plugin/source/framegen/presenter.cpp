@@ -967,17 +967,23 @@ bool planned(const nvn::Window* const window) noexcept {
     }
     const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation
         || (g_bridge.valid() && !(g_bridge.crop() == g_game_crop));
-    // A build that failed is tried again only every three seconds, not on
-    // every frame: each try costs the game frames.
-    static std::uint64_t retry_ns = 0;
-    if (rebuild && !g_build_ok && g_build_failed_once && now < retry_ns) {
+    // A build that failed is not tried again for the same settings and the
+    // same window: the game runs on without generation until the overlay
+    // changes something (or the swapchain is rebuilt). No retries, so no
+    // hitches.
+    static Build failed_build{};
+    static std::uint64_t failed_generation = ~std::uint64_t{0};
+    if (rebuild && !g_build_ok && g_build_failed_once && wanted == failed_build
+        && g_map_generation == failed_generation) {
         if (++g_frames % status_period == 0) {
             publish(GenerationMode::off, wanted, false);
         }
         return false;
     }
     if (rebuild) {
-        retry_ns = now + 3'000'000'000ULL;
+        failed_build = wanted;
+        failed_generation = g_map_generation;
+        g_build_failed_once = false;
         mutexLock(&g_state_lock);
         const bool building = g_build_pending;
         mutexUnlock(&g_state_lock);
@@ -990,6 +996,7 @@ bool planned(const nvn::Window* const window) noexcept {
             // shader cache, then the generator's and Mako's images).
             const std::size_t pixels = std::size_t{g_map.textures[0].width} * g_map.textures[0].height;
             const std::size_t images = wanted.generate ? std::size_t{wanted.width} * wanted.height * 4U * 10U : 0U;
+            // reserve() takes nothing when the pool already has it free.
             if (!game_heap::reserve((16U << 20) + images + pixels * 4U * 2U)) {
                 link::count(protocol::diag_heap_short);
             }
