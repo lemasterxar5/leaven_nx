@@ -1504,7 +1504,10 @@ void before_draw() noexcept {
     if (!g_thread_started) {
         return;
     }
-    poll();
+    // Every present of the last frame goes out before the game acquires its
+    // next texture: presenting after it (only polling here) broke the
+    // window's order and the game's acquire crashed (NvRmSyncWait).
+    finish_frame();
     wait_idle();
     g_last_idle_ns = now_ns();
 }
