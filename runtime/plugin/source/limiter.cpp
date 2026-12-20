@@ -4,6 +4,8 @@
 
 #include "limiter.hpp"
 
+#include "salty_session.hpp"
+
 #include <saltysd_ipc.h>
 #include <ipc.h>
 
@@ -86,12 +88,12 @@ void write(const std::size_t offset, const std::uint8_t value) noexcept {
 // FPSLocker's overlay does, and ends it.
 [[nodiscard]] bool transact(const std::uint64_t command, const std::uint64_t value, std::uint64_t* const out) noexcept {
     Handle session = INVALID_HANDLE;
-    if (R_FAILED(svcConnectToNamedPort(&session, "SaltySD"))) {
+    if (R_FAILED(salty_session::connect(session, false))) {
         return false;
     }
     const bool done = send(session, command, value, out);
     static_cast<void>(send(session, command_end_session, 0, nullptr));
-    svcCloseHandle(session);
+    salty_session::release(session);
     return done;
 }
 

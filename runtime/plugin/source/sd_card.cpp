@@ -4,6 +4,7 @@
 #include "sd_card.hpp"
 
 #include "link.hpp"
+#include "salty_session.hpp"
 
 #include <switch.h>
 
@@ -167,16 +168,12 @@ const devoptab_t g_devoptab = [] {
 [[nodiscard]] bool connect() noexcept {
     // SaltyNX serves one session at a time and FPSLocker's overlay takes it
     // every second: up to two seconds of tries.
-    ::Result last = 0;
-    for (int attempt = 0; attempt < 40; ++attempt) {
-        last = svcConnectToNamedPort(&g_session, "SaltySD");
-        if (R_SUCCEEDED(last)) {
-            link::count(protocol::diag_sd_connects);
-            return true;
-        }
-        g_session = INVALID_HANDLE;
-        svcSleepThread(50'000'000);
+    const ::Result last = salty_session::connect(g_session, true);
+    if (R_SUCCEEDED(last)) {
+        link::count(protocol::diag_sd_connects);
+        return true;
     }
+    g_session = INVALID_HANDLE;
     link::count(protocol::diag_sd_connect_failures);
     link::set(protocol::diag_sd_last_result, static_cast<std::uint32_t>(last));
     return false;
@@ -185,8 +182,7 @@ const devoptab_t g_devoptab = [] {
 void disconnect() noexcept {
     if (g_session != INVALID_HANDLE) {
         static_cast<void>(transact(Request{end_session, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0}));
-        svcCloseHandle(g_session);
-        g_session = INVALID_HANDLE;
+        salty_session::release(g_session);
     }
 }
 

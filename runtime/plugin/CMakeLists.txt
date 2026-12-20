@@ -81,6 +81,7 @@ add_executable(
     source/sd_card.cpp
     source/runtime_log.cpp
     source/sync.cpp
+    source/salty_session.cpp
     source/link.cpp
     source/main.cpp
     source/nv_service.c
