@@ -461,9 +461,11 @@ void run_frame(const Frame& frame) noexcept {
                 dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image);
             }
             for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
-                if (has(opts, protocol::opt_blit_copies)) {
+                // Into the game's crop, as the real frame is: the window
+                // shows only that rectangle.
+                if (has(opts, protocol::opt_blit_copies) || !frame.upscale) {
                     g_gpu.blit(commands, gen->generated(index), Rect{0, 0, config.width, config.height},
-                        g_bridge.output(index), Rect{0, 0, width, height});
+                        g_bridge.output(index), real_rect);
                 } else {
                     g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
                         config.height, g_bridge.output(index), width, height);
@@ -523,6 +525,14 @@ void run_frame(const Frame& frame) noexcept {
     // presents, spaces them at the output rate.
     if (shown) {
         stage(13);
+        static std::uint32_t sample = 0;
+        if (sample++ % 30 == 0) {
+            const std::uint32_t x = static_cast<std::uint32_t>(crop.width) / 2U;
+            const std::uint32_t y = static_cast<std::uint32_t>(crop.height) / 2U;
+            link::set(protocol::diag_texel_capture, g_bridge.capture_texel(capture, x, y));
+            link::set(protocol::diag_texel_real, g_bridge.output_texel(real_output, x, y));
+            link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, g_bridge.width() / 2U, g_bridge.height() / 2U));
+        }
         submit_nvn(frame.queue, g_bridge.present_from(0, texture), false);
         present_texture(frame.queue, frame.window, frame.texture);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);

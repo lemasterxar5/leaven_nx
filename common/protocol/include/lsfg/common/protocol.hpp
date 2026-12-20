@@ -312,7 +312,14 @@ enum DiagCounter : std::uint32_t {
     // then given up), and the worker's last step (worker_stage).
     diag_timeouts,
     diag_worker_stage,
-    diag_count_ = 46,
+    // Texels at the middle of the game's crop, once a second while
+    // generating: the capture, the real frame's output, the first generated
+    // output; and the window format.
+    diag_texel_capture,
+    diag_texel_real,
+    diag_texel_generated,
+    diag_window_format,
+    diag_count_ = 50,
 };
 
 struct alignas(8) DiagBlock {
@@ -330,7 +337,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 512);
+static_assert(sizeof(LinkBlock) == 528);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

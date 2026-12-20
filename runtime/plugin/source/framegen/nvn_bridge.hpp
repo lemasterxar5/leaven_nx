@@ -112,6 +112,14 @@ public:
     [[nodiscard]] const DkImage& capture(std::uint32_t index) const noexcept {
         return captures_[index].image;
     }
+    // A texel of a capture or an output, read by the CPU (the pool is CPU
+    // uncached): x, y in the image.
+    [[nodiscard]] std::uint32_t capture_texel(std::uint32_t index, std::uint32_t x, std::uint32_t y) const noexcept {
+        return texel(captures_[index].offset, x, y);
+    }
+    [[nodiscard]] std::uint32_t output_texel(std::uint32_t index, std::uint32_t x, std::uint32_t y) const noexcept {
+        return texel(outputs_[index].offset, x, y);
+    }
     [[nodiscard]] const DkImage& output(std::uint32_t index) const noexcept {
         return outputs_[index].image;
     }
@@ -139,6 +147,12 @@ private:
     };
 
     [[nodiscard]] bool record() noexcept;
+    [[nodiscard]] std::uint32_t texel(std::uint32_t offset, std::uint32_t x, std::uint32_t y) const noexcept {
+        if (storage_ == nullptr || x >= width_ || y >= height_) {
+            return 0;
+        }
+        return static_cast<const volatile std::uint32_t*>(storage_)[(offset + std::uint64_t{y} * stride_ + x * 4U) / 4U];
+    }
 
     NvnProcs procs_{};
     DkDevice dk_{};
