@@ -17,6 +17,7 @@
 #include <switch.h>
 
 #include <array>
+#include <cstdlib>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -99,7 +100,8 @@ constexpr std::size_t newlib_reent_tls_offset = 0x1f0;
 constexpr std::int64_t coexistence_start_delay_ns = 1'000'000'000LL;
 
 Thread g_coexistence_thread{};
-alignas(0x1000) std::array<std::byte, coexistence_stack_size> g_coexistence_stack{};
+// The game's heap's, once the probe starts (see coexistence.cpp's arena).
+std::byte* g_coexistence_stack{};
 
 void report_coexistence_progress(const coexistence::Stage stage) noexcept {
     report::on_coexistence_progress(coexistence::stage_name(stage));
@@ -149,6 +151,12 @@ void coexistence_worker(void*) {
 }
 
 [[nodiscard]] ::Result start_coexistence_worker() noexcept {
+    if (g_coexistence_stack == nullptr) {
+        g_coexistence_stack = static_cast<std::byte*>(std::aligned_alloc(0x1000, coexistence_stack_size));
+        if (g_coexistence_stack == nullptr) {
+            return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+        }
+    }
     auto** const reent_slot = reinterpret_cast<_reent**>(
         static_cast<std::byte*>(armGetTls()) + newlib_reent_tls_offset);
     _reent* const saved_reent = *reent_slot;
@@ -157,8 +165,8 @@ void coexistence_worker(void*) {
     const ::Result created = threadCreate(&g_coexistence_thread,
         &coexistence_worker,
         nullptr,
-        g_coexistence_stack.data(),
-        g_coexistence_stack.size(),
+        g_coexistence_stack,
+        coexistence_stack_size,
         0x2f,
         -2);
     *reent_slot = saved_reent;

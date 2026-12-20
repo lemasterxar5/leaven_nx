@@ -1,4 +1,5 @@
 # Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+# Copyright 2026 lsfg switch contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Verifies the properties the SaltySD loader depends on.
@@ -13,6 +14,38 @@ if(plugin_size GREATER_EQUAL 2097152)
     message(
         FATAL_ERROR
         "plugin ELF is ${plugin_size} bytes, which does not fit SaltyNX's 2 MiB loader window"
+    )
+endif()
+
+# The bootstrap gives the core a 4 MiB heap. The core takes about 1 MiB of it
+# and the loader a 2 MiB aligned window at its top, so the plugins share what
+# lies between: 0x106000 bytes with SaltyNX 2.1.5. A plugin whose loaded
+# size (bss included) reaches into the window makes the loader retry its
+# mapping forever, and the game never starts. Keep under 1 MiB.
+execute_process(
+    COMMAND "${READELF}" --segments --wide "${PLUGIN_ELF}"
+    OUTPUT_VARIABLE segments
+    ERROR_QUIET
+)
+string(REGEX MATCHALL "LOAD +0x[0-9a-f]+ 0x([0-9a-f]+) 0x[0-9a-f]+ 0x[0-9a-f]+ 0x([0-9a-f]+)" loads "${segments}")
+set(load_end 0)
+foreach(entry IN LISTS loads)
+    string(REGEX REPLACE "LOAD +0x[0-9a-f]+ 0x([0-9a-f]+) 0x[0-9a-f]+ 0x[0-9a-f]+ 0x([0-9a-f]+)" "\\1;\\2" pair "${entry}")
+    list(GET pair 0 vaddr)
+    list(GET pair 1 memsz)
+    math(EXPR end "0x${vaddr} + 0x${memsz}")
+    if(end GREATER load_end)
+        set(load_end ${end})
+    endif()
+endforeach()
+if(load_end EQUAL 0)
+    message(FATAL_ERROR "could not read the plugin's load segments")
+endif()
+if(load_end GREATER 1048576)
+    message(
+        FATAL_ERROR
+        "plugin loads as ${load_end} bytes; SaltyNX leaves plugins about 1 MiB "
+        "(the loader hangs the game otherwise). Move large buffers to the game's heap."
     )
 endif()
 

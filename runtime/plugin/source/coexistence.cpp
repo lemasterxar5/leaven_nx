@@ -11,6 +11,7 @@
 #include <switch.h>
 
 #include <array>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -43,8 +44,10 @@ struct DkshHeader {
 
 static_assert(sizeof(DkshHeader) == 24);
 
-struct alignas(DK_MEMBLOCK_ALIGNMENT) Arena {
-    std::array<std::byte, arena_capacity> storage{};
+// From the game's heap on the probe's first run: SaltyNX leaves a plugin
+// about 1 MiB of its own memory in all, so nothing this size can be static.
+struct Arena {
+    std::byte* storage{};
     std::size_t used{};
 };
 
@@ -65,12 +68,12 @@ void notify(const ProgressCallback progress, const Stage stage) noexcept {
     }
 
     const std::size_t offset = (arena.used + alignment - 1U) & ~(alignment - 1U);
-    if (offset > arena.storage.size() || size > arena.storage.size() - offset) {
+    if (arena.storage == nullptr || offset > arena_capacity || size > arena_capacity - offset) {
         *out = nullptr;
         return DkResult_OutOfMemory;
     }
 
-    *out = arena.storage.data() + offset;
+    *out = arena.storage + offset;
     arena.used = offset + size;
     return DkResult_Success;
 }
@@ -197,6 +200,9 @@ Result run(
     const ExternalLayout& external_layout, const ProgressCallback progress) noexcept {
     Result result{};
     g_arena.used = 0;
+    if (g_arena.storage == nullptr) {
+        g_arena.storage = static_cast<std::byte*>(std::aligned_alloc(DK_MEMBLOCK_ALIGNMENT, arena_capacity));
+    }
     g_completion_fence = {};
 
     DkDevice device{};
