@@ -512,7 +512,7 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
     }
     if (protocol::LinkBlock* const block = link(); block != nullptr) {
-        static constexpr const char* names[] = {"install_trigger (1 vi, 2 rom cache, 3 mount rom, 4 nnMain)",
+        static constexpr const char* names[] = {"install_trigger (1 vi, 2 rom cache, 3 mount rom, 4 nnMain, 5 nninitStartup)",
             "install_result (1 ok)", "bootstrap_calls", "proc_address_hooked", "proc_lookups", "functions_hooked",
             "null_device_lookups", "device_initialized", "present_path_set", "configured (1 yes, 2 no)",
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",

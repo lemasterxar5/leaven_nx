@@ -23,6 +23,7 @@ void lsfg_plugin_deferred_thunk_0();
 void lsfg_plugin_deferred_thunk_1();
 void lsfg_plugin_deferred_thunk_2();
 void lsfg_plugin_deferred_thunk_3();
+void lsfg_plugin_deferred_thunk_4();
 
 void* lsfg_plugin_deferred_enter(std::uint32_t index);
 
@@ -46,13 +47,16 @@ struct Trigger {
 // NX-FPS has hooked nvnBootstrapLoader, comes before any of the game's own
 // NVN calls; the others stay for games whose SDK calls it directly.
 // nn::vi::Initialize and even nn::fs::MountRom came too late: Batman
-// started NVN before both and the hooks never saw it.
+// started NVN before both and the hooks never saw it. Batman even asks
+// for nvnDeviceGetProcAddress before nnMain, from its static constructors:
+// nninitStartup, which the SDK calls before them, comes first of all.
 // Each thunk passes its own index: thunk N sits at index N.
-std::array<Trigger, 4> g_triggers{
+std::array<Trigger, 5> g_triggers{
     Trigger{"_ZN2nn2vi10InitializeEv", &lsfg_plugin_deferred_thunk_0},
     Trigger{"_ZN2nn2fs23QueryMountRomCacheSizeEPm", &lsfg_plugin_deferred_thunk_1},
     Trigger{"_ZN2nn2fs8MountRomEPKcPvm", &lsfg_plugin_deferred_thunk_2},
     Trigger{"nnMain", &lsfg_plugin_deferred_thunk_3, true},
+    Trigger{"nninitStartup", &lsfg_plugin_deferred_thunk_4, true},
 };
 
 std::atomic<bool> g_fired{false};
