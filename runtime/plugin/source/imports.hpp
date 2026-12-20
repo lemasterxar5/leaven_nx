@@ -41,6 +41,12 @@ struct Sites {
 
 [[nodiscard]] Sites find(const char* symbol) noexcept;
 
+// What a call through symbol's import reaches once bound: the function
+// SaltyNX's core put in its place (NX-FPS's hook) or else the SDK's own.
+// Not the slot's value: a lazily bound slot still points to rtld's resolver,
+// which, called from the plugin, binds the slot over the plugin's hook.
+[[nodiscard]] void* bound_target(const char* symbol) noexcept;
+
 [[nodiscard]] bool replace(
     const Sites& sites,
     void* original,

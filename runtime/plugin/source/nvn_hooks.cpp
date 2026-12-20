@@ -804,7 +804,8 @@ ErrorCode install(const Options& options) noexcept {
         return ErrorCode::hook_install_failed;
     }
 
-    void* const current = imports::current_target(sites);
+    // Not the slot's value: lazily bound, it is rtld's resolver.
+    void* const current = imports::bound_target(bootstrap_symbol);
     if (current == nullptr) {
         return ErrorCode::hook_install_failed;
     }

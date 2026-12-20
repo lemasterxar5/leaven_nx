@@ -23,6 +23,8 @@ __attribute__((weak)) void SaltySDCore_getDataForUpdate(
     void** replaced_symbols,
     void*** modules);
 
+__attribute__((weak)) uintptr_t SaltySDCore_FindSymbolBuiltin(const char* name);
+
 } // extern "C"
 
 namespace lsfg::plugin::imports {
@@ -294,6 +296,28 @@ Sites find(const char* const symbol) noexcept {
         collect(modules[index], symbol, sites);
     }
     return sites;
+}
+
+void* bound_target(const char* const symbol) noexcept {
+    struct Replaced {
+        void* address;
+        const char* name;
+    };
+    if (SaltySDCore_getDataForUpdate != nullptr) {
+        std::uint32_t count = 0;
+        std::int32_t replaced_count = 0;
+        void* replaced = nullptr;
+        void** modules = nullptr;
+        SaltySDCore_getDataForUpdate(&count, &replaced_count, &replaced, &modules);
+        const auto* const table = static_cast<const Replaced*>(replaced);
+        for (std::int32_t index = 0; table != nullptr && index < replaced_count; ++index) {
+            if (table[index].name != nullptr && std::strcmp(table[index].name, symbol) == 0
+                && table[index].address != nullptr) {
+                return table[index].address;
+            }
+        }
+    }
+    return reinterpret_cast<void*>(SaltySDCore_FindSymbolBuiltin(symbol));
 }
 
 bool replace(
