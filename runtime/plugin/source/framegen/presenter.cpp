@@ -703,6 +703,8 @@ void wait_all() noexcept {
 
 void request_build(const Build& wanted) noexcept {
     mutexLock(&g_state_lock);
+    // No frame runs on the old build while the new one is made.
+    g_build_ok = false;
     g_wanted_build = wanted;
     g_build_pending = true;
     g_busy = true;
@@ -1200,14 +1202,23 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
         g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;
     }
 
-    mutexLock(&g_state_lock);
-    g_frame = frame;
-    g_frame_pending = true;
-    g_frame_busy = true;
-    g_busy = true;
+    // The frame runs here, on the game's own present thread: acquiring and
+    // presenting window textures from the worker raced the game's acquire on
+    // the same window, and NVN's window is not safe across threads (Batman
+    // crashed in its acquire, NvRmSyncWait). The worker only builds.
     link::count(protocol::diag_frames_submitted);
-    sync::wake_all(&g_wake);
+    mutexLock(&g_state_lock);
+    const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
+    if (building || !g_build_ok || g_abandoned.load()) {
+        present_texture(queue, window, texture);
+        return;
+    }
+    run_frame(frame);
+    stage(19);
+    if (g_gpu.timed_out()) {
+        abandon();
+    }
 }
 
 void before_draw() noexcept {
