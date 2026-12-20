@@ -918,13 +918,17 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     if (!g_configured || g_control.enabled == 0 || g_window_textures == profile::Presentation::window_textures_off) {
         return false;
     }
-    // Auto adds none: the first generated frame takes the game's texture,
-    // so three are enough, and the textures of our own crashed Batman's
-    // acquire. Only a count the profile sets adds them.
+    // Three are enough to show the frames, but then the game's next acquire
+    // waits until both the generated and the real frame are on screen, and
+    // a game near its frame budget misses frames (Batman: 27 real fps, 50 to
+    // 60 shown, judder). One texture more per generated frame lets the game
+    // draw while they are shown. (The crash once blamed on these textures
+    // came from the worker using the window; frames now run on the game's
+    // thread.)
+    std::uint32_t wanted = g_window_textures;
     if (g_window_textures == profile::Presentation::window_textures_auto) {
-        return false;
+        wanted = 3U + std::max(policy::generated_frames(g_control.mode), 1U);
     }
-    const std::uint32_t wanted = g_window_textures;
     if (game_count >= wanted) {
         return false;
     }
