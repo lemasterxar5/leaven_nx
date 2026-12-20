@@ -37,6 +37,9 @@ void release() noexcept;
 // FPSLocker's limiter alone, when generation is off (0: no limit).
 void set_target(std::uint32_t fps) noexcept;
 
+// The refresh SaltyNX last set (0 without NX-FPS).
+[[nodiscard]] std::uint32_t current_refresh() noexcept;
+
 // NX-FPS's own count of the frames reaching the display.
 [[nodiscard]] std::uint32_t presented_fps() noexcept;
 

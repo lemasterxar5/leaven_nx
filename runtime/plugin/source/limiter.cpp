@@ -15,47 +15,23 @@
 namespace lsfg::plugin::limiter {
 namespace {
 
-// The leading part of SaltyNX's NxFpsSharedBlock (NX-FPS-Common.hpp) up to
-// the fields this runtime touches. Packed exactly as the core compiles it.
-struct NxFpsHead {
-    std::uint32_t magic;
-    std::uint8_t fps;
-    float fps_avg;
-    bool plugin_active;
-    std::uint8_t fps_locked;
-    std::uint8_t fps_mode;
-    std::uint8_t zero_sync;
-    std::uint8_t patch_applied;
-    std::uint8_t api;
-    std::uint32_t fps_ticks[10];
-    std::uint8_t buffers;
-    std::uint8_t set_buffers;
-    std::uint8_t active_buffers;
-    std::uint8_t set_active_buffers;
-    std::uint8_t display_sync;  // bit 0 handheld, bit 1 docked
-};
-static_assert(offsetof(NxFpsHead, fps_locked) == 13);
-static_assert(offsetof(NxFpsHead, display_sync) == 64);
-
-struct ResolutionCalls {
-    std::uint16_t width;
-    std::uint16_t height;
-    std::uint16_t calls;
-};
-
-struct NxFpsTail {
-    ResolutionCalls render_calls[8];
-    ResolutionCalls viewport_calls[8];
-    bool force_original_refresh_rate;
-    bool dont_force_60_in_docked;
-    bool force_suspend;
-    std::uint8_t current_refresh_rate;
-    float read_speed_per_second;
-    std::uint8_t fps_locked_docked;
-};
+// SaltyNX's NxFpsSharedBlock (NX-FPS-Common.hpp) is packed (NX_PACKED,
+// 310 bytes); these are the offsets of the fields this runtime touches:
+// MAGIC u32, FPS u8, FPSavg f32, pluginActive, FPSlocked, FPSmode, ZeroSync,
+// patchApplied, API, FPSticks u32[10], Buffers, SetBuffers, ActiveBuffers,
+// SetActiveBuffers, displaySync, renderCalls[8] and viewportCalls[8] of three
+// u16, forceOriginalRefreshRate, dontForce60InDocked, forceSuspend,
+// currentRefreshRate, readSpeedPerSecond f32, FPSlockedDocked.
+constexpr std::size_t offset_fps = 4;
+constexpr std::size_t offset_fps_locked = 10;
+constexpr std::size_t offset_display_sync = 59;
+constexpr std::size_t offset_current_refresh = 159;
+constexpr std::size_t offset_fps_locked_docked = 164;
+constexpr std::size_t nxfps_size = 310;
+static_assert(offset_display_sync == 15 + 40 + 4);
+static_assert(offset_fps_locked_docked == offset_display_sync + 1 + 2 * 8 * 6 + 4 + 4);
 
 constexpr std::uint32_t nxfps_magic = 0x465053;
-constexpr std::size_t tail_offset = offsetof(NxFpsHead, display_sync) + 1;
 constexpr std::uint64_t sfci_magic = SFCI_MAGIC;
 constexpr std::uint64_t command_end_session = 0;
 constexpr std::uint64_t command_get_refresh = 10;
@@ -69,12 +45,12 @@ std::uint8_t g_saved_locked{};
 std::uint8_t g_saved_locked_docked{};
 std::uint32_t g_saved_refresh{};
 
-[[nodiscard]] NxFpsHead* head() noexcept {
-    return reinterpret_cast<NxFpsHead*>(g_block);
+[[nodiscard]] std::uint8_t read(const std::size_t offset) noexcept {
+    return reinterpret_cast<volatile std::uint8_t*>(g_block)[offset];
 }
 
-[[nodiscard]] NxFpsTail* tail() noexcept {
-    return reinterpret_cast<NxFpsTail*>(g_block + tail_offset);
+void write(const std::size_t offset, const std::uint8_t value) noexcept {
+    reinterpret_cast<volatile std::uint8_t*>(g_block)[offset] = value;
 }
 
 [[nodiscard]] bool send(const Handle session, const std::uint64_t command, const std::uint64_t value,
@@ -137,7 +113,7 @@ bool attach() noexcept {
         }
     }
     auto* const base = static_cast<std::uint8_t*>(shmemGetAddr(&memory));
-    for (std::size_t offset = 0; offset + sizeof(NxFpsHead) + sizeof(NxFpsTail) <= shared_memory_size; offset += 4) {
+    for (std::size_t offset = 0; offset + nxfps_size <= shared_memory_size; offset += 4) {
         std::uint32_t magic = 0;
         std::memcpy(&magic, base + offset, sizeof(magic));
         if (magic == nxfps_magic) {
@@ -169,20 +145,20 @@ void engage(const std::uint32_t output_fps, const bool docked, const bool displa
     const auto fps = static_cast<std::uint8_t>(output_fps > 255 ? 255 : output_fps);
     if (!g_engaged) {
         if (g_block != nullptr) {
-            g_saved_locked = head()->fps_locked;
-            g_saved_locked_docked = tail()->fps_locked_docked;
+            g_saved_locked = read(offset_fps_locked);
+            g_saved_locked_docked = read(offset_fps_locked_docked);
         }
         g_saved_refresh = 0;
         static_cast<void>(get_refresh(g_saved_refresh));
         g_engaged = true;
     }
     if (g_block != nullptr) {
-        head()->fps_locked = fps;
-        tail()->fps_locked_docked = fps;
+        write(offset_fps_locked, fps);
+        write(offset_fps_locked_docked, fps);
     }
     // Display Sync follows the lock by itself; otherwise the refresh is ours.
     const bool synced = g_block != nullptr && display_sync
-        && (head()->display_sync & (docked ? 0x2U : 0x1U)) != 0;
+        && (read(offset_display_sync) & (docked ? 0x2U : 0x1U)) != 0;
     if (!synced) {
         g_set_refresh = set_refresh(output_fps) || g_set_refresh;
     }
@@ -193,8 +169,8 @@ void release() noexcept {
         return;
     }
     if (g_block != nullptr) {
-        head()->fps_locked = g_saved_locked;
-        tail()->fps_locked_docked = g_saved_locked_docked;
+        write(offset_fps_locked, g_saved_locked);
+        write(offset_fps_locked_docked, g_saved_locked_docked);
     }
     if (g_set_refresh) {
         static_cast<void>(set_refresh(g_saved_refresh != 0 ? g_saved_refresh : 60U));
@@ -212,12 +188,16 @@ void set_target(const std::uint32_t fps) noexcept {
         return;
     }
     const auto value = static_cast<std::uint8_t>(fps > 255 ? 255 : fps);
-    head()->fps_locked = value;
-    tail()->fps_locked_docked = value;
+    write(offset_fps_locked, value);
+    write(offset_fps_locked_docked, value);
+}
+
+std::uint32_t current_refresh() noexcept {
+    return g_block != nullptr ? read(offset_current_refresh) : 0U;
 }
 
 std::uint32_t presented_fps() noexcept {
-    return g_block != nullptr ? head()->fps : 0U;
+    return g_block != nullptr ? read(offset_fps) : 0U;
 }
 
 } // namespace lsfg::plugin::limiter
