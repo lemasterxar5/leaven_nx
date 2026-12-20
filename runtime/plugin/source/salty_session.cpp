@@ -8,29 +8,27 @@
 namespace lsfg::plugin::salty_session {
 namespace {
 
-Handle g_spare_server = INVALID_HANDLE;
-Handle g_spare_client = INVALID_HANDLE;
+// An idle session to the service manager's port: applications may not
+// create sessions of their own (svcCreateSession), but may connect to "sm:".
+Handle g_spare = INVALID_HANDLE;
 // One connection at a time holds the spare's place.
 std::atomic_flag g_busy = ATOMIC_FLAG_INIT;
 
 bool take_spare() noexcept {
-    if (g_spare_server != INVALID_HANDLE) {
+    if (g_spare != INVALID_HANDLE) {
         return true;
     }
-    if (R_FAILED(svcCreateSession(&g_spare_server, &g_spare_client, 0, 0))) {
-        g_spare_server = INVALID_HANDLE;
-        g_spare_client = INVALID_HANDLE;
+    if (R_FAILED(svcConnectToNamedPort(&g_spare, "sm:"))) {
+        g_spare = INVALID_HANDLE;
         return false;
     }
     return true;
 }
 
 void give_spare() noexcept {
-    if (g_spare_server != INVALID_HANDLE) {
-        svcCloseHandle(g_spare_client);
-        svcCloseHandle(g_spare_server);
-        g_spare_server = INVALID_HANDLE;
-        g_spare_client = INVALID_HANDLE;
+    if (g_spare != INVALID_HANDLE) {
+        svcCloseHandle(g_spare);
+        g_spare = INVALID_HANDLE;
     }
 }
 

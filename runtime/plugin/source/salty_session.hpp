@@ -7,7 +7,7 @@
 // session its process is allowed: Batman did, and every connect from the
 // plugin then failed with OutOfResource (0x10801). The plugin's main, which
 // runs before the game, keeps one session's worth of that limit by holding
-// an idle session of its own; connect() gives it up for the moment of the
+// an idle session to "sm:"; connect() gives it up for the moment of the
 // connection and takes it back once the connection is closed.
 
 #include <switch.h>
