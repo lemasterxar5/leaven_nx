@@ -1,0 +1,109 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// The deko3d side of the runtime: a device on the game's borrowed nvdrv
+// session, a graphics queue, command memory in fenced slices, and the passes
+// the presenter records besides the chain: copies, the present draw and the
+// upscalers.
+
+#include "frame_gen.hpp"
+
+#include <lsfg/common/error.hpp>
+#include <lsfg/common/protocol.hpp>
+
+#include <deko3d.h>
+
+#include <array>
+#include <cstdint>
+
+namespace lsfg::plugin::framegen {
+
+struct Rect {
+    std::uint32_t x{};
+    std::uint32_t y{};
+    std::uint32_t width{};
+    std::uint32_t height{};
+};
+
+class Gpu {
+public:
+    static constexpr std::uint32_t slices = 4;  // renut's kSlices
+    static constexpr std::uint32_t slice_size = 256U * 1024U;
+
+    Gpu() noexcept = default;
+    ~Gpu();
+    Gpu(const Gpu&) = delete;
+    Gpu& operator=(const Gpu&) = delete;
+
+    [[nodiscard]] ErrorCode create() noexcept;
+    [[nodiscard]] bool valid() const noexcept {
+        return device_ != nullptr && queue_ != nullptr;
+    }
+    [[nodiscard]] DkDevice device() const noexcept {
+        return device_;
+    }
+    [[nodiscard]] bool fp16_available() const noexcept {
+        return fp16_valid_;
+    }
+
+    // Opens the next slice of command memory, waiting for its last use.
+    DkCmdBuf begin() noexcept;
+    // Submits what was recorded since begin() and flushes. wait blocks until
+    // the GPU finished it.
+    void submit(bool wait) noexcept;
+    // Waits for everything submitted.
+    void idle() noexcept;
+
+    // The 2D engine: an unfiltered blit at the same size (renut_lsfg_blit_copies),
+    // filtered when the sizes differ. Not for compressed targets.
+    void blit(DkCmdBuf commands, const DkImage& src, Rect from, const DkImage& dst, Rect to) noexcept;
+    // The copy engine (the form before renut_lsfg_blit_copies).
+    void copy(DkCmdBuf commands, const DkImage& src, const DkImage& dst, std::uint32_t width,
+        std::uint32_t height) noexcept;
+    // The 3D engine: src's rectangle into the whole of dst, any format, any
+    // compression, filtered when scaled.
+    void draw(DkCmdBuf commands, const DkImage& src, Rect from, std::uint32_t src_width, std::uint32_t src_height,
+        const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // Mako, FP16 Mako or bilinear from src's crop into the whole of dst (an
+    // RGBA8 load/store image).
+    void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, const DkImage& src, Rect crop,
+        std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
+        std::uint32_t dst_height, float sharpness, float flat) noexcept;
+
+    // A GPU timestamp into report slot index (renut_lsfg_profile).
+    void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;
+    [[nodiscard]] std::uint64_t timestamp_ns(std::uint32_t index) const noexcept;
+    static constexpr std::uint32_t timestamp_slots = 512;
+
+private:
+    [[nodiscard]] std::uint32_t next_descriptor() noexcept;
+    void bind_tables(DkCmdBuf commands) noexcept;
+
+    DkDevice device_{};
+    DkQueue queue_{};
+    DkCmdBuf commands_{};
+    Block command_memory_;
+    std::array<DkFence, slices> fences_{};
+    std::array<bool, slices> fence_used_{};
+    std::uint32_t slice_{};
+    std::uint32_t current_{};
+
+    Block code_;
+    DkShader present_vertex_{};
+    DkShader present_fragment_{};
+    DkShader mako_{};
+    DkShader mako_fp16_{};
+    DkShader bilinear_{};
+    bool fp16_valid_{};
+
+    static constexpr std::uint32_t descriptor_count = 64;
+    Block image_descriptors_;
+    Block sampler_descriptors_;
+    Block uniforms_;
+    Block timestamps_;
+    std::uint32_t next_descriptor_{};
+};
+
+} // namespace lsfg::plugin::framegen

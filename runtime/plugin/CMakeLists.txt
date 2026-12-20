@@ -15,6 +15,39 @@ add_custom_target(lsfg_coexistence_dksh DEPENDS "${_coexistence_dksh}")
 dkp_set_target_file(lsfg_coexistence_dksh "${_coexistence_dksh}")
 dkp_add_embedded_binary_library(lsfg_coexistence_shader lsfg_coexistence_dksh)
 
+# The runtime's own shaders (GPL, shipped compiled inside the plugin).
+set(LSFG_UAM_H2OP_TOOL "" CACHE FILEPATH
+    "A uam with renut's patches 15 and 19 (dk_h2op), to build Mako's FP16 form")
+set(_runtime_shader_libraries "")
+function(lsfg_runtime_shader name stage source)
+    set(_dksh "${CMAKE_CURRENT_BINARY_DIR}/${name}.dksh")
+    set(_tool "${LSFG_UAM_TOOL}")
+    if(ARGN)
+        set(_tool "${ARGN}")
+    endif()
+    add_custom_command(
+        OUTPUT "${_dksh}"
+        COMMAND "${_tool}" -s ${stage} -o "${_dksh}" "${source}"
+        DEPENDS "${source}"
+        COMMENT "Compiling ${name}"
+        VERBATIM
+    )
+    add_custom_target(lsfg_${name}_dksh DEPENDS "${_dksh}")
+    dkp_set_target_file(lsfg_${name}_dksh "${_dksh}")
+    dkp_add_embedded_binary_library(lsfg_${name}_shader lsfg_${name}_dksh)
+    set(_runtime_shader_libraries ${_runtime_shader_libraries} lsfg_${name}_shader PARENT_SCOPE)
+endfunction()
+
+lsfg_runtime_shader(present_vert vert "${PROJECT_SOURCE_DIR}/shaders/present/present.vert")
+lsfg_runtime_shader(present_frag frag "${PROJECT_SOURCE_DIR}/shaders/present/present.frag")
+lsfg_runtime_shader(mako_fast comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fast.comp")
+lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
+set(_have_mako_fp16 0)
+if(LSFG_UAM_H2OP_TOOL)
+    lsfg_runtime_shader(mako_fp16 comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fp16.comp" "${LSFG_UAM_H2OP_TOOL}")
+    set(_have_mako_fp16 1)
+endif()
+
 # The toolchain links every executable with libnx's specs.
 string(
     REGEX REPLACE
@@ -38,8 +71,12 @@ add_executable(
     source/deferred.cpp
     source/deferred_thunk.s
     source/framegen/frame_gen.cpp
+    source/framegen/gpu.cpp
+    source/framegen/nvn_bridge.cpp
+    source/framegen/presenter.cpp
     source/game_heap.cpp
     source/imports.cpp
+    source/limiter.cpp
     source/link.cpp
     source/main.cpp
     source/nv_service.c
@@ -57,7 +94,7 @@ set_target_properties(
         SUFFIX .elf
 )
 
-target_compile_definitions(lsfg_plugin PRIVATE SWITCH)
+target_compile_definitions(lsfg_plugin PRIVATE SWITCH LSFG_HAVE_MAKO_FP16=${_have_mako_fp16})
 target_include_directories(lsfg_plugin SYSTEM PRIVATE "${LSFG_SALTYNX_INCLUDE_DIR}")
 target_link_libraries(
     lsfg_plugin
@@ -72,6 +109,7 @@ target_link_libraries(
         lsfg::version
         lsfg::deko3d_interop
         lsfg_coexistence_shader
+        ${_runtime_shader_libraries}
         $<IF:$<CONFIG:Debug>,deko3dd,deko3d>
 )
 
