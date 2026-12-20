@@ -294,6 +294,7 @@ enum DiagCounter : std::uint32_t {
     diag_bootstrap_name,
     diag_heap_short = diag_bootstrap_name + 4,  // reserves the game could not meet
     diag_heap_bytes,                            // the pool, KiB
+    diag_worker_kind,                           // 1 an SDK thread, 2 libnx's
     diag_count_ = 32,
 };
 

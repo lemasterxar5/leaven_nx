@@ -7,6 +7,7 @@
 #include "../limiter.hpp"
 #include "../game_heap.hpp"
 #include "../link.hpp"
+#include "../sync.hpp"
 #include "../nv_session.hpp"
 #include "../runtime_log.hpp"
 #include "frame_gen.hpp"
@@ -494,7 +495,7 @@ void worker(void*) {
     for (;;) {
         mutexLock(&g_state_lock);
         while (!g_frame_pending && !g_build_pending) {
-            condvarWait(&g_wake, &g_state_lock);
+            sync::wait(&g_wake, &g_state_lock);
         }
         const bool build_now = g_build_pending;
         const Build wanted = g_wanted_build;
@@ -528,16 +529,49 @@ void worker(void*) {
         }
         g_busy = g_frame_pending || g_build_pending;
         if (!g_busy) {
-            condvarWakeAll(&g_idle);
+            sync::wake_all(&g_idle);
         }
         mutexUnlock(&g_state_lock);
     }
+}
+
+// The worker is one of the SDK's threads: the NVN driver allocates with the
+// game's allocator, which aborts on a libnx thread.
+alignas(16) std::array<std::byte, 0x400> g_os_thread{};
+
+[[nodiscard]] bool start_sdk_worker() noexcept {
+    using CreateThread = std::uint32_t (*)(void*, void (*)(void*), void*, void*, std::size_t, int, int);
+    using StartThread = void (*)(void*);
+    using SetThreadName = void (*)(void*, const char*);
+    const auto create = reinterpret_cast<CreateThread>(
+        SaltySDCore_FindSymbol("_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii"));
+    const auto start = reinterpret_cast<StartThread>(SaltySDCore_FindSymbol("_ZN2nn2os11StartThreadEPNS0_10ThreadTypeE"));
+    const auto name = reinterpret_cast<SetThreadName>(
+        SaltySDCore_FindSymbol("_ZN2nn2os13SetThreadNameEPNS0_10ThreadTypeEPKc"));
+    if (create == nullptr || start == nullptr) {
+        return false;
+    }
+    // nn::os priority 16 is the svc's 0x2c; -2 the default core.
+    if (create(g_os_thread.data(), &worker, nullptr, g_stack.data(), g_stack.size(), 16, -2) != 0) {
+        return false;
+    }
+    if (name != nullptr) {
+        name(g_os_thread.data(), "lsfg switch");
+    }
+    start(g_os_thread.data());
+    return true;
 }
 
 [[nodiscard]] bool start_worker() noexcept {
     if (g_thread_started) {
         return true;
     }
+    if (start_sdk_worker()) {
+        g_thread_started = true;
+        link::set(protocol::diag_worker_kind, 1);
+        return true;
+    }
+    link::set(protocol::diag_worker_kind, 2);
     // The thread inherits newlib's global state, not the hooking thread's.
     auto** const reent_slot
         = reinterpret_cast<_reent**>(static_cast<std::byte*>(armGetTls()) + newlib_reent_tls_offset);
@@ -559,7 +593,7 @@ void worker(void*) {
 void wait_idle() noexcept {
     mutexLock(&g_state_lock);
     while (g_busy) {
-        condvarWait(&g_idle, &g_state_lock);
+        sync::wait(&g_idle, &g_state_lock);
     }
     mutexUnlock(&g_state_lock);
 }
@@ -569,7 +603,7 @@ void request_build(const Build& wanted) noexcept {
     g_wanted_build = wanted;
     g_build_pending = true;
     g_busy = true;
-    condvarWakeAll(&g_wake);
+    sync::wake_all(&g_wake);
     mutexUnlock(&g_state_lock);
 }
 
@@ -1038,7 +1072,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     g_frame_pending = true;
     g_busy = true;
     link::count(protocol::diag_frames_submitted);
-    condvarWakeAll(&g_wake);
+    sync::wake_all(&g_wake);
     mutexUnlock(&g_state_lock);
 }
 

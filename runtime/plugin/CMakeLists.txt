@@ -80,6 +80,7 @@ add_executable(
     source/limiter.cpp
     source/sd_card.cpp
     source/runtime_log.cpp
+    source/sync.cpp
     source/link.cpp
     source/main.cpp
     source/nv_service.c
@@ -124,6 +125,7 @@ target_link_options(
         -Wl,-z,max-page-size=0x1000
         # game_heap.cpp: the plugin's allocations go to the game's allocator.
         -Wl,--wrap=_malloc_r,--wrap=_free_r,--wrap=_realloc_r,--wrap=_calloc_r,--wrap=_memalign_r
+        -Wl,--wrap=mutexLock,--wrap=mutexTryLock,--wrap=mutexUnlock,--wrap=mutexIsLockedByCurrentThread,--wrap=condvarWaitTimeout
         "-Wl,--dynamic-list=${CMAKE_CURRENT_SOURCE_DIR}/dynamic_symbols.txt"
 )
 

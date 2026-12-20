@@ -4,6 +4,7 @@
 #include "runtime_log.hpp"
 
 #include "sd_card.hpp"
+#include "sync.hpp"
 
 #include <switch.h>
 
@@ -46,7 +47,7 @@ void writer(void*) {
         std::size_t size = 0;
         mutexLock(&g_lock);
         while (g_count == 0) {
-            condvarWait(&g_wake, &g_lock);
+            sync::wait(&g_wake, &g_lock);
         }
         if (g_dropped != 0) {
             const int written = std::snprintf(batch.data(), batch.size(), "lsfg switch: %u lines dropped\n",
@@ -118,7 +119,7 @@ void line(const char* const format, ...) noexcept {
         std::memcpy(g_ring[slot].data(), text.data(), size);
         g_sizes[slot] = size;
         ++g_count;
-        condvarWakeOne(&g_wake);
+        sync::wake_one(&g_wake);
     }
     mutexUnlock(&g_lock);
 }
