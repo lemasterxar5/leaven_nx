@@ -694,7 +694,13 @@ void configure_present_path(Device* const device) noexcept {
 
     framegen::NvnChain chain;
     chain.acquire = reinterpret_cast<WindowAcquireTexture>(get("nvnWindowAcquireTexture"));
-    chain.present = reinterpret_cast<QueuePresentTexture>(get("nvnQueuePresentTexture"));
+    // Through the next hook in the chain (NX-FPS's when it is there), not the
+    // driver's: presents made straight to the driver never reached NX-FPS,
+    // whose counter and limiter stopped ("NX-FPS is running, waiting for
+    // frame" in FPSLocker) while the game ran.
+    chain.present = chained<QueuePresentTexture>(Fn::queue_present_texture) != nullptr
+        ? chained<QueuePresentTexture>(Fn::queue_present_texture)
+        : reinterpret_cast<QueuePresentTexture>(get("nvnQueuePresentTexture"));
     chain.submit = reinterpret_cast<QueueSubmitCommands>(get("nvnQueueSubmitCommands"));
     chain.fence_sync = reinterpret_cast<QueueFenceSync>(get("nvnQueueFenceSync"));
     chain.sync_wait = reinterpret_cast<SyncWait>(get("nvnSyncWait"));
