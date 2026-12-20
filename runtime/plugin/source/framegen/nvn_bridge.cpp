@@ -214,7 +214,13 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
         maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
-        maker.format = DkImageFormat_RGBA8_Unorm;
+        // deko3d reads the same bytes in the window's channel order: NVN's
+        // 154 is BGRX8 (Batman), 155 BGRA8. Read as RGBA8, red and blue
+        // reached LSFG swapped, and its motion estimate suffered; renut
+        // converts BGRA8 to RGBA8 before the chain for the same reason.
+        maker.format = format_ == nvn_format_bgrx8 ? DkImageFormat_BGRX8_Unorm
+                       : format_ == nvn_format_bgra8 ? DkImageFormat_BGRA8_Unorm
+                                                     : DkImageFormat_RGBA8_Unorm;
         maker.dimensions[0] = width;
         maker.dimensions[1] = height;
         maker.pitchStride = stride_;

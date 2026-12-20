@@ -81,6 +81,8 @@ public:
     static constexpr std::uint32_t captures = 2;     // two, so they can be the chain's history
     static constexpr std::uint32_t max_window_textures = 8;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
+    static constexpr std::uint32_t nvn_format_bgrx8 = 154;
+    static constexpr std::uint32_t nvn_format_bgra8 = 155;
 
     NvnBridge() noexcept = default;
     ~NvnBridge();
