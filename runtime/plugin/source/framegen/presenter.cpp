@@ -110,6 +110,7 @@ std::unique_ptr<FrameGen> g_gen;
 std::unique_ptr<OwnImage> g_upscaled;
 Build g_built{};
 bool g_build_ok{};
+std::atomic<bool> g_build_failed_once{false};
 bool g_gpu_failed{};
 const char* g_failure{"waiting for the game's swapchain"};
 std::uint32_t g_draw_into_history{};  // 1 when the capture images are the history
@@ -510,6 +511,7 @@ void worker(void*) {
             build(wanted, generation, map, crop);
             if (!g_build_ok) {
                 link::count(protocol::diag_builds_failed);
+                g_build_failed_once = true;
             }
         }
         if (frame_now) {
@@ -965,7 +967,17 @@ bool planned(const nvn::Window* const window) noexcept {
     }
     const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation
         || (g_bridge.valid() && !(g_bridge.crop() == g_game_crop));
+    // A build that failed is tried again only every three seconds, not on
+    // every frame: each try costs the game frames.
+    static std::uint64_t retry_ns = 0;
+    if (rebuild && !g_build_ok && g_build_failed_once && now < retry_ns) {
+        if (++g_frames % status_period == 0) {
+            publish(GenerationMode::off, wanted, false);
+        }
+        return false;
+    }
     if (rebuild) {
+        retry_ns = now + 3'000'000'000ULL;
         mutexLock(&g_state_lock);
         const bool building = g_build_pending;
         mutexUnlock(&g_state_lock);

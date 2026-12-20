@@ -3,6 +3,8 @@
 
 #include "sd_card.hpp"
 
+#include "link.hpp"
+
 #include <switch.h>
 
 #include <ipc.h>
@@ -16,6 +18,8 @@
 
 namespace lsfg::plugin::sd_card {
 namespace {
+
+namespace protocol = lsfg::protocol;
 
 // SaltySD's commands (saltysd_proc/source/service.c).
 enum Command : std::uint64_t {
@@ -94,6 +98,12 @@ int open_file(struct _reent* r, void* file_struct, const char* path, int flags, 
     const std::uint64_t result = transact(Request{fopen_command, mode, sizeof(mode), &id, sizeof(id), path,
         std::strlen(path) + 1, nullptr, 0});
     if (result != 0 || id == 0) {
+        link::count(protocol::diag_sd_open_failures);
+        link::set(protocol::diag_sd_last_open_result, static_cast<std::uint32_t>(result));
+    } else {
+        link::count(protocol::diag_sd_opens);
+    }
+    if (result != 0 || id == 0) {
         r->_errno = ENOENT;
         return -1;
     }
@@ -155,14 +165,20 @@ const devoptab_t g_devoptab = [] {
 }();
 
 [[nodiscard]] bool connect() noexcept {
-    // FPSLocker's overlay and the core take the port's session too: a few tries.
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        if (R_SUCCEEDED(svcConnectToNamedPort(&g_session, "SaltySD"))) {
+    // SaltyNX serves one session at a time and FPSLocker's overlay takes it
+    // every second: up to two seconds of tries.
+    ::Result last = 0;
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        last = svcConnectToNamedPort(&g_session, "SaltySD");
+        if (R_SUCCEEDED(last)) {
+            link::count(protocol::diag_sd_connects);
             return true;
         }
         g_session = INVALID_HANDLE;
-        svcSleepThread(5'000'000);
+        svcSleepThread(50'000'000);
     }
+    link::count(protocol::diag_sd_connect_failures);
+    link::set(protocol::diag_sd_last_result, static_cast<std::uint32_t>(last));
     return false;
 }
 
@@ -183,6 +199,9 @@ Scope::Scope() noexcept {
     }
     g_device = AddDevice(&g_devoptab);
     ready_ = g_device >= 0;
+    if (!ready_) {
+        link::count(protocol::diag_sd_device_failures);
+    }
 }
 
 Scope::~Scope() {

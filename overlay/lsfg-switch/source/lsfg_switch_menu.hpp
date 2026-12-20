@@ -522,6 +522,16 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_worker_kind]));
+        const auto& counters = block->diag.counters;
+        std::fprintf(file,
+            "sd: connects %u, refused %u (last 0x%x), device failures %u, opens %u, refused %u (last 0x%x)\n",
+            static_cast<unsigned>(counters[protocol::diag_sd_connects]),
+            static_cast<unsigned>(counters[protocol::diag_sd_connect_failures]),
+            static_cast<unsigned>(counters[protocol::diag_sd_last_result]),
+            static_cast<unsigned>(counters[protocol::diag_sd_device_failures]),
+            static_cast<unsigned>(counters[protocol::diag_sd_opens]),
+            static_cast<unsigned>(counters[protocol::diag_sd_open_failures]),
+            static_cast<unsigned>(counters[protocol::diag_sd_last_open_result]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

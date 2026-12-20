@@ -295,7 +295,14 @@ enum DiagCounter : std::uint32_t {
     diag_heap_short = diag_bootstrap_name + 4,  // reserves the game could not meet
     diag_heap_bytes,                            // the pool, KiB
     diag_worker_kind,                           // 1 an SDK thread, 2 libnx's
-    diag_count_ = 32,
+    diag_sd_connects,                           // SaltySD sessions opened for the SD card
+    diag_sd_connect_failures,                   // and refused
+    diag_sd_last_result,                        // the last refusal's result
+    diag_sd_device_failures,                    // AddDevice("sdmc") failures
+    diag_sd_opens,                              // files opened through it
+    diag_sd_open_failures,                      // and refused, with the last result below
+    diag_sd_last_open_result,
+    diag_count_ = 40,
 };
 
 struct alignas(8) DiagBlock {
@@ -313,7 +320,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 456);
+static_assert(sizeof(LinkBlock) == 488);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);
