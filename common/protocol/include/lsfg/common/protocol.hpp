@@ -319,7 +319,13 @@ enum DiagCounter : std::uint32_t {
     diag_texel_real,
     diag_texel_generated,
     diag_window_format,
-    diag_count_ = 50,
+    // The capture at a quarter and three quarters of the middle row, and a
+    // quarter down the middle column; the crop (width << 16 | height).
+    diag_texel_capture_left,
+    diag_texel_capture_right,
+    diag_texel_capture_up,
+    diag_crop_size,
+    diag_count_ = 54,
 };
 
 struct alignas(8) DiagBlock {
@@ -337,7 +343,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 528);
+static_assert(sizeof(LinkBlock) == 544);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

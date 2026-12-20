@@ -532,7 +532,12 @@ void run_frame(const Frame& frame) noexcept {
             const std::uint32_t y = static_cast<std::uint32_t>(crop.height) / 2U;
             link::set(protocol::diag_texel_capture, g_bridge.capture_texel(capture, x, y));
             link::set(protocol::diag_texel_real, g_bridge.output_texel(real_output, x, y));
-            link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, g_bridge.width() / 2U, g_bridge.height() / 2U));
+            link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, x, y));
+            link::set(protocol::diag_texel_capture_left, g_bridge.capture_texel(capture, x / 2U, y));
+            link::set(protocol::diag_texel_capture_right, g_bridge.capture_texel(capture, x + x / 2U, y));
+            link::set(protocol::diag_texel_capture_up, g_bridge.capture_texel(capture, x, y / 2U));
+            link::set(protocol::diag_crop_size, (static_cast<std::uint32_t>(crop.width) << 16U)
+                    | (static_cast<std::uint32_t>(crop.height) & 0xFFFFU));
         }
         submit_nvn(frame.queue, g_bridge.present_from(0, texture), false);
         present_texture(frame.queue, frame.window, frame.texture);
