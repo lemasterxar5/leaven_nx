@@ -8,6 +8,8 @@
 #include <lsfg/common/dksh.hpp>
 #include <lsfg/common/policy.hpp>
 
+#include "../sd_card.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <span>
@@ -120,17 +122,47 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     graph_config_.flow_numerator = 1;
     graph_config_.flow_denominator = config.flow_denominator >= 3 ? 4U : config.flow_denominator >= 2 ? 2U : 1U;
 
-    // renut_lsfg_folder: the shared folder first, then lsfg switch's own.
+    // renut_lsfg_folder: the shared folder first, then lsfg switch's own,
+    // then what the prepare app wrote (one directory per DLL and options, so
+    // they are searched). A cache prepared for this network and flow first,
+    // then one for this network at another flow: the modules are the same.
     ErrorCode read = ErrorCode::cache_missing;
-    for (const std::string& directory : policy::cache_directories(config.performance)) {
-        read = cache::read(directory, cache_);
-        if (succeeded(read)) {
-            cache_directory_ = directory;
-            break;
+    {
+        const sd_card::Scope sd;
+        if (!sd.ready()) {
+            return fail(ErrorCode::cache_missing, "the SD card is not reachable through SaltyNX");
+        }
+        std::vector<std::string> candidates;
+        for (const std::string& directory : policy::cache_directories(config.performance)) {
+            candidates.push_back(directory);
+        }
+        for (const char* const root : {"sdmc:/switch/lsfg-switch/cache", "sdmc:/switch/lsfg-nx/cache"}) {
+            for (const std::string& name : sd_card::directories(root)) {
+                candidates.push_back(std::string(root).append("/").append(name));
+            }
+        }
+        const auto matches = [this](const cache::ManifestHeader& header, const bool exact_flow) {
+            const bool performance = (header.options & 1U) != 0;
+            const std::uint32_t flow = (header.options >> 16U) & 0xFFU;
+            return performance == graph_config_.performance && (!exact_flow || flow == graph_config_.flow_denominator);
+        };
+        for (const bool exact_flow : {true, false}) {
+            for (const std::string& directory : candidates) {
+                cache::Loaded loaded;
+                if (succeeded(cache::read(directory, loaded)) && matches(loaded.header, exact_flow)) {
+                    cache_ = std::move(loaded);
+                    cache_directory_ = directory;
+                    read = ErrorCode::ok;
+                    break;
+                }
+            }
+            if (succeeded(read)) {
+                break;
+            }
         }
     }
     if (!succeeded(read)) {
-        return fail(read, "no shader cache: prepare it from your own Lossless.dll into sdmc:/config/lsfg/Cache/Deko3D");
+        return fail(read, "no shader cache: run the prepare app with your own Lossless.dll");
     }
     if (const ErrorCode code = graph::build(graph_config_, cache_.graph); !succeeded(code)) {
         return fail(code, "no chain for this configuration");

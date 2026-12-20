@@ -1,4 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
+// Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <lsfg/backend/cache_load.hpp>
@@ -25,8 +26,9 @@
 
 namespace {
 
-constexpr const char* dll_path = "sdmc:/switch/lsfg-nx/Lossless.dll";
-constexpr const char* cache_root = "sdmc:/switch/lsfg-nx/cache";
+// Your own copy of Lossless Scaling's DLL; lsfg switch never ships it.
+constexpr const char* dll_path = "sdmc:/switch/lsfg-switch/Lossless.dll";
+constexpr const char* cache_root = "sdmc:/switch/lsfg-switch/cache";
 
 // The extent the first target runs at in handheld mode, used only to report
 // what the chain would allocate.

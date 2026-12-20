@@ -77,6 +77,7 @@ add_executable(
     source/game_heap.cpp
     source/imports.cpp
     source/limiter.cpp
+    source/sd_card.cpp
     source/link.cpp
     source/main.cpp
     source/nv_service.c
