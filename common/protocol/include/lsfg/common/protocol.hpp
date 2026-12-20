@@ -145,7 +145,9 @@ struct alignas(8) ControlBlock {
     // renut_lsfg_low_latency: the limiter holds the base, not the presenter.
     std::uint8_t low_latency{1};
     // Auto and the docked modes target this refresh: 60, 90, 100 or 120.
-    std::uint8_t docked_refresh_hz{120};
+    // 60 unless the user picks more: at 120 by default, Auto went to x4 and
+    // FPSLocker's lock to 120 the moment the console was docked.
+    std::uint8_t docked_refresh_hz{60};
     std::uint8_t reserved1_{};
 
     // renut_lsfg_height_docked / _handheld: 360-1080, 0 for max_height.
