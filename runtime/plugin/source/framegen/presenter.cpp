@@ -112,6 +112,11 @@ std::atomic<bool> g_abandoned{false};
 constexpr std::uint64_t gpu_timeout_ns = 250'000'000ULL;
 constexpr std::uint64_t frame_timeout_ns = 400'000'000ULL;
 
+// Frames of the game since the runtime last put a texture on screen: a
+// count, not a time, so a pause (HOME, a loading stall) is not taken for it.
+std::uint32_t g_frames_unshown{};
+constexpr std::uint32_t black_frames = 20;
+
 void stage(const std::uint32_t step) noexcept {
     link::set(protocol::diag_worker_stage, step);
 }
@@ -313,6 +318,7 @@ void present_texture(nvn::Queue* const queue, nvn::Window* const window, const i
     g_chain.present(queue, window, texture);
     flush(queue);
     const std::uint64_t end = now_ns();
+    g_frames_unshown = 0;
     unlock_queue();
     static std::uint64_t window_start = 0;
     static std::uint32_t worst = 0;
@@ -1583,7 +1589,8 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     if (virtual_window::owns(window)) {
         frame.game = texture;
         frame.texture = virtual_window::real_of(texture);
-        frame.source = virtual_window::window_texture_count() + static_cast<std::uint32_t>(texture);
+        // The bridge's list: the map's textures, then the game's.
+        frame.source = g_map.texture_count + static_cast<std::uint32_t>(texture);
     }
     frame.submitted_ns = now;
     frame.generate = g_built.generate;
@@ -1608,6 +1615,19 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // crashed in its acquire, NvRmSyncWait). The worker only builds.
     link::count(protocol::diag_frames_submitted);
     g_present_thread = armGetTls();
+    // The screen went black with the game running (sound on), at random on
+    // entering: frames kept coming and none reached the screen. Then the
+    // runtime gives the window back to the game for the rest of the run.
+    if (!g_owns_window) {
+        g_frames_unshown = 0;
+    } else if (++g_frames_unshown > black_frames) {
+        g_failure = "no frame reached the screen: generation off until restart";
+        abandon();
+        deactivate();
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
     finish_frame();
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
