@@ -128,6 +128,11 @@ public:
 
     // NVN command handles: window texture -> capture (the crop, unscaled, at
     // the capture's origin), output -> window texture (the whole texture).
+    // Window textures the copies were recorded for (the window's, then the
+    // game's own when the window is virtual).
+    [[nodiscard]] std::uint32_t window_count() const noexcept {
+        return window_count_;
+    }
     [[nodiscard]] std::uint64_t capture_from(std::uint32_t texture, std::uint32_t capture) const noexcept {
         return capture_commands_[capture][texture];
     }

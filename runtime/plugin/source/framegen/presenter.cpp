@@ -1641,8 +1641,27 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         present_game(frame);
         return;
     }
+    // A texture the bridge has no copies for (made before the window was
+    // the virtual one) copied nothing: black real frames, white flicker in
+    // the generated ones, at random on entering. The game's frame is shown
+    // as it is and the bridge is made again with every texture.
+    if (frame.source >= g_bridge.window_count() || (frame.texture >= 0
+            && static_cast<std::uint32_t>(frame.texture) >= g_bridge.window_count())) {
+        g_failure = "window textures changed: bridge rebuilt";
+        g_bridge_generation = ~std::uint64_t{0};
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
     g_game_queue = queue;
     g_owns_window = frame.game >= 0;
+    // The pace every frame: NX-FPS sets the window's interval behind this
+    // hook from its lock (a lock of 30 on 60 Hz gave 2, and with two
+    // presents per real frame the game fell to 15, "15 x2").
+    if (g_active && g_active_window == window) {
+        g_chain.set_interval(g_active_window, g_pace_interval);
+        g_applied_interval = g_pace_interval;
+    }
     run_frame(frame);
     stage(19);
     if (g_gpu.timed_out()) {
