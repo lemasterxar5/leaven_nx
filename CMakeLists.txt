@@ -55,7 +55,7 @@ if(LSFG_BUILD_SWITCH_APPS)
     add_subdirectory(apps/prepare)
     add_subdirectory(apps/test-pattern)
     add_subdirectory(runtime/plugin)
-    add_subdirectory(overlay/lsfg-overlay)
+    add_subdirectory(overlay/lsfg-switch)
     add_subdirectory(packaging)
 endif()
 
