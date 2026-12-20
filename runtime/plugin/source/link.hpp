@@ -1,0 +1,27 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <lsfg/common/protocol.hpp>
+
+namespace lsfg::plugin::link {
+
+// Reserves the LinkBlock in SaltyNX's shared memory. Without it the runtime
+// runs with the profile's settings and no overlay control.
+[[nodiscard]] bool prepare() noexcept;
+
+[[nodiscard]] bool ready() noexcept;
+
+// The overlay's latest stable control block. Returns false and leaves out as
+// it was when the overlay is mid-write or has written something invalid.
+[[nodiscard]] bool read_control(protocol::ControlBlock& out) noexcept;
+
+// Seeds the control block (from the title's profile) before the overlay
+// writes one.
+void seed_control(const protocol::ControlBlock& control) noexcept;
+
+// Publishes the runtime's status with the seqlock the overlay expects.
+void write_status(const protocol::StatusBlock& status) noexcept;
+
+} // namespace lsfg::plugin::link

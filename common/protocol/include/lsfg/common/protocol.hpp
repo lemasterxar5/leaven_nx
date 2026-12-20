@@ -256,8 +256,23 @@ struct alignas(8) ReportBlock {
     std::array<ReportSlot, report_slot_count> slots{};
 };
 
+// The overlay and the runtime meet in SaltyNX's shared memory through this
+// block, which the runtime reserves at startup and the overlay finds by its
+// magic. The writer of each half bumps its sequence to odd, writes, and bumps
+// it back to even (sequence_is_stable).
+inline constexpr std::uint64_t link_magic = 0x4843'5753'4746'534cULL;  // "LSFGSWCH"
+
+struct alignas(8) LinkBlock {
+    std::uint64_t magic{};
+    std::uint32_t abi_version{};
+    std::uint32_t struct_size{};
+    ControlBlock control{};
+    StatusBlock status{};
+};
+
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
+static_assert(sizeof(LinkBlock) == 328);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);
@@ -271,6 +286,8 @@ static_assert(alignof(ReportBlock) == 8);
 void initialize(ControlBlock& control) noexcept;
 void initialize(StatusBlock& status) noexcept;
 void initialize(ReportBlock& reports) noexcept;
+void initialize(LinkBlock& link) noexcept;
+[[nodiscard]] bool link_valid(const LinkBlock& link) noexcept;
 
 [[nodiscard]] ErrorCode validate(const ControlBlock& control) noexcept;
 [[nodiscard]] ErrorCode validate(const StatusBlock& status) noexcept;

@@ -1,0 +1,513 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "frame_gen.hpp"
+
+#include <lsfg/common/cache_format.hpp>
+#include <lsfg/common/dksh.hpp>
+#include <lsfg/common/policy.hpp>
+
+#include <algorithm>
+#include <cstring>
+#include <span>
+
+namespace lsfg::plugin::framegen {
+namespace {
+
+constexpr std::uint32_t descriptor_size = sizeof(DkImageDescriptor);
+static_assert(sizeof(DkImageDescriptor) == sizeof(DkSamplerDescriptor));
+static_assert(backend::uniform_buffer_stride % DK_UNIFORM_BUF_ALIGNMENT == 0);
+static_assert(backend::max_texture_slots <= DK_NUM_TEXTURE_BINDINGS);
+static_assert(backend::max_storage_slots <= DK_NUM_IMAGE_BINDINGS);
+
+// Cemu-nx's budget, as renut's.
+constexpr std::uint64_t memory_budget = 128ULL * 1024U * 1024U;
+constexpr std::uint32_t max_scratch_per_warp = 64U << 10U;
+constexpr std::uint8_t hazard_read = 1;
+constexpr std::uint8_t hazard_written = 2;
+constexpr std::uint32_t outputs_per_slot = graph::max_generated_frames;
+
+[[nodiscard]] std::uint32_t align_up(const std::uint64_t value, const std::uint32_t alignment) noexcept {
+    return static_cast<std::uint32_t>((value + alignment - 1U) & ~std::uint64_t{alignment - 1U});
+}
+
+[[nodiscard]] DkImageFormat format_of(const graph::Format format) noexcept {
+    switch (format) {
+    case graph::Format::rgba8:
+        return DkImageFormat_RGBA8_Unorm;
+    case graph::Format::r8:
+        return DkImageFormat_R8_Unorm;
+    case graph::Format::rgba16f:
+        return DkImageFormat_RGBA16_Float;
+    }
+    return DkImageFormat_None;
+}
+
+void describe_sampler(const std::uint32_t index, const bool base_level, DkSampler& sampler) noexcept {
+    dkSamplerDefaults(&sampler);
+    sampler.minFilter = DkFilter_Linear;
+    sampler.magFilter = DkFilter_Linear;
+    // Every image of the chain has one level, so no mip filtering samples the
+    // same texels (renut_lsfg_sampler_base_level, A/B 647).
+    sampler.mipFilter = base_level ? DkMipFilter_None : DkMipFilter_Linear;
+    const bool edge = index == static_cast<std::uint32_t>(graph::Sampler::edge)
+        || index == backend::introduced_sampler;
+    for (DkWrapMode& mode : sampler.wrapMode) {
+        mode = edge ? DkWrapMode_ClampToEdge : DkWrapMode_ClampToBorder;
+    }
+    if (index == static_cast<std::uint32_t>(graph::Sampler::border_white)) {
+        for (auto& channel : sampler.borderColor) {
+            channel.value_f = 1.0F;
+        }
+    }
+}
+
+} // namespace
+
+Block::~Block() {
+    if (block_ != nullptr) {
+        dkMemBlockDestroy(block_);
+    }
+}
+
+bool Block::create(const DkDevice device, const std::uint32_t size, const std::uint32_t flags) noexcept {
+    DkMemBlockMaker maker;
+    dkMemBlockMakerDefaults(&maker, device, align_up(std::max<std::uint32_t>(size, 1U), DK_MEMBLOCK_ALIGNMENT));
+    maker.flags = flags;
+    block_ = dkMemBlockCreate(&maker);
+    return block_ != nullptr;
+}
+
+void* Block::cpu() const noexcept {
+    return dkMemBlockGetCpuAddr(block_);
+}
+
+DkGpuAddr Block::gpu() const noexcept {
+    return dkMemBlockGetGpuAddr(block_);
+}
+
+bool OwnImage::create(const DkDevice device, const std::uint32_t width, const std::uint32_t height,
+    const DkImageFormat format) noexcept {
+    width_ = width;
+    height_ = height;
+    DkImageLayoutMaker maker;
+    dkImageLayoutMakerDefaults(&maker, device);
+    maker.flags = DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+        | (format == DkImageFormat_RGBA8_Unorm ? static_cast<std::uint32_t>(DkImageFlags_UsageLoadStore) : 0U);
+    maker.format = format;
+    maker.dimensions[0] = width;
+    maker.dimensions[1] = height;
+    dkImageLayoutInitialize(&layout_, &maker);
+    if (!memory_.create(device, static_cast<std::uint32_t>(dkImageLayoutGetSize(&layout_)),
+            DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image | DkMemBlockFlags_ZeroFillInit)) {
+        return false;
+    }
+    dkImageInitialize(&image_, &layout_, memory_.handle(), 0);
+    return true;
+}
+
+ErrorCode FrameGen::fail(const ErrorCode code, std::string why) {
+    failure_ = std::move(why);
+    return code;
+}
+
+ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
+    device_ = device;
+    config_ = config;
+    graph_config_.performance = config.performance;
+    graph_config_.generated_frames = std::clamp(config.generated_frames, 1U, graph::max_generated_frames);
+    graph_config_.flow_numerator = 1;
+    graph_config_.flow_denominator = config.flow_denominator >= 3 ? 4U : config.flow_denominator >= 2 ? 2U : 1U;
+
+    // renut_lsfg_folder: the shared folder first, then lsfg switch's own.
+    ErrorCode read = ErrorCode::cache_missing;
+    for (const std::string& directory : policy::cache_directories(config.performance)) {
+        read = cache::read(directory, cache_);
+        if (succeeded(read)) {
+            cache_directory_ = directory;
+            break;
+        }
+    }
+    if (!succeeded(read)) {
+        return fail(read, "no shader cache: prepare it from your own Lossless.dll into sdmc:/config/lsfg/Cache/Deko3D");
+    }
+    if (const ErrorCode code = graph::build(graph_config_, cache_.graph); !succeeded(code)) {
+        return fail(code, "no chain for this configuration");
+    }
+    cache::describe(cache_.header, cache_.graph);
+    {
+        std::vector<cache::PassEntry> passes;
+        std::vector<cache::SlotEntry> slot_entries;
+        for (const cache::LoadedPass& pass : cache_.passes) {
+            cache::PassEntry entry = pass.entry;
+            entry.slot_first = static_cast<std::uint32_t>(slot_entries.size());
+            passes.push_back(entry);
+            slot_entries.insert(slot_entries.end(), pass.slots.begin(), pass.slots.end());
+        }
+        if (const ErrorCode code = cache::validate(cache_.header, passes, slot_entries, cache_.graph); !succeeded(code)) {
+            return fail(code, "the prepared shaders do not fit this configuration");
+        }
+    }
+    if (const ErrorCode code = backend::schedule(cache_.graph, schedule_); !succeeded(code) || schedule_.cycle == 0) {
+        return fail(succeeded(code) ? ErrorCode::invalid_state : code, "the chain cannot be scheduled");
+    }
+
+    // Every pass's code in one block.
+    std::uint32_t max_scratch = 0;
+    {
+        std::vector<std::uint32_t> offsets;
+        backend::Arena arena;
+        for (const cache::LoadedPass& pass : cache_.passes) {
+            dksh::FileHeader header;
+            std::memcpy(&header, pass.dksh.data(), sizeof(header));
+            offsets.push_back(arena.place(header.code_size, DK_SHADER_CODE_ALIGNMENT));
+        }
+        static_cast<void>(arena.place(DK_SHADER_CODE_UNUSABLE_SIZE, 1));
+        if (arena.overflowed()
+            || !code_.create(device_, arena.block_size(),
+                DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code)) {
+            return fail(ErrorCode::out_of_memory, "the shaders do not fit one code block");
+        }
+        auto* const bytes = static_cast<std::uint8_t*>(code_.cpu());
+        shaders_.assign(cache_.passes.size(), DkShader{});
+        for (std::size_t index = 0; index < cache_.passes.size(); ++index) {
+            const cache::LoadedPass& pass = cache_.passes[index];
+            dksh::FileHeader header;
+            std::memcpy(&header, pass.dksh.data(), sizeof(header));
+            std::memcpy(bytes + offsets[index], pass.dksh.data() + header.control_size, header.code_size);
+            DkShaderMaker maker;
+            dkShaderMakerDefaults(&maker, code_.handle(), offsets[index]);
+            maker.control = pass.dksh.data();
+            dkShaderInitialize(&shaders_[index], &maker);
+            dksh::ComputeProgram program;
+            if (succeeded(dksh::validate(std::span<const std::uint8_t>(pass.dksh.data(), pass.dksh.size()), program))) {
+                max_scratch = std::max(max_scratch, program.per_warp_scratch_bytes);
+            }
+            if (!dkShaderIsValid(&shaders_[index])) {
+                return fail(ErrorCode::shader_interface_mismatch, "a shader would not load");
+            }
+        }
+    }
+    if (max_scratch > max_scratch_per_warp) {
+        return fail(ErrorCode::unsupported, "the shaders need more scratch than the queue has");
+    }
+
+    backend::Request request;
+    request.config = graph_config_;
+    request.precision = cache::Precision::high;
+    request.output = {config.width, config.height};
+    request.memory_budget_bytes = memory_budget;
+    backend::Rejection why;
+    if (!backend::accept(cache_, request, plan_, why)) {
+        return fail(why.code, std::string("the chain cannot run at this size: ").append(why.reason));
+    }
+    if (const ErrorCode code = backend::describe(cache_.graph, layout_); !succeeded(code)) {
+        return fail(code, "the descriptors cannot be laid out");
+    }
+
+    // History and generated frames as images of their own, the rest one block.
+    const std::size_t count = plan_.images.size();
+    std::vector<DkImageLayout> layouts(count);
+    std::vector<std::uint32_t> offsets(count, 0);
+    std::vector<bool> owned(count, false);
+    images_.assign(count, DkImage{});
+    chain_.assign(count, nullptr);
+    backend::Arena arena;
+    for (std::uint32_t index = 0; index < count; ++index) {
+        const backend::ImagePlan& image = plan_.images[index];
+        if (image.role == graph::ImageRole::history || image.role == graph::ImageRole::generated) {
+            auto made = std::make_unique<OwnImage>();
+            if (!made->create(device_, image.extent.width, image.extent.height)) {
+                return fail(ErrorCode::out_of_memory, "no memory for a history or generated image");
+            }
+            chain_[index] = &made->image();
+            if (image.role == graph::ImageRole::history && index < graph::history_image_count) {
+                history_[index] = std::move(made);
+            } else if (index == graph::history_image_count + generated_.size()) {
+                generated_.push_back(std::move(made));
+            } else {
+                return fail(ErrorCode::invalid_state, "a history or generated image out of place");
+            }
+            continue;
+        }
+        DkImageLayoutMaker maker;
+        dkImageLayoutMakerDefaults(&maker, device_);
+        // deko3d lays out 6 to 8 rows with one-gob tiles but describes the
+        // image with two (Cemu-nx's note).
+        maker.flags = DkImageFlags_UsageLoadStore | (image.extent.height <= 8 ? static_cast<std::uint32_t>(DkImageFlags_CustomTileSize) : 0U);
+        maker.tileSize = DkTileSize_OneGob;
+        maker.format = format_of(image.format);
+        maker.dimensions[0] = image.extent.width;
+        maker.dimensions[1] = image.extent.height;
+        dkImageLayoutInitialize(&layouts[index], &maker);
+        offsets[index] = arena.place(dkImageLayoutGetSize(&layouts[index]), dkImageLayoutGetAlignment(&layouts[index]));
+        owned[index] = true;
+    }
+    if (!history_[0] || !history_[1] || generated_.size() != graph_config_.generated_frames) {
+        return fail(ErrorCode::invalid_state, "unexpected history or generated images");
+    }
+    if (arena.overflowed()
+        || !image_memory_.create(device_, arena.block_size(),
+            DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image | DkMemBlockFlags_ZeroFillInit)) {
+        return fail(ErrorCode::out_of_memory, "the chain's images do not fit");
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        if (owned[index]) {
+            dkImageInitialize(&images_[index], &layouts[index], image_memory_.handle(), offsets[index]);
+            chain_[index] = &images_[index];
+        }
+    }
+
+    // The chain's descriptors, then one per slot and generated frame for the
+    // images the last passes may store into directly.
+    image_descriptors_ = layout_.image_descriptors;
+    const std::uint32_t descriptors = image_descriptors_ + slots * outputs_per_slot;
+    if (!image_set_.create(device_, descriptors * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
+        || !sampler_set_.create(device_, backend::sampler_descriptor_count * descriptor_size,
+            DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
+        return fail(ErrorCode::out_of_memory, "no memory for descriptors");
+    }
+    std::memset(image_set_.cpu(), 0, std::size_t{descriptors} * descriptor_size);
+    auto* const table = static_cast<std::uint8_t*>(image_set_.cpu());
+    for (std::uint32_t index = 0; index < layout_.images.size() && index < chain_.size(); ++index) {
+        const backend::ImageDescriptors& entry = layout_.images[index];
+        if (chain_[index] == nullptr) {
+            continue;
+        }
+        DkImageView view;
+        dkImageViewDefaults(&view, chain_[index]);
+        if (entry.sampled != backend::no_descriptor) {
+            dkImageDescriptorInitialize(
+                reinterpret_cast<DkImageDescriptor*>(table + entry.sampled * descriptor_size), &view, false, false);
+        }
+        if (entry.storage != backend::no_descriptor) {
+            dkImageDescriptorInitialize(
+                reinterpret_cast<DkImageDescriptor*>(table + entry.storage * descriptor_size), &view, true, false);
+        }
+    }
+    auto* const samplers = static_cast<std::uint8_t*>(sampler_set_.cpu());
+    for (std::uint32_t index = 0; index < backend::sampler_descriptor_count; ++index) {
+        DkSampler sampler;
+        describe_sampler(index, config.sampler_base_level, sampler);
+        dkSamplerDescriptorInitialize(reinterpret_cast<DkSamplerDescriptor*>(samplers + index * descriptor_size), &sampler);
+    }
+    if (plan_.uniform_buffers != 0) {
+        if (!uniforms_.create(device_, plan_.uniform_buffers * backend::uniform_buffer_stride,
+                DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
+            return fail(ErrorCode::out_of_memory, "no memory for uniforms");
+        }
+        auto* const uniform = static_cast<std::uint8_t*>(uniforms_.cpu());
+        for (std::uint32_t index = 0; index < plan_.uniform_buffers; ++index) {
+            const graph::ConstantBuffer contents = graph::constant_buffer(index, graph_config_);
+            std::memcpy(uniform + index * backend::uniform_buffer_stride, &contents, sizeof(contents));
+        }
+    }
+    hazards_.assign(cache_.graph.images.size(), 0);
+    hazard_images_.reserve(cache_.graph.images.size());
+
+    // renut_lsfg_waves: every phase's waves, made and checked once; any
+    // failure keeps the graph's own order for every phase.
+    if (!backend::order::build_checked(cache_.graph, schedule_.cycle, waves_, &graph_waits_, &wave_waits_)) {
+        waves_.clear();
+        std::vector<backend::order::Step> plain;
+        if (backend::order::graph_order(cache_.graph, 0, plain)) {
+            graph_waits_ = backend::order::waits(plain);
+        }
+    }
+    return ErrorCode::ok;
+}
+
+bool FrameGen::set_outputs(const std::array<std::array<const DkImage*, 3>, slots>& images) noexcept {
+    outputs_ = false;
+    auto* const table = static_cast<std::uint8_t*>(image_set_.cpu());
+    for (std::uint32_t slot = 0; slot < slots; ++slot) {
+        for (std::uint32_t frame = 0; frame < generated_count(); ++frame) {
+            if (images[slot][frame] == nullptr) {
+                return false;
+            }
+        }
+    }
+    for (std::uint32_t slot = 0; slot < slots; ++slot) {
+        for (std::uint32_t frame = 0; frame < generated_count(); ++frame) {
+            DkImageView view;
+            dkImageViewDefaults(&view, images[slot][frame]);
+            dkImageDescriptorInitialize(reinterpret_cast<DkImageDescriptor*>(
+                                            table + (image_descriptors_ + slot * outputs_per_slot + frame) * descriptor_size),
+                &view, true, false);
+        }
+    }
+    outputs_ = true;
+    return true;
+}
+
+bool FrameGen::set_history(const DkImage* const first, const DkImage* const second) noexcept {
+    if (first == nullptr || second == nullptr || first == second
+        || schedule_.cycle % graph::history_image_count != 0) {
+        return false;
+    }
+    const std::array<const DkImage*, 2> images{first, second};
+    auto* const table = static_cast<std::uint8_t*>(image_set_.cpu());
+    for (std::uint32_t index = 0; index < graph::history_image_count; ++index) {
+        if (index >= layout_.images.size() || layout_.images[index].sampled == backend::no_descriptor
+            || layout_.images[index].storage != backend::no_descriptor) {
+            return false;
+        }
+    }
+    for (std::uint32_t index = 0; index < graph::history_image_count; ++index) {
+        DkImageView view;
+        dkImageViewDefaults(&view, images[index]);
+        dkImageDescriptorInitialize(
+            reinterpret_cast<DkImageDescriptor*>(table + layout_.images[index].sampled * descriptor_size), &view, false,
+            false);
+        external_[index] = images[index];
+        chain_[index] = images[index];
+        history_[index].reset();
+    }
+    reset();
+    return true;
+}
+
+const DkImage& FrameGen::history(const std::uint32_t index) const noexcept {
+    const std::uint32_t at = index % graph::history_image_count;
+    return external_[at] != nullptr ? *external_[at] : history_[at]->image();
+}
+
+const DkImage& FrameGen::generated(const std::uint32_t index) const noexcept {
+    return generated_[index]->image();
+}
+
+void FrameGen::begin(const DkCmdBuf commands, const bool invalidate_l2) noexcept {
+    dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), image_descriptors_ + slots * outputs_per_slot);
+    dkCmdBufBindSamplerDescriptorSet(commands, sampler_set_.gpu(), backend::sampler_descriptor_count);
+    // renut_lsfg_skip_l2_flush (643) passes false.
+    dkCmdBufBarrier(commands, DkBarrier_Full,
+        DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors | (invalidate_l2 ? static_cast<std::uint32_t>(DkInvalidateFlags_L2Cache) : 0U));
+    for (const std::uint32_t image : hazard_images_) {
+        hazards_[image] = 0;
+    }
+    hazard_images_.clear();
+}
+
+bool FrameGen::emit_dispatch(
+    const DkCmdBuf commands, const std::uint32_t dispatch, const std::uint32_t phase, const int direct) {
+    backend::DispatchBinding binding;
+    if (!succeeded(backend::bind(cache_, plan_, layout_, dispatch, phase, binding))) {
+        return false;
+    }
+    const DkShader* const shader = &shaders_[binding.pass];
+    dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
+    std::array<DkResHandle, backend::max_texture_slots> textures{};
+    std::uint32_t texture_slots = 0;
+    for (std::uint32_t index = 0; index < binding.texture_count; ++index) {
+        const backend::TextureBinding& texture = binding.textures[index];
+        textures[texture.slot] = dkMakeTextureHandle(texture.descriptor, texture.sampler);
+        texture_slots = std::max(texture_slots, texture.slot + 1U);
+    }
+    if (texture_slots != 0) {
+        dkCmdBufBindTextures(commands, DkStage_Compute, 0, textures.data(), texture_slots);
+    }
+    std::array<DkResHandle, backend::max_storage_slots> storages{};
+    std::uint32_t storage_slots = 0;
+    for (std::uint32_t index = 0; index < binding.storage_count; ++index) {
+        const backend::StorageBinding& storage = binding.storages[index];
+        std::uint32_t descriptor = storage.descriptor;
+        // renut_lsfg_direct_out: a generated image is the slot's output.
+        if (direct >= 0 && storage.image >= graph::history_image_count
+            && storage.image < graph::history_image_count + generated_count()) {
+            descriptor = image_descriptors_ + static_cast<std::uint32_t>(direct) * outputs_per_slot
+                + (storage.image - graph::history_image_count);
+        }
+        storages[storage.slot] = dkMakeImageHandle(descriptor);
+        storage_slots = std::max(storage_slots, storage.slot + 1U);
+    }
+    if (storage_slots != 0) {
+        dkCmdBufBindImages(commands, DkStage_Compute, 0, storages.data(), storage_slots);
+    }
+    if (binding.uniform_slot != backend::no_slot) {
+        dkCmdBufBindUniformBuffer(commands, DkStage_Compute, binding.uniform_slot,
+            uniforms_.gpu() + binding.uniform_buffer * backend::uniform_buffer_stride, backend::uniform_buffer_stride);
+    }
+    dkCmdBufDispatchCompute(commands, binding.groups_x, binding.groups_y, 1);
+    return true;
+}
+
+void FrameGen::record_graph_order(const DkCmdBuf commands, const std::uint32_t phase, const int direct, const bool marks) {
+    for (std::uint32_t dispatch = 0; dispatch < cache_.graph.dispatches.size(); ++dispatch) {
+        backend::order::Access access;
+        if (!backend::order::access_of(cache_.graph, dispatch, phase, access)) {
+            return;
+        }
+        bool wait = false;
+        std::uint32_t invalidate = 0;
+        for (std::uint32_t index = 0; index < access.read_count; ++index) {
+            if ((hazards_[access.reads[index]] & hazard_written) != 0) {
+                wait = true;
+                invalidate |= DkInvalidateFlags_Image;
+            }
+        }
+        for (std::uint32_t index = 0; index < access.write_count; ++index) {
+            if (hazards_[access.writes[index]] != 0) {
+                wait = true;
+            }
+        }
+        if (wait) {
+            dkCmdBufBarrier(commands, DkBarrier_Primitives, invalidate);
+            for (const std::uint32_t image : hazard_images_) {
+                hazards_[image] = 0;
+            }
+            hazard_images_.clear();
+        }
+        const auto mark = [this](const std::uint32_t image, const std::uint8_t hazard) {
+            if (hazards_[image] == 0) {
+                hazard_images_.push_back(image);
+            }
+            hazards_[image] |= hazard;
+        };
+        for (std::uint32_t index = 0; index < access.read_count; ++index) {
+            mark(access.reads[index], hazard_read);
+        }
+        for (std::uint32_t index = 0; index < access.write_count; ++index) {
+            mark(access.writes[index], hazard_written);
+        }
+        static_cast<void>(emit_dispatch(commands, dispatch, phase, direct));
+        if (marks && pass_mark_ != nullptr) {
+            pass_mark_(pass_mark_user_, commands, cache_.graph.dispatches[dispatch].slot);
+        }
+    }
+}
+
+void FrameGen::dispatches(const DkCmdBuf commands, const std::uint32_t phase, const RecordOptions& options) {
+    const int direct = options.direct_slot >= 0 && options.direct_slot < static_cast<int>(slots) && outputs_
+        ? options.direct_slot
+        : -1;
+    if (options.waves && phase < waves_.size() && waves_[phase].size() == cache_.graph.dispatches.size()) {
+        for (const backend::order::Step& step : waves_[phase]) {
+            if (options.prepass_only && cache_.graph.dispatches[step.dispatch].stage != graph::prepass_stage) {
+                continue;
+            }
+            if (step.wait) {
+                dkCmdBufBarrier(commands, DkBarrier_Primitives,
+                    step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
+            }
+            static_cast<void>(emit_dispatch(commands, step.dispatch, phase, direct));
+            if (options.pass_marks && pass_mark_ != nullptr) {
+                pass_mark_(pass_mark_user_, commands, cache_.graph.dispatches[step.dispatch].slot);
+            }
+        }
+        return;
+    }
+    record_graph_order(commands, phase, direct, options.pass_marks);
+}
+
+void FrameGen::end(const DkCmdBuf commands) noexcept {
+    dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+}
+
+bool FrameGen::advance() noexcept {
+    phase_ = (phase_ + 1U) % schedule_.cycle;
+    ++frames_since_reset_;
+    return ready();
+}
+
+} // namespace lsfg::plugin::framegen

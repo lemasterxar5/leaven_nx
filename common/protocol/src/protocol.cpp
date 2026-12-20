@@ -30,6 +30,20 @@ void initialize(ReportBlock& reports) noexcept {
     reports.line_capacity = report_line_capacity;
 }
 
+void initialize(LinkBlock& link) noexcept {
+    link = LinkBlock{};
+    initialize(link.control);
+    initialize(link.status);
+    link.abi_version = abi_version;
+    link.struct_size = static_cast<std::uint32_t>(sizeof(LinkBlock));
+    link.magic = link_magic;
+}
+
+bool link_valid(const LinkBlock& link) noexcept {
+    return link.magic == link_magic && link.abi_version == abi_version
+        && link.struct_size == sizeof(LinkBlock);
+}
+
 ErrorCode validate(const ControlBlock& control) noexcept {
     if (control.abi_version != abi_version) {
         return ErrorCode::protocol_version_mismatch;

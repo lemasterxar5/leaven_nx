@@ -1,0 +1,213 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// renut's FrameGen (lsfg_present.cpp, after colosia-nx and Cemu-nx's
+// DKFrameGenerator) on lsfg-nx's backend: the history and generated images are
+// RGBA8 images of its own, the real frame is blitted into the history image of
+// the phase, the chain's dispatches run, and the generated frames are read out.
+// N generated frames per real one (x2, x3, x4) share one prepass, and with
+// waves the whole chain still takes 41 barriers.
+
+#include <lsfg/backend/binding.hpp>
+#include <lsfg/backend/cache_load.hpp>
+#include <lsfg/backend/layout.hpp>
+#include <lsfg/backend/order.hpp>
+#include <lsfg/backend/schedule.hpp>
+#include <lsfg/common/cache_store.hpp>
+#include <lsfg/common/error.hpp>
+#include <lsfg/common/image_graph.hpp>
+
+#include <deko3d.h>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace lsfg::plugin::framegen {
+
+// A deko3d memory block that frees itself.
+class Block {
+public:
+    Block() noexcept = default;
+    ~Block();
+    Block(const Block&) = delete;
+    Block& operator=(const Block&) = delete;
+
+    [[nodiscard]] bool create(DkDevice device, std::uint32_t size, std::uint32_t flags) noexcept;
+    [[nodiscard]] DkMemBlock handle() const noexcept {
+        return block_;
+    }
+    [[nodiscard]] void* cpu() const noexcept;
+    [[nodiscard]] DkGpuAddr gpu() const noexcept;
+
+private:
+    DkMemBlock block_{};
+};
+
+// An image of the plugin's own.
+class OwnImage {
+public:
+    [[nodiscard]] bool create(DkDevice device, std::uint32_t width, std::uint32_t height,
+        DkImageFormat format = DkImageFormat_RGBA8_Unorm) noexcept;
+
+    [[nodiscard]] const DkImage& image() const noexcept {
+        return image_;
+    }
+    [[nodiscard]] std::uint32_t width() const noexcept {
+        return width_;
+    }
+    [[nodiscard]] std::uint32_t height() const noexcept {
+        return height_;
+    }
+
+private:
+    Block memory_;
+    DkImageLayout layout_{};
+    DkImage image_{};
+    std::uint32_t width_{};
+    std::uint32_t height_{};
+};
+
+struct GenConfig {
+    std::uint32_t width{};
+    std::uint32_t height{};
+    std::uint32_t flow_denominator{4};
+    bool performance{true};
+    std::uint32_t generated_frames{1};
+    // renut_lsfg_sampler_base_level (A/B 647): no mip filtering.
+    bool sampler_base_level{};
+
+    friend bool operator==(const GenConfig&, const GenConfig&) = default;
+};
+
+// How one frame's chain is recorded.
+struct RecordOptions {
+    bool waves{};          // renut_lsfg_waves
+    int direct_slot{-1};   // renut_lsfg_direct_out: the present slot the last passes store into
+    bool pass_marks{};     // renut_lsfg_profile_passes
+    // renut_lsfg_skip_unshown (648): the generated frames' own stages left out.
+    bool prepass_only{};
+};
+
+class FrameGen {
+public:
+    static constexpr std::uint32_t slots = 2;  // the present's two slots
+
+    FrameGen() noexcept = default;
+    FrameGen(const FrameGen&) = delete;
+    FrameGen& operator=(const FrameGen&) = delete;
+
+    // Reads the shader cache (the shared folder first, then lsfg switch's
+    // own) and builds everything the chain needs at this size.
+    [[nodiscard]] ErrorCode create(DkDevice device, const GenConfig& config);
+
+    [[nodiscard]] const std::string& failure() const noexcept {
+        return failure_;
+    }
+    [[nodiscard]] const std::string& cache_directory() const noexcept {
+        return cache_directory_;
+    }
+    [[nodiscard]] const GenConfig& config() const noexcept {
+        return config_;
+    }
+
+    // renut_lsfg_direct_out: the images the last passes store into, per slot
+    // and generated frame, in place of the generator's own. RGBA8 at the
+    // generator's size. False leaves the generator's own images.
+    [[nodiscard]] bool set_outputs(const std::array<std::array<const DkImage*, 3>, slots>& images) noexcept;
+    [[nodiscard]] bool direct_outputs() const noexcept {
+        return outputs_;
+    }
+
+    // renut_lsfg_draw_into_history: the history images are the caller's
+    // (RGBA8 at the generator's size). The chain starts again.
+    [[nodiscard]] bool set_history(const DkImage* first, const DkImage* second) noexcept;
+    [[nodiscard]] bool external_history() const noexcept {
+        return external_[0] != nullptr;
+    }
+
+    [[nodiscard]] const DkImage& input() const noexcept {
+        return history(phase_);
+    }
+    [[nodiscard]] std::uint32_t input_index() const noexcept {
+        return phase_ % graph::history_image_count;
+    }
+    [[nodiscard]] const DkImage& history(std::uint32_t index) const noexcept;
+    [[nodiscard]] const DkImage& generated(std::uint32_t index) const noexcept;
+    [[nodiscard]] std::uint32_t generated_count() const noexcept {
+        return static_cast<std::uint32_t>(generated_.size());
+    }
+    [[nodiscard]] std::uint32_t phase() const noexcept {
+        return phase_;
+    }
+    [[nodiscard]] bool has_waves() const noexcept {
+        return !waves_.empty();
+    }
+    [[nodiscard]] std::uint32_t barriers_per_frame(bool waves) const noexcept {
+        return waves && has_waves() ? wave_waits_ : graph_waits_;
+    }
+
+    void reset() noexcept {
+        frames_since_reset_ = 0;
+    }
+    [[nodiscard]] bool ready() const noexcept {
+        return frames_since_reset_ > schedule_.warmup_frames;
+    }
+
+    // A frame's chain: begin, dispatches for phase(), end, then advance (true
+    // once the generated frames are valid).
+    void begin(DkCmdBuf commands, bool invalidate_l2) noexcept;
+    void dispatches(DkCmdBuf commands, std::uint32_t phase, const RecordOptions& options);
+    void end(DkCmdBuf commands) noexcept;
+    [[nodiscard]] bool advance() noexcept;
+
+    using PassMark = void (*)(void* user, DkCmdBuf commands, std::uint32_t chain_slot);
+    void set_pass_mark(PassMark mark, void* user) noexcept {
+        pass_mark_ = mark;
+        pass_mark_user_ = user;
+    }
+
+private:
+    [[nodiscard]] ErrorCode fail(ErrorCode code, std::string why);
+    [[nodiscard]] bool emit_dispatch(DkCmdBuf commands, std::uint32_t dispatch, std::uint32_t phase, int direct);
+    void record_graph_order(DkCmdBuf commands, std::uint32_t phase, int direct, bool marks);
+
+    DkDevice device_{};
+    GenConfig config_{};
+    graph::Config graph_config_{};
+    cache::Loaded cache_;
+    backend::Schedule schedule_;
+    backend::Plan plan_;
+    backend::DescriptorLayout layout_;
+    Block code_;
+    Block image_memory_;
+    Block image_set_;
+    Block sampler_set_;
+    Block uniforms_;
+    std::vector<DkShader> shaders_;
+    std::vector<DkImage> images_;
+    std::vector<const DkImage*> chain_;
+    std::array<std::unique_ptr<OwnImage>, 2> history_;
+    std::array<const DkImage*, 2> external_{};
+    std::vector<std::unique_ptr<OwnImage>> generated_;
+    std::vector<std::uint8_t> hazards_;
+    std::vector<std::uint32_t> hazard_images_;
+    std::vector<std::vector<backend::order::Step>> waves_;
+    std::uint32_t graph_waits_{};
+    std::uint32_t wave_waits_{};
+    std::uint32_t image_descriptors_{};
+    std::uint32_t phase_{};
+    std::uint32_t frames_since_reset_{};
+    bool outputs_{};
+    PassMark pass_mark_{};
+    void* pass_mark_user_{};
+    std::string failure_;
+    std::string cache_directory_;
+};
+
+} // namespace lsfg::plugin::framegen

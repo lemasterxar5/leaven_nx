@@ -37,7 +37,10 @@ add_executable(
     source/coexistence.cpp
     source/deferred.cpp
     source/deferred_thunk.s
+    source/framegen/frame_gen.cpp
+    source/game_heap.cpp
     source/imports.cpp
+    source/link.cpp
     source/main.cpp
     source/nv_service.c
     source/nv_session.cpp
@@ -59,8 +62,11 @@ target_include_directories(lsfg_plugin SYSTEM PRIVATE "${LSFG_SALTYNX_INCLUDE_DI
 target_link_libraries(
     lsfg_plugin
     PRIVATE
+        lsfg::backend
+        lsfg::dksh
         lsfg::instrument
         lsfg::logging
+        lsfg::policy
         lsfg::profile
         lsfg::protocol
         lsfg::version
@@ -75,6 +81,8 @@ target_link_options(
     lsfg_plugin
     PRIVATE
         -Wl,-z,max-page-size=0x1000
+        # game_heap.cpp: the plugin's allocations go to the game's allocator.
+        -Wl,--wrap=_malloc_r,--wrap=_free_r,--wrap=_realloc_r,--wrap=_calloc_r,--wrap=_memalign_r
         "-Wl,--dynamic-list=${CMAKE_CURRENT_SOURCE_DIR}/dynamic_symbols.txt"
 )
 
