@@ -377,9 +377,21 @@ bool gpu_wait(nvn::Sync* const sync) noexcept {
 
 // A window texture of the runtime's own, ready for a copy: the queue waits
 // for the display to let it go. -1 when none.
+void max_per_second(protocol::DiagCounter counter, std::uint32_t& worst, std::uint64_t& start,
+    std::uint32_t value) noexcept;
+
 int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept {
     int target = -1;
-    if (!g_acquire_ready || g_chain.acquire(window, g_acquire_sync.as<nvn::Sync>(), &target) != 0 || target < 0) {
+    const std::uint64_t asked = now_ns();
+    const bool got = g_acquire_ready && g_chain.acquire(window, g_acquire_sync.as<nvn::Sync>(), &target) == 0
+        && target >= 0;
+    {
+        static std::uint32_t worst = 0;
+        static std::uint64_t start = 0;
+        max_per_second(protocol::diag_present_wait_max_us, worst, start,
+            static_cast<std::uint32_t>((now_ns() - asked) / 1000U));
+    }
+    if (!got) {
         return -1;
     }
     if (g_chain.queue_wait_sync != nullptr) {
@@ -1187,7 +1199,11 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // thread.)
     std::uint32_t wanted = g_window_textures;
     if (g_window_textures == profile::Presentation::window_textures_auto) {
-        wanted = 3U + std::max(policy::generated_frames(g_control.mode), 1U);
+        // One more than the frames need: two frames' presents queued at once
+        // (one late, the next on time) left none free, and the runtime's
+        // acquire held the game's present for a refresh or two (Batman:
+        // the plugin up to 62 ms in a frame, real frames over 40 ms).
+        wanted = 4U + std::max(policy::generated_frames(g_control.mode), 1U);
     }
     if (game_count >= wanted) {
         link::set(protocol::diag_window_extend, 4U | (game_count << 8U));

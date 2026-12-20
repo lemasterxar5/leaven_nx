@@ -24,7 +24,7 @@
 
 namespace lsfg::plugin::framegen::virtual_window {
 
-inline constexpr std::uint32_t max_textures = 6;
+inline constexpr std::uint32_t max_textures = 7;
 // Batman's window has three textures: with a limit of two the extension
 // was refused every time and the window kept three.
 inline constexpr std::uint32_t max_game_textures = 3;
