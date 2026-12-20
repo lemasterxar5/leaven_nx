@@ -312,6 +312,8 @@ private:
     bool docked_;
 };
 
+inline void write_dump(bool game_running, std::uint64_t title_id);
+
 class MainGui : public tsl::Gui {
 public:
     explicit MainGui(const std::uint64_t title_id) : title_id_(title_id) {
@@ -406,7 +408,10 @@ public:
     }
 
     void update() override {
-        if (++tick_ % 15 != 0) {
+        if (++tick_ % 120 == 0) {
+            write_dump(true, title_id_);
+        }
+        if (tick_ % 15 != 0) {
             return;
         }
         protocol::StatusBlock status;
@@ -449,8 +454,75 @@ private:
     char status_[4][96]{};
 };
 
+// What the overlay sees of the runtime, written to the SD card each time
+// the main page opens: so a test on the console can be read afterwards.
+inline void write_dump(const bool game_running, const std::uint64_t title_id) {
+    mkdir("sdmc:/switch/lsfg-switch", 0777);
+    FILE* const file = std::fopen("sdmc:/switch/lsfg-switch/overlay-dump.txt", "wb");
+    if (file == nullptr) {
+        return;
+    }
+    const auto base = reinterpret_cast<std::uintptr_t>(shmemGetAddr(&_sharedmemory));
+    std::fprintf(file, "game_running %d title %016lX shmem 0x%lx\n", game_running ? 1 : 0, title_id,
+        static_cast<unsigned long>(base));
+    if (base != 0) {
+        const auto* const bytes = reinterpret_cast<const std::uint8_t*>(base);
+        for (std::size_t row = 0; row < 0x300; row += 32) {
+            std::fprintf(file, "%03zx:", row);
+            for (std::size_t i = 0; i < 32; ++i) {
+                std::fprintf(file, " %02x", bytes[row + i]);
+            }
+            std::fprintf(file, "\n");
+        }
+        for (std::size_t offset = 0; offset + 8 <= 0x1000; offset += 8) {
+            std::uint64_t magic;
+            std::memcpy(&magic, bytes + offset, sizeof(magic));
+            if (magic == protocol::link_magic) {
+                const auto* const block = reinterpret_cast<const protocol::LinkBlock*>(bytes + offset);
+                std::fprintf(file, "magic at 0x%zx: abi %u (want %u) size %u (want %zu) valid %d\n", offset,
+                    static_cast<unsigned>(block->abi_version), static_cast<unsigned>(protocol::abi_version),
+                    static_cast<unsigned>(block->struct_size), sizeof(protocol::LinkBlock),
+                    protocol::link_valid(*block) ? 1 : 0);
+            }
+        }
+    }
+    protocol::StatusBlock status;
+    if (read_status(status)) {
+        const std::string mode(protocol::mode_name(status.active_mode));
+        std::fprintf(file,
+            "status: state %d mode %s api %d window %ux%u fmt %u buffers %u history %u\n"
+            "real %u gen %u presented %u (milli fps) refresh %u base %u\n"
+            "gen time %u us max %u late %llu generator %ux%u render %ux%u flags 0x%x error %d checks %u fail %u\n"
+            "message '%.*s'\n",
+            static_cast<int>(status.state), mode.c_str(), static_cast<int>(status.api),
+            static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
+            static_cast<unsigned>(status.swapchain_format), static_cast<unsigned>(status.swapchain_buffers),
+            static_cast<unsigned>(status.history_valid), static_cast<unsigned>(status.real_fps_millis),
+            static_cast<unsigned>(status.generated_fps_millis), static_cast<unsigned>(status.present_fps_millis),
+            static_cast<unsigned>(status.output_refresh_hz), static_cast<unsigned>(status.base_fps),
+            static_cast<unsigned>(status.generation_time_avg_us), static_cast<unsigned>(status.generation_time_max_us),
+            static_cast<unsigned long long>(status.missed_deadlines), static_cast<unsigned>(status.generator_width),
+            static_cast<unsigned>(status.generator_height), static_cast<unsigned>(status.render_width),
+            static_cast<unsigned>(status.render_height), static_cast<unsigned>(status.flags),
+            static_cast<int>(status.last_error), static_cast<unsigned>(status.checks),
+            static_cast<unsigned>(status.check_failures), static_cast<int>(status.message_view().size()),
+            status.message_view().data());
+        std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));
+    } else {
+        std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
+    }
+    protocol::ControlBlock control;
+    if (link() != nullptr && read_block(link()->control, control)) {
+        const std::string mode(protocol::mode_name(control.mode));
+        std::fprintf(file, "control: enabled %u mode %s sequence %llu\n", static_cast<unsigned>(control.enabled),
+            mode.c_str(), static_cast<unsigned long long>(control.sequence));
+    }
+    std::fclose(file);
+}
+
 // The entries FPSLocker's main page starts with.
 inline void add_menu_entries(tsl::elm::List* const list, const bool game_running, const std::uint64_t title_id) {
+    write_dump(game_running, title_id);
     list->addItem(new tsl::elm::CategoryHeader("lsfg switch"));
     if (!game_running || link() == nullptr) {
         list->addItem(new tsl::elm::ListItem("Frame generation", game_running ? "plugin not loaded" : "no game"));
