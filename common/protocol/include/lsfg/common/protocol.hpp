@@ -150,10 +150,7 @@ struct alignas(8) ControlBlock {
 
     // renut_lsfg_height_docked / _handheld: 360-1080, 0 for max_height.
     std::uint16_t height_docked{0};
-    // Handheld: 540. Batman's GPU is at 88 % at 384 MHz and 720 lines cost
-    // 6.3 ms a frame, so the game fell under 30 real and the pairs no longer
-    // fit 60 Hz (judder). 540 lines cost about half.
-    std::uint16_t height_handheld{540};
+    std::uint16_t height_handheld{0};
     std::uint16_t max_height{720};
     std::uint16_t reserved2_{};
 
