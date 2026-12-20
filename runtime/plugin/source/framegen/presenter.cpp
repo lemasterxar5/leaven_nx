@@ -1337,7 +1337,14 @@ bool planned(const nvn::Window* const window) noexcept {
     // the history image when nothing scales or upscales in between.
     if (g_gen && !upscale && has(g_control.optimizations, protocol::opt_draw_into_history)
         && g_draw_into_history == 0 && wanted.width == static_cast<std::uint32_t>(g_game_crop.width)
-        && wanted.height == static_cast<std::uint32_t>(g_game_crop.height) && g_game_crop.x == 0 && g_game_crop.y == 0) {
+        && wanted.height == static_cast<std::uint32_t>(g_game_crop.height) && g_game_crop.x == 0 && g_game_crop.y == 0
+        // The captures are the window's size (Batman: 1920x1080, the game in
+        // its 1280x720 corner, black around). As LSFG's history its passes
+        // sampled the whole image: the pyramid and the flow saw the picture
+        // at two thirds with black right and below (ghosting, doubled HUD,
+        // the dark band at the right edge). Only when they are the crop.
+        && g_bridge.width() == static_cast<std::uint32_t>(g_game_crop.width)
+        && g_bridge.height() == static_cast<std::uint32_t>(g_game_crop.height)) {
         wait_idle();
         if (g_gen->set_history(&g_bridge.capture(0), &g_bridge.capture(1))) {
             g_draw_into_history = 1;
