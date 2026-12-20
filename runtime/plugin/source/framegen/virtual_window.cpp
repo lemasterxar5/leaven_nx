@@ -91,7 +91,7 @@ struct State {
     void* control{};
 
     std::array<std::array<std::uint64_t, max_textures>, max_game_textures> copies{};
-    std::array<int, max_game_textures> real{-1, -1};
+    std::array<int, max_game_textures> real{-1, -1, -1};
     std::uint32_t next{};
 };
 
@@ -258,7 +258,7 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     s.builder = builder;
     s.bound = false;
     s.window = nullptr;
-    s.real = {-1, -1};
+    s.real = {-1, -1, -1};
     s.next = 0;
     textures = s.own_pointers.data();
     count = s.count;

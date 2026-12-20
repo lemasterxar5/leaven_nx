@@ -339,7 +339,10 @@ enum DiagCounter : std::uint32_t {
     diag_gen_vs_cur,
     diag_prev_vs_cur,
     diag_present_call_max_us,
-    diag_count_ = 60,
+    // The longest the game's own nvnWindowAcquireTexture waited, in us, each
+    // second: a window short of textures holds the game here.
+    diag_game_acquire_max_us,
+    diag_count_ = 61,
 };
 
 struct alignas(8) DiagBlock {
@@ -357,7 +360,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 568);
+static_assert(sizeof(LinkBlock) == 576);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

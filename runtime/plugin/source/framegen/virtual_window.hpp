@@ -24,8 +24,10 @@
 
 namespace lsfg::plugin::framegen::virtual_window {
 
-inline constexpr std::uint32_t max_textures = 5;
-inline constexpr std::uint32_t max_game_textures = 2;
+inline constexpr std::uint32_t max_textures = 6;
+// Batman's window has three textures: with a limit of two the extension
+// was refused every time and the window kept three.
+inline constexpr std::uint32_t max_game_textures = 3;
 
 // From nvnWindowBuilderSetTextures. When the game gave fewer textures than
 // wanted, textures and count are set to the window's own, laid out as

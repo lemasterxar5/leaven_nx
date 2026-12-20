@@ -438,7 +438,19 @@ int window_acquire_texture(
     // renut's BeforeDraw: the present thread finishes with the window first.
     framegen::before_draw();
     const auto original = chained<WindowAcquireTexture>(Fn::window_acquire_texture);
+    const std::uint64_t asked = now();
     const int result = original(window, sync, texture_index);
+    {
+        static std::uint64_t window_start = 0;
+        static std::uint32_t worst = 0;
+        const std::uint64_t got = now();
+        worst = std::max(worst, static_cast<std::uint32_t>((got - asked) / 1000U));
+        if (got - window_start > 1'000'000'000ULL) {
+            link::set(protocol::diag_game_acquire_max_us, worst);
+            worst = 0;
+            window_start = got;
+        }
+    }
     // The game draws in one of its own textures; the window's waits for its present.
     if (result == 0 && texture_index != nullptr && framegen::virtual_window::owns(window)) {
         *texture_index = framegen::virtual_window::on_acquire(*texture_index);

@@ -560,6 +560,7 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<double>(counters[protocol::diag_gen_vs_cur]) / 100.0,
             static_cast<double>(counters[protocol::diag_prev_vs_cur]) / 100.0,
             static_cast<unsigned>(counters[protocol::diag_present_call_max_us]));
+        std::fprintf(file, "game acquire wait max %u us\n", static_cast<unsigned>(counters[protocol::diag_game_acquire_max_us]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{
