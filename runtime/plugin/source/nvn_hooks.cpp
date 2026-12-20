@@ -8,6 +8,7 @@
 #include "framegen/presenter.hpp"
 #include "framegen/virtual_window.hpp"
 #include "imports.hpp"
+#include "link.hpp"
 #include "runtime_log.hpp"
 #include "nvn_api.hpp"
 #include "observations.hpp"
@@ -52,6 +53,7 @@ enum class Fn : std::size_t {
     sync_wait,
     queue_flush,
     window_set_crop,
+    device_initialize,
     count,
 };
 
@@ -332,6 +334,7 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
     const auto original = chained<WindowInitialize>(Fn::window_initialize);
     const int result = original(window, builder);
     framegen::virtual_window::on_window(builder, window, result != 0);
+    link::count(lsfg::protocol::diag_window_inits);
 
     trace(EventKind::window_initialize, handle_of(window), static_cast<std::uint64_t>(result));
     if (result == 0) {
@@ -454,6 +457,7 @@ int window_acquire_texture(
 
 void queue_present_texture(
     Queue* const queue, Window* const window, const int texture_index) noexcept {
+    link::count(lsfg::protocol::diag_present_calls);
     const std::uint64_t tick = now();
     {
         const Observe observe;
@@ -577,6 +581,12 @@ int sync_wait(Sync* const sync, const std::uint64_t timeout_ns) noexcept {
     return result;
 }
 
+using DeviceInitialize = int (*)(Device*, const void*);
+
+// Games often look NVN's functions up without a device: the present path is
+// set up once the device exists.
+int device_initialize(Device* const device, const void* const builder) noexcept;
+
 struct Binding {
     const char* name;
     Fn function;
@@ -606,6 +616,7 @@ const std::array<Binding, static_cast<std::size_t>(Fn::count)> g_bindings{
     Binding{"nvnSyncWait", Fn::sync_wait, reinterpret_cast<void*>(&sync_wait)},
     Binding{"nvnQueueFlush", Fn::queue_flush, reinterpret_cast<void*>(&queue_flush)},
     Binding{"nvnWindowSetCrop", Fn::window_set_crop, reinterpret_cast<void*>(&window_set_crop)},
+    Binding{"nvnDeviceInitialize", Fn::device_initialize, reinterpret_cast<void*>(&device_initialize)},
 };
 
 template <typename T>
@@ -622,6 +633,7 @@ void resolve(Device* const device, const char* const name, T& out) noexcept {
 // them: what the device hands out behind this plugin (NX-FPS's hooks when
 // FPSLocker is installed, then the driver).
 void configure_present_path(Device* const device) noexcept {
+    link::count(lsfg::protocol::diag_present_path_set);
     const auto get = [device](const char* const name) noexcept { return g_proc_address(device, name); };
     framegen::NvnProcs procs;
     procs.device = device;
@@ -693,10 +705,24 @@ void resolve_queries(Device* const device) noexcept {
     configure_present_path(device);
 }
 
+int device_initialize(Device* const device, const void* const builder) noexcept {
+    const auto original = chained<DeviceInitialize>(Fn::device_initialize);
+    const int result = original(device, builder);
+    link::count(lsfg::protocol::diag_device_initialized);
+    if (result != 0 && device != nullptr && !g_queries.attempted) {
+        resolve_queries(device);
+    }
+    return result;
+}
+
 void* device_get_proc_address(Device* const device, const char* const name) noexcept {
     void* const address = g_proc_address(device, name);
     if (name == nullptr) {
         return address;
+    }
+    link::count(lsfg::protocol::diag_proc_lookups);
+    if (device == nullptr) {
+        link::count(lsfg::protocol::diag_null_device_lookups);
     }
 
     if (!g_queries.attempted && device != nullptr) {
@@ -720,6 +746,7 @@ void* device_get_proc_address(Device* const device, const char* const name) noex
             slot = address;
         }
         trace(EventKind::device_get_proc_address, handle_of(device), handle_of(address));
+        link::count(lsfg::protocol::diag_functions_hooked);
         return binding.hook;
     }
 
@@ -729,6 +756,7 @@ void* device_get_proc_address(Device* const device, const char* const name) noex
 void* bootstrap_loader(const char* const name) noexcept {
     void* const address = g_bootstrap(name);
     g_engaged.store(true, std::memory_order_release);
+    link::count(lsfg::protocol::diag_bootstrap_calls);
 
     if (name == nullptr || address == nullptr || std::strcmp(name, proc_address_name) != 0) {
         return address;
@@ -737,6 +765,7 @@ void* bootstrap_loader(const char* const name) noexcept {
     g_proc_address = reinterpret_cast<DeviceGetProcAddress>(address);
     trace(EventKind::bootstrap_loader, 0, handle_of(address));
     runtime_log::line("lsfg switch: the game asked NVN for its functions, hooks engaged");
+    link::count(lsfg::protocol::diag_proc_address_hooked);
     return reinterpret_cast<void*>(&device_get_proc_address);
 }
 

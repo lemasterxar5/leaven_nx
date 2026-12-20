@@ -24,4 +24,8 @@ void seed_control(const protocol::ControlBlock& control) noexcept;
 // Publishes the runtime's status with the seqlock the overlay expects.
 void write_status(const protocol::StatusBlock& status) noexcept;
 
+// The overlay's diagnostic counters: no lock, any thread.
+void count(protocol::DiagCounter counter, std::uint32_t amount = 1) noexcept;
+void set(protocol::DiagCounter counter, std::uint32_t value) noexcept;
+
 } // namespace lsfg::plugin::link

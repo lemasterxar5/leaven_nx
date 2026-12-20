@@ -117,4 +117,16 @@ void write_status(const protocol::StatusBlock& status) noexcept {
     sequence.store((at | 1U) + 1U, std::memory_order_release);
 }
 
+void count(const protocol::DiagCounter counter, const std::uint32_t amount) noexcept {
+    if (g_link != nullptr && counter < protocol::diag_count_) {
+        std::atomic_ref<std::uint32_t>{g_link->diag.counters[counter]}.fetch_add(amount, std::memory_order_relaxed);
+    }
+}
+
+void set(const protocol::DiagCounter counter, const std::uint32_t value) noexcept {
+    if (g_link != nullptr && counter < protocol::diag_count_) {
+        std::atomic_ref<std::uint32_t>{g_link->diag.counters[counter]}.store(value, std::memory_order_relaxed);
+    }
+}
+
 } // namespace lsfg::plugin::link

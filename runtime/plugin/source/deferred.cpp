@@ -12,6 +12,8 @@
 #include <useful.h>
 
 #include <array>
+#include "link.hpp"
+
 #include <atomic>
 #include <cstdint>
 
@@ -112,6 +114,7 @@ bool fired() noexcept {
 extern "C" void* lsfg_plugin_deferred_enter(const std::uint32_t index) {
     bool expected = false;
     if (g_fired.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+        link::set(lsfg::protocol::diag_install_trigger, index + 1U);
         for (Trigger& trigger : g_triggers) {
             if (!trigger.sites.empty()) {
                 imports::redirect(trigger.sites, trigger.original);

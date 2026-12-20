@@ -263,17 +263,52 @@ struct alignas(8) ReportBlock {
 // it back to even (sequence_is_stable).
 inline constexpr std::uint64_t link_magic = 0x4843'5753'4746'534cULL;  // "LSFGSWCH"
 
+// How far the runtime got, counted from the game's own threads: written
+// without a lock, read by the overlay to show where generation stops.
+enum DiagCounter : std::uint32_t {
+    diag_install_trigger,       // 1 + the deferred trigger that installed the hooks
+    diag_install_result,        // 1 + the ErrorCode of the install
+    diag_bootstrap_calls,       // nvnBootstrapLoader calls through the hook
+    diag_proc_address_hooked,   // nvnDeviceGetProcAddress handed out as ours
+    diag_proc_lookups,          // names looked up through it
+    diag_functions_hooked,      // of them, hooked
+    diag_null_device_lookups,   // looked up without a device
+    diag_device_initialized,    // nvnDeviceInitialize through the hook
+    diag_present_path_set,      // configure_present_path ran
+    diag_configured,            // 1 the present path is complete, 2 it is not
+    diag_missing_procs,         // bit per missing function of the present path
+    diag_window_inits,          // nvnWindowInitialize through the hook
+    diag_swapchain_maps,        // on_swapchain calls
+    diag_map_valid,             // 1 the last map was usable, 2 it was not
+    diag_present_calls,         // nvnQueuePresentTexture through the hook
+    diag_planned_calls,         // presents that reached planned()
+    diag_planned_unconfigured,  // turned away: present path not configured
+    diag_planned_no_map,        // turned away: no usable swapchain map
+    diag_planned_other_window,  // turned away: another window
+    diag_frames_submitted,      // frames handed to the worker
+    diag_builds_ok,
+    diag_builds_failed,
+    diag_generated_presents,
+    diag_publishes,
+    diag_count_ = 28,
+};
+
+struct alignas(8) DiagBlock {
+    std::array<std::uint32_t, diag_count_> counters{};
+};
+
 struct alignas(8) LinkBlock {
     std::uint64_t magic{};
     std::uint32_t abi_version{};
     std::uint32_t struct_size{};
     ControlBlock control{};
     StatusBlock status{};
+    DiagBlock diag{};
 };
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 328);
+static_assert(sizeof(LinkBlock) == 440);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

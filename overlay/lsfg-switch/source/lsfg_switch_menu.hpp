@@ -511,6 +511,24 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
     } else {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
     }
+    if (protocol::LinkBlock* const block = link(); block != nullptr) {
+        static constexpr const char* names[] = {"install_trigger (1 vi, 2 rom cache, 3 mount rom)",
+            "install_result (1 ok)", "bootstrap_calls", "proc_address_hooked", "proc_lookups", "functions_hooked",
+            "null_device_lookups", "device_initialized", "present_path_set", "configured (1 yes, 2 no)",
+            "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
+            "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
+            "builds_ok", "builds_failed", "generated_presents", "publishes"};
+        std::fprintf(file, "diagnostics:\n");
+        for (std::size_t index = 0; index < std::size(names); ++index) {
+            const std::uint32_t value
+                = std::atomic_ref<std::uint32_t>{block->diag.counters[index]}.load(std::memory_order_relaxed);
+            if (index == protocol::diag_missing_procs) {
+                std::fprintf(file, "  %-28s 0x%08x\n", names[index], static_cast<unsigned>(value));
+            } else {
+                std::fprintf(file, "  %-28s %u\n", names[index], static_cast<unsigned>(value));
+            }
+        }
+    }
     protocol::ControlBlock control;
     if (link() != nullptr && read_block(link()->control, control)) {
         const std::string mode(protocol::mode_name(control.mode));

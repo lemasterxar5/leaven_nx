@@ -262,6 +262,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     g_built = wanted;
     g_build_ok = true;
     g_failure = "";
+    link::count(protocol::diag_builds_ok);
 }
 
 void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
@@ -477,6 +478,7 @@ void run_frame(const Frame& frame) noexcept {
             submit_nvn(frame.queue, g_bridge.present_from(index, static_cast<std::uint32_t>(target)), false);
             present_texture(frame.queue, frame.window, target);
             g_generated_presents.fetch_add(1, std::memory_order_relaxed);
+            link::count(protocol::diag_generated_presents);
         }
     }
     if (frame.upscale) {
@@ -504,6 +506,9 @@ void worker(void*) {
 
         if (build_now) {
             build(wanted, generation, map, crop);
+            if (!g_build_ok) {
+                link::count(protocol::diag_builds_failed);
+            }
         }
         if (frame_now) {
             if (g_build_ok) {
@@ -711,6 +716,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     std::memcpy(status.message.data(), g_failure, length);
     status.message_size = static_cast<std::uint16_t>(length);
     link::write_status(status);
+    link::count(protocol::diag_publishes);
     log_status(status, build);
 }
 
@@ -776,6 +782,26 @@ void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
     if (!g_configured) {
         g_failure = "the game's NVN lacks a function the present path needs";
     }
+    {
+        const void* const pieces[] = {chain.acquire ? reinterpret_cast<const void*>(chain.acquire) : nullptr,
+            chain.present ? reinterpret_cast<const void*>(chain.present) : nullptr,
+            chain.submit ? reinterpret_cast<const void*>(chain.submit) : nullptr,
+            chain.fence_sync ? reinterpret_cast<const void*>(chain.fence_sync) : nullptr,
+            chain.sync_wait ? reinterpret_cast<const void*>(chain.sync_wait) : nullptr,
+            chain.set_interval ? reinterpret_cast<const void*>(chain.set_interval) : nullptr, chain.queue_flush,
+            chain.window_set_crop};
+        std::uint32_t missing = procs.complete() ? 0U : 1U << 31;
+        for (std::uint32_t index = 0; index < std::size(pieces); ++index) {
+            if (pieces[index] == nullptr) {
+                missing |= 1U << index;
+            }
+        }
+        if (!g_thread_started) {
+            missing |= 1U << 30;
+        }
+        link::set(protocol::diag_missing_procs, missing);
+        link::set(protocol::diag_configured, g_configured ? 1U : 2U);
+    }
 }
 
 void on_swapchain(const instrument::SwapchainMap& map) noexcept {
@@ -785,6 +811,8 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
     wait_idle();
     g_map = map;
     g_map_valid = map.complete() && map.uniform;
+    link::count(protocol::diag_swapchain_maps);
+    link::set(protocol::diag_map_valid, g_map_valid ? 1U : 2U);
     ++g_map_generation;
     g_crop_seen = false;
     g_game_crop = CropRect{0, 0, static_cast<std::int32_t>(map.textures[0].width),
@@ -813,7 +841,19 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
 }
 
 bool planned(const nvn::Window* const window) noexcept {
+    link::count(protocol::diag_planned_calls);
     if (!g_configured || !g_map_valid || g_map.window != reinterpret_cast<std::uint64_t>(window)) {
+        link::count(!g_configured ? protocol::diag_planned_unconfigured
+                : !g_map_valid    ? protocol::diag_planned_no_map
+                                  : protocol::diag_planned_other_window);
+        // Still say why to the overlay, now and then.
+        static std::uint32_t turned_away = 0;
+        if (turned_away++ % 60 == 0) {
+            if (g_configured && !g_map_valid) {
+                g_failure = "the game's window was not seen being created";
+            }
+            publish(GenerationMode::off, Build{}, false);
+        }
         return false;
     }
     read_control();
@@ -987,6 +1027,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     g_frame = frame;
     g_frame_pending = true;
     g_busy = true;
+    link::count(protocol::diag_frames_submitted);
     condvarWakeAll(&g_wake);
     mutexUnlock(&g_state_lock);
 }
