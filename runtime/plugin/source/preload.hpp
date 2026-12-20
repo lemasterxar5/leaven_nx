@@ -1,0 +1,45 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// The shader caches, read into memory in the plugin's main. Once the game
+// runs the plugin cannot reach the SD card: a game such as Batman holds
+// every session its process may have, so no session to SaltySD can be
+// opened (OutOfResource, 0x10801). In main SaltyNX's core still holds its
+// own, and reads every cache directory with it into memory set aside from
+// the heap (SaltySDCore_ReserveMemory). A Scope then serves them as an
+// "sdmc:" device, read-only, so the cache store reads them unchanged.
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace lsfg::plugin::preload {
+
+// From main, before the game: reads the caches. Allocates nothing from the
+// plugin's heap (a few KiB in main). Returns the files read.
+unsigned load() noexcept;
+
+[[nodiscard]] bool loaded() noexcept;
+[[nodiscard]] std::size_t bytes() noexcept;
+
+// The directories read under root ("sdmc:/..."), by name.
+[[nodiscard]] std::vector<std::string> directories(const char* root);
+
+class Scope {
+public:
+    Scope() noexcept;
+    ~Scope();
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+
+    [[nodiscard]] bool ready() const noexcept {
+        return ready_;
+    }
+
+private:
+    bool ready_{};
+};
+
+} // namespace lsfg::plugin::preload

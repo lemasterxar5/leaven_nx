@@ -534,6 +534,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(counters[protocol::diag_sd_last_open_result]),
             static_cast<unsigned>(counters[protocol::diag_spare_state]),
             static_cast<unsigned>(counters[protocol::diag_spare_result]));
+        std::fprintf(file, "preload: %u files, %u KiB\n",
+            static_cast<unsigned>(counters[protocol::diag_preload_files]),
+            static_cast<unsigned>(counters[protocol::diag_preload_kib]));
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

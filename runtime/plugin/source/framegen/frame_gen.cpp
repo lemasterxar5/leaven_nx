@@ -8,10 +8,12 @@
 #include <lsfg/common/dksh.hpp>
 #include <lsfg/common/policy.hpp>
 
+#include "../preload.hpp"
 #include "../sd_card.hpp"
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
 #include <span>
 
 namespace lsfg::plugin::framegen {
@@ -128,16 +130,25 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     // then one for this network at another flow: the modules are the same.
     ErrorCode read = ErrorCode::cache_missing;
     {
-        const sd_card::Scope sd;
-        if (!sd.ready()) {
-            return fail(ErrorCode::cache_missing, "the SD card is not reachable through SaltyNX");
+        // The caches read into memory before the game ran; the SD card
+        // through SaltyNX only when none was read (a game that leaves a
+        // session free).
+        const preload::Scope memory;
+        const bool from_memory = memory.ready();
+        std::optional<sd_card::Scope> sd;
+        if (!from_memory) {
+            sd.emplace();
+            if (!sd->ready()) {
+                return fail(ErrorCode::cache_missing,
+                    "no shader cache was read at game start, and the SD card is not reachable through SaltyNX");
+            }
         }
         std::vector<std::string> candidates;
         for (const std::string& directory : policy::cache_directories(config.performance)) {
             candidates.push_back(directory);
         }
         for (const char* const root : {"sdmc:/switch/lsfg-switch/cache", "sdmc:/switch/lsfg-nx/cache"}) {
-            for (const std::string& name : sd_card::directories(root)) {
+            for (const std::string& name : from_memory ? preload::directories(root) : sd_card::directories(root)) {
                 candidates.push_back(std::string(root).append("/").append(name));
             }
         }
