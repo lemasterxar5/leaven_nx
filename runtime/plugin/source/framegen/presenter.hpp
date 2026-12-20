@@ -31,6 +31,7 @@ struct NvnChain {
     nvn::SyncWait sync_wait{};
     nvn::WindowSetPresentInterval set_interval{};
     void* queue_flush{};
+    void* queue_wait_sync{};  // nvnQueueWaitSync: the GPU waits, not the game's thread
     void* window_set_crop{};
 };
 

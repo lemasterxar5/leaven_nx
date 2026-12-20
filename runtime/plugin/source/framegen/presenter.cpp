@@ -681,7 +681,14 @@ void finish_frame_body() noexcept {
                 }
             }
             stage(15);
-            if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
+            // The texture is free once the display lets it go, up to two
+            // refreshes from now. Waiting for that on the CPU held the
+            // game's thread up to 28 ms (every real frame over 40 ms had
+            // it); the queue waits instead, ahead of the copy and present.
+            if (g_chain.queue_wait_sync != nullptr) {
+                using QueueWaitSync = int (*)(nvn::Queue*, const nvn::Sync*);
+                reinterpret_cast<QueueWaitSync>(g_chain.queue_wait_sync)(frame.queue, acquire_sync.as<nvn::Sync>());
+            } else if (!gpu_wait(acquire_sync.as<nvn::Sync>())) {
                 break;
             }
             stage(16);
