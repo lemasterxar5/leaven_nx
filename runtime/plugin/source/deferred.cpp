@@ -34,6 +34,9 @@ namespace {
 struct Trigger {
     const char* symbol;
     void (*thunk)();
+    // Only the calls (jump slots): the SDK also takes nnMain's address as
+    // data, to find the game's module, and that must stay nnMain's own.
+    bool calls_only{};
     imports::Sites sites{};
     void* original{};
 };
@@ -49,7 +52,7 @@ std::array<Trigger, 4> g_triggers{
     Trigger{"_ZN2nn2vi10InitializeEv", &lsfg_plugin_deferred_thunk_0},
     Trigger{"_ZN2nn2fs23QueryMountRomCacheSizeEPm", &lsfg_plugin_deferred_thunk_1},
     Trigger{"_ZN2nn2fs8MountRomEPKcPvm", &lsfg_plugin_deferred_thunk_2},
-    Trigger{"nnMain", &lsfg_plugin_deferred_thunk_3},
+    Trigger{"nnMain", &lsfg_plugin_deferred_thunk_3, true},
 };
 
 std::atomic<bool> g_fired{false};
@@ -63,6 +66,17 @@ bool arm(const Callback callback) noexcept {
     bool armed = false;
     for (Trigger& trigger : g_triggers) {
         trigger.sites = imports::find(trigger.symbol);
+        if (trigger.calls_only) {
+            imports::Sites calls{};
+            for (std::size_t index = 0; index < trigger.sites.count; ++index) {
+                if (trigger.sites.entries[index].kind == imports::RelocationKind::jump_slot) {
+                    calls.entries[calls.count++] = trigger.sites.entries[index];
+                    ++calls.jump_slot;
+                }
+            }
+            calls.overflow = trigger.sites.overflow;
+            trigger.sites = calls;
+        }
         if (trigger.sites.empty()) {
             SaltySDCore_printf("lsfg-nx: %s is not imported here\n", trigger.symbol);
             continue;
