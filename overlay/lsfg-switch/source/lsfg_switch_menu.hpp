@@ -364,6 +364,11 @@ public:
             g_control.max_generation_time_us = next_of(g_control.max_generation_time_us, limits);
         }));
         list->addItem(toggle_item("Emergency bypass", g_control.emergency_bypass));
+        // renut_lsfg_check: one frame's chain twice, compared byte for byte.
+        list->addItem(cycle_item("A/B check", [] { return number_or(g_control.check_period_s, "Off") + (g_control.check_period_s != 0 ? " s" : ""); }, [] {
+            static constexpr std::uint16_t periods[] = {0, 5, 10, 30};
+            g_control.check_period_s = next_of(g_control.check_period_s, periods);
+        }));
 
         list->addItem(new tsl::elm::CategoryHeader("More"));
         auto* const optimizations = new tsl::elm::ListItem("Optimisations");
@@ -415,11 +420,16 @@ public:
         std::snprintf(status_[1], sizeof(status_[1]), "Real %.1f fps  presented %.1f fps  %u Hz",
             static_cast<double>(status.real_fps_millis) / 1000.0, static_cast<double>(status.present_fps_millis) / 1000.0,
             static_cast<unsigned>(status.output_refresh_hz));
-        std::snprintf(status_[2], sizeof(status_[2]), "Gen %u.%02u ms (max %u.%02u) at %ux%u, %u barriers",
+        std::snprintf(status_[2], sizeof(status_[2]), "Gen %u.%02u ms (max %u.%02u) at %ux%u, %u barriers%s",
             status.generation_time_avg_us / 1000U, (status.generation_time_avg_us % 1000U) / 10U,
             status.generation_time_max_us / 1000U, (status.generation_time_max_us % 1000U) / 10U,
             static_cast<unsigned>(status.generator_width), static_cast<unsigned>(status.generator_height),
-            static_cast<unsigned>(status.barriers_per_frame));
+            static_cast<unsigned>(status.barriers_per_frame), "");
+        if (status.checks != 0) {
+            const std::size_t used = std::strlen(status_[2]);
+            std::snprintf(status_[2] + used, sizeof(status_[2]) - used, ", A/B %u/%u same",
+                static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
+        }
         if ((status.flags & protocol::status_upscale_active) != 0) {
             std::snprintf(status_[3], sizeof(status_[3]), "%s from %ux%u, %u.%02u ms", protocol::filter_name(status.upscale_filter),
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),

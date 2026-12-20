@@ -74,6 +74,7 @@ struct Frame {
     float sharpness{};
     float flat{};
     std::uint32_t max_generation_us{};
+    bool check{};  // renut_lsfg_check on this frame
 };
 
 NvnProcs g_procs{};
@@ -135,6 +136,13 @@ std::atomic<std::uint32_t> g_gen_time_us{};
 std::atomic<std::uint32_t> g_gen_time_max_us{};
 std::atomic<std::uint32_t> g_upscale_time_us{};
 std::atomic<std::uint64_t> g_missed{};
+// renut_lsfg_check: read-backs and their counts.
+std::unique_ptr<Block> g_check_block;
+std::uint32_t g_check_bytes{};
+std::unique_ptr<OwnImage> g_check_input;
+std::atomic<std::uint32_t> g_checks{};
+std::atomic<std::uint32_t> g_check_failures{};
+std::uint64_t g_next_check_ns{};
 std::atomic<bool> g_history_valid{};
 
 [[nodiscard]] std::uint64_t now_ns() noexcept {
@@ -267,6 +275,43 @@ void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool 
     unlock_queue();
 }
 
+// renut_lsfg_check: an image's texels into the check block.
+void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t width, const std::uint32_t height,
+    const std::uint32_t offset) noexcept {
+    DkImageView view;
+    dkImageViewDefaults(&view, &image);
+    const DkImageRect rect{0, 0, 0, width, height, 1};
+    const DkCopyBuf destination{g_check_block->gpu() + offset, width * 4U, width * height * 4U};
+    dkCmdBufCopyImageToBuffer(commands, &view, &rect, &destination, 0);
+}
+
+[[nodiscard]] bool prepare_check(const GenConfig& config) noexcept {
+    // Generated as the options have it and as the graph's order gives it, then
+    // the generator's input through the blit and through a draw.
+    const std::uint32_t texels = config.width * config.height * 4U;
+    const std::uint32_t bytes = 4U * texels;
+    if (!g_check_block || g_check_bytes != bytes) {
+        g_check_block = std::make_unique<Block>();
+        if (!g_check_block->create(g_gpu.device(), bytes, DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached)) {
+            g_check_block.reset();
+            return false;
+        }
+        g_check_bytes = bytes;
+    }
+    if (!g_check_input || g_check_input->width() != config.width || g_check_input->height() != config.height) {
+        g_check_input = std::make_unique<OwnImage>();
+        if (!g_check_input->create(g_gpu.device(), config.width, config.height)) {
+            g_check_input.reset();
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] bool same_bytes(const std::uint8_t* const a, const std::uint8_t* const b, const std::size_t size) noexcept {
+    return std::memcmp(a, b, size) == 0;
+}
+
 void run_frame(const Frame& frame) noexcept {
     const auto texture = static_cast<std::uint32_t>(frame.texture);
     const std::uint32_t opts = frame.optimizations;
@@ -299,6 +344,8 @@ void run_frame(const Frame& frame) noexcept {
     }
 
     bool shown = false;
+    bool checking = false;
+    bool checked_input = false;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
         g_gpu.timestamp(commands, 2);
@@ -319,6 +366,34 @@ void run_frame(const Frame& frame) noexcept {
         gen->dispatches(commands, gen->phase(), record);
         if (!has(opts, protocol::opt_one_closing_barrier)) {
             gen->end(commands);
+        }
+        // renut_lsfg_check: the phase once more as the graph's order gives it,
+        // with every barrier and flush. The chain's only state from frame to
+        // frame is in images this run rewrites with the same texels, so the two
+        // generated frames must be the same bytes; so must the input drawn
+        // and blitted when the blit made it.
+        checking = frame.check && gen->ready() && !record.prepass_only && prepare_check(config);
+        checked_input = checking && g_draw_into_history == 0 && has(opts, protocol::opt_blit_copies);
+        if (checking) {
+            const std::uint32_t texels = config.width * config.height * 4U;
+            if (has(opts, protocol::opt_one_closing_barrier)) {
+                gen->end(commands);
+            }
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+            read_back(commands, gen->generated(0), config.width, config.height, 0);
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+            gen->begin(commands, true);
+            gen->dispatches(commands, gen->phase(), RecordOptions{});
+            gen->end(commands);
+            read_back(commands, gen->generated(0), config.width, config.height, texels);
+            if (checked_input) {
+                g_gpu.draw(commands, *real, real_rect, real_width, real_height, g_check_input->image(), config.width,
+                    config.height);
+                dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+                read_back(commands, gen->input(), config.width, config.height, 2U * texels);
+                read_back(commands, g_check_input->image(), config.width, config.height, 3U * texels);
+            }
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_L2Cache);
         }
         const bool valid = gen->advance() && !record.prepass_only;
         g_history_valid.store(valid, std::memory_order_relaxed);
@@ -359,6 +434,19 @@ void run_frame(const Frame& frame) noexcept {
         if (frame.max_generation_us != 0 && us > frame.max_generation_us) {
             g_missed.fetch_add(1, std::memory_order_relaxed);
             shown = false;
+        }
+    }
+    if (checking) {
+        // The submit waited: the read-backs are in memory.
+        const GenConfig& config = gen->config();
+        const std::size_t size = std::size_t{config.width} * config.height * 4U;
+        armDCacheFlush(g_check_block->cpu(), g_check_bytes);
+        const auto* const bytes = static_cast<const std::uint8_t*>(g_check_block->cpu());
+        const bool same = same_bytes(bytes, bytes + size, size)
+            && (!checked_input || same_bytes(bytes + 2U * size, bytes + 3U * size, size));
+        g_checks.fetch_add(1, std::memory_order_relaxed);
+        if (!same) {
+            g_check_failures.fetch_add(1, std::memory_order_relaxed);
         }
     }
     if (frame.upscale) {
@@ -503,6 +591,8 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.generation_time_avg_us = g_gen_time_us.load();
     status.generation_time_max_us = g_gen_time_max_us.load();
     status.missed_deadlines = g_missed.load();
+    status.checks = g_checks.load(std::memory_order_relaxed);
+    status.check_failures = g_check_failures.load(std::memory_order_relaxed);
     status.history_valid = g_history_valid.load() ? 1 : 0;
     status.active_mode = mode;
     status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
@@ -796,6 +886,10 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     frame.flat = milli(settings.flat_milli);
     frame.max_generation_us = g_control.max_generation_time_us;
     frame.show_generated = g_control.emergency_bypass == 0;
+    if (g_control.check_period_s != 0 && frame.generate && now >= g_next_check_ns) {
+        frame.check = true;
+        g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;
+    }
 
     mutexLock(&g_state_lock);
     g_frame = frame;
