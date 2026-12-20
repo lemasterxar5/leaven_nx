@@ -34,11 +34,39 @@ Leyenda: [x] hecho y verificado en PC · [~] código escrito, falta verificar en
       multiplicador, Auto con media de 1,5 s, permanencia de 1 s e histéresis, tamaño del generador y ritmo de renut.
       Tests: `lsfg_policy_tests`.
 
+## Camino de present (fases 1-3 en consola)
+- [~] Puente NVN ↔ deko3d (`framegen/nvn_bridge.cpp`): la ventana del juego es comprimible y sin acceso de CPU, así
+      que el NVN del juego copia a imágenes lineales propias que deko3d mapea. Valores de NVN deducidos.
+- [~] Hilo de presentación propio (`framegen/presenter.cpp`): `planned`, `active`, `drain`, `submit_frame`,
+      `before_draw`; intervalo 1 y drain en reconstrucción del swapchain, HOME, dock y cambio de modo.
+- [~] N generados para x3/x4 sobre la cadena con ondas (41 barreras).
+- [~] Ventana virtual (`framegen/virtual_window.cpp`) para juegos con menos texturas de las necesarias (Paper Mario
+      tiene 2): texturas propias al crear la ventana si el perfil activa la generación.
+- [~] Caché de shaders leída por el servicio de ficheros de SaltyNX (`sd_card.cpp`), buscando la caché de la app
+      prepare por red y flow.
+- [~] Comprobación A/B byte a byte (`renut_lsfg_check`) con periodo desde el overlay.
+- [ ] Volcado de tiempos por pasada (`renut_lsfg_profile_passes`): solo se publican cadena y Mako.
+- [ ] FSR1: cae a bilineal.
+- [ ] Juegos Vulkan.
+
 ## Fase 4: FPSLocker
-- [ ] Limitador y Display Sync en el plugin; desbloqueo de 120 Hz en el overlay.
+- [~] Limitador: el plugin escribe FPS objetivo y Display Sync en el bloque de NX-FPS (offsets empaquetados,
+      comprobados contra SaltyNX 1.9.0 y eb78f4b) y pone el refresco con los comandos 10/11 de SaltyNX.
+- [x] Overlay `lsfg switch.ovl` = FPSLocker 3.5.1 parcheado + páginas de lsfg switch; compila (1,4 MB).
+- [x] Parche sin bloqueo de 120 Hz en el overlay y en SaltyNX; SaltyNX parcheado compila (`LSFG_BUILD_SALTYNX`).
+- [~] Detección de sys-dock en OLED.
 
 ## Fase 5: Mako
-- [ ] Shader de cómputo (8 muestras, FP16, salida temprana en zonas planas), test aritmético, integración.
+- [x] Shaders `mako_fast`, `mako_fp16` (uam con H2OP) y bilineal; test aritmético en PC.
+- [~] Integración: crop de `nvnWindowSetCrop`, con LSFG apagado y encendido.
 
 ## Fase 6: overlay, perfiles, README
-- [ ] Overlay Ultrahand fusionado, perfiles ampliados, README en español, THIRD_PARTY_NOTICES.md.
+- [x] Perfiles ampliados ([lsfg], [upscale], `window_textures`), guardado que conserva [title]/[builds]/[presentation]
+      (tests en PC).
+- [x] README en español, THIRD_PARTY_NOTICES.md, docs/perf.md (método; sin cifras medidas).
+- [x] Paquete SD (`sd-package`) sin Lossless.dll ni caché.
+- [ ] Nada publicado: sin remoto, sin push, sin release (a petición del usuario).
+
+## Pendiente que requiere consola
+Todo lo marcado [~], las cifras de `docs/perf.md`, los criterios de 60/90/120 Hz con el frameskip tester, HOME /
+suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 quedan activadas.

@@ -11,27 +11,36 @@ Fuente: `third_party/renut` en `4618885d`. Archivos recorridos:
   `8f48c3d5` (port 904-905, alturas por modo), `4e9d85c2` (port 750, baja latencia en 30 x2),
   `7b347fc3` (port 742, baja latencia), `1b8b23c8`/`a1c2aec3` (ports 732-733, caché compartida)
 
-Estado: **portada** = código en este repo; **verificada en PC** = test de host que pasa;
-**consola** = medido en hardware (pendiente en todas: no hay consola en este entorno, ver `docs/perf.md`).
+Estado: **activa** = código en el camino de present de este repo; **inherente** = el diseño de lsfg switch ya no
+hace el trabajo que la optimización quitaba (se conserva el bit para el A/B, sin efecto); **pendiente** = aún sin
+código. Nada está medido en consola todavía (no hay consola en este entorno; método en `docs/perf.md`).
+
+### Por qué algunas son inherentes
+
+renut presenta desde sus propias imágenes de swapchain de deko3d. En NVN la ventana es del juego y su pool suele ser
+`CPU_NO_ACCESS | COMPRESSIBLE` (0xa1 en Paper Mario), así que deko3d no puede leerla con su propio mapeo sin las
+comptags del juego. lsfg switch usa un **puente NVN** (`runtime/plugin/source/framegen/nvn_bridge.cpp`): el NVN del
+juego copia la textura de ventana a imágenes RGBA8 lineales en memoria propia que deko3d también mapea, y las salidas de
+vuelta. El frame real se presenta **en su propia textura**, sin copia: eso cubre lo que quitaban 641, 642 y 652.
 
 ## Tabla principal
 
-| # | Clave renut | A/B | Qué hace | Dónde va en lsfg switch | Opción (`ControlBlock.optimizations`) | Estado |
+| # | Clave renut | A/B | Qué hace | Dónde en lsfg switch | Opción | Estado |
 |---|---|---|---|---|---|---|
-| 1 | `renut_lsfg_waves` | 640 | Ondas de dispatches según lecturas/escrituras; una barrera entre ondas; invalida la caché de texturas solo si la onda muestrea algo escrito desde la última invalidación. 84 → 41 barreras por frame generado. | `runtime/backend/include/lsfg/backend/order.hpp`, `Executor::record_chain` | `opt_waves` | portada, verificada en PC |
-| 2 | `renut_lsfg_performance` | — | Red Performance de LSFG. | `graph::Config::performance` (preset) | `QualityPreset` | portada |
-| 3 | `renut_lsfg_flow` | — | Flujo a 1/N (`flow_denominator` 1, 2, 4). | `graph::Config::flow_denominator` | `flow_denominator` | portada |
-| 4 | `renut_lsfg_direct_out` | 641 | La última pasada escribe el generado en la imagen que se presenta (descriptor extra, `SetOutputs`). Solo con un generado por frame en renut; aquí, un descriptor por generado. | `runtime/plugin/source/framegen/frame_gen.cpp` | `opt_direct_out` | portada |
-| 5 | `renut_lsfg_real_from_history` | 642 | El frame real se presenta desde la imagen de historial, sin segunda copia. | `framegen/presenter.cpp` | `opt_real_from_history` | portada |
-| 6 | `renut_lsfg_scale_at_present` | 649 | Generador por debajo de la salida: el blit del present escala directo al swapchain. | `framegen/presenter.cpp` | `opt_scale_at_present` | portada |
-| 7 | `renut_lsfg_draw_into_history` | 650 | La imagen que pinta el juego **es** el historial (en NVN: la textura de ventana se usa como historial o se copia una sola vez). Requiere 5. | `framegen/presenter.cpp` | `opt_draw_into_history` | portada |
-| 8 | `renut_lsfg_draw_into_slot` | 652 | Dock: dos imágenes propias que no se tocan durante dos frames; el real se presenta desde ahí. | `framegen/presenter.cpp` | `opt_draw_into_slot` | portada |
-| 9 | `renut_lsfg_blit_copies` | 653 | Copias mismo formato/tamaño con el blit 2D sin filtro en lugar del copy engine (0,40 vs 0,57 ms a 720p). | `framegen/gpu_ops.cpp` | `opt_blit_copies` | portada |
-| 10 | `renut_lsfg_low_latency` | — | El limitador del juego (FPSLocker al final del swap) retiene los reales a la base; solo con el generador activo. | `framegen/presenter.cpp` + `limiter/` | `low_latency` | portada |
-| 11 | `renut_lsfg_max_height`, `_height_docked`, `_height_handheld` | — | Generador a N líneas como máximo (360-1080), ancho par proporcional; 0 = `max_height`. | `framegen/generator_size.hpp` | `height_docked`, `height_handheld` | portada, verificada en PC |
-| 12 | `renut_lsfg_profile`, `renut_lsfg_profile_passes` | — | Timestamps de GPU por parte (copias, cadena, salida, copias del present) y por pasada (barrera + timestamp tras cada dispatch). | `framegen/profiler.cpp` | `profile_period_s`, `opt_profile_passes` | portada |
-| 13 | `renut_lsfg_folder` | — | Caché en `sdmc:/config/lsfg/Cache/Deko3D/{Performance,Quality}` primero y luego la carpeta propia. | `framegen/cache_dirs.hpp` | — (ruta fija + respaldo) | portada, verificada en PC |
-| 14 | `renut_lsfg_check` | — | Corre la cadena dos veces (con y sin las opciones) y compara byte a byte el generado y el real presentado. | `framegen/check.cpp` | `check_period_s` | portada |
+| 1 | `renut_lsfg_waves` | 640 | Ondas de dispatches; una barrera entre ondas; invalida texturas solo si la onda lee algo escrito. 84 → 41 barreras (x2), 141 → 41 (x3), 198 → 41 (x4). | `runtime/backend/src/order.cpp`, `FrameGen::dispatches` | `opt_waves` | activa, igualdad de resultado verificada en PC (`lsfg_order_tests`) |
+| 2 | `renut_lsfg_performance` | — | Red Performance de LSFG. | `graph::Config::performance` | `preset` | activa |
+| 3 | `renut_lsfg_flow` | — | Flujo a 1/N (1, 2, 4). | `graph::Config::flow_denominator` | `flow_denominator` | activa |
+| 4 | `renut_lsfg_direct_out` | 641 | La última pasada escribe en la imagen que se presenta. | `FrameGen::set_outputs` (un descriptor por slot y generado) | `opt_direct_out` | inherente: las salidas del puente son lineales y no admiten load/store; el generado se dibuja escalado en una sola pasada |
+| 5 | `renut_lsfg_real_from_history` | 642 | El real se presenta desde el historial, sin segunda copia. | — | `opt_real_from_history` | inherente: el real se presenta en su textura |
+| 6 | `renut_lsfg_scale_at_present` | 649 | El blit del present escala directo al swapchain. | `run_frame`: generado → salida a tamaño de ventana en un draw/blit | `opt_scale_at_present` | inherente |
+| 7 | `renut_lsfg_draw_into_history` | 650 | Lo que pinta el juego es el historial. | `presenter.cpp`: la copia NVN escribe directamente en el historial de la fase (`FrameGen::set_history` sobre las dos capturas) cuando no hay escala ni Mako | `opt_draw_into_history` | activa |
+| 8 | `renut_lsfg_draw_into_slot` | 652 | El real se presenta desde imágenes propias. | — | `opt_draw_into_slot` | inherente |
+| 9 | `renut_lsfg_blit_copies` | 653 | Copias con el blit 2D en lugar del copy engine/3D. | `Gpu::blit` en `run_frame` | `opt_blit_copies` | activa |
+| 10 | `renut_lsfg_low_latency` | — | El limitador retiene los reales a la base. | `limiter.cpp`: NX-FPS (detrás de los hooks del plugin) bloqueado a base × multiplicador | `low_latency` | activa |
+| 11 | alturas | — | Generador a N líneas (360-1080), ancho par proporcional. | `lsfg::policy::generator_extent` | `height_docked`, `height_handheld`, `max_height` | activa, verificada en PC |
+| 12 | `renut_lsfg_profile`, `_profile_passes` | — | Timestamps de GPU por parte y por pasada. | `Gpu::timestamp` (cadena y Mako, al estado); por pasada: `FrameGen::set_pass_mark` | `opt_profile_passes`, `profile_period_s` | parcial: tiempos de cadena y Mako publicados; el volcado por pasada está pendiente |
+| 13 | `renut_lsfg_folder` | — | Caché compartida primero y luego la propia. | `FrameGen::create` (más los directorios por clave de la app prepare) | — | activa, rutas verificadas en PC |
+| 14 | `renut_lsfg_check` | — | La cadena dos veces, con y sin opciones, comparando byte a byte. | — | `check_period_s` | **pendiente**: hace falta la GPU; ver `docs/perf.md` |
 
 ## Microoptimizaciones retiradas en renut (A/B 643-648)
 
@@ -43,21 +52,21 @@ regla del proyecto es activarlas solo si mejoran y mantienen el byte a byte.
 
 | A/B | Clave | Descripción en renut | Reconstrucción | Por defecto |
 |---|---|---|---|---|
-| 643 | `renut_lsfg_skip_l2_flush` | "L2 flush" | La barrera inicial del frame sin `DkInvalidateFlags_L2Cache` (el real llega por blit en la misma cola). | off |
+| 643 | `renut_lsfg_skip_l2_flush` | "L2 flush" | `FrameGen::begin` sin `DkInvalidateFlags_L2Cache`. | off |
 | 644 | `renut_lsfg_one_closing_barrier` | "one closing barrier" | `End()` y la barrera tras la salida fusionadas en una sola. | off |
-| 645 | `renut_lsfg_one_flush` | "one flush" | Un único `dkQueueFlush` por frame real (cadena + copias del present). | off |
+| 645 | `renut_lsfg_one_flush` | "one flush" | Un único envío y flush por frame real: es lo que ya hace `run_frame` (inherente). | off |
 | 646 | `renut_lsfg_present_light_barrier` | "a lighter present barrier" | La barrera previa a la copia del present como `DkBarrier_Primitives` sin invalidar descriptores. | off |
 | 647 | `renut_lsfg_sampler_base_level` | "samplers without mip filtering" | Samplers con `DkMipFilter_None` (las imágenes de la cadena tienen un solo nivel). | off |
 | 648 | `renut_lsfg_skip_unshown` | "the last pass skipped while unshown" | Si el generado no se va a presentar (warm-up, HOME, overlay), se omiten las pasadas de la última etapa. | off |
 
-## Encontradas en renut fuera de la tabla del prompt (también portadas)
+## Encontradas en renut fuera de la tabla del prompt
 
-| Clave / mecanismo | Qué hace | Dónde |
-|---|---|---|
-| Ritmo bajo 30 FPS (`step_ns`) | Con menos de 30 reales, espera a su parte del intervalo real antes del siguiente present, para repartir los frames por igual. | `framegen/pacing.hpp` (verificada en PC) |
-| Reinicio por hueco | Un hueco ≥ 250 ms entre reales reinicia el historial; EMA del intervalo real 0,85/0,15 con tope de 100 ms. | `framegen/pacing.hpp` (verificada en PC) |
-| Swap sin compresión | renut no genera si el swapchain tiene compresión HW (cuelgue del port 750). En NVN se comprueba `storage_class`/flags de la textura de ventana. | `framegen/presenter.cpp` |
-| Comprobación de scratch | Se rechaza una caché cuyos shaders pidan > 64 KiB de scratch por warp. | `framegen/frame_gen.cpp` |
-| Memoria de comandos por porciones | 4 porciones de 256 KiB con fence propio, una por present. | `framegen/frame_gen.cpp` |
-| `Drain()` | Antes de reconstruir el swapchain, HOME, overlay o cambio dock/portátil: cola vacía, intervalo 1, historial reiniciado. | `framegen/presenter.cpp` |
-| Intervalo del generado | `clamp(step / refresco, 1, 4)`. | `framegen/pacing.hpp` |
+| Mecanismo | Qué hace | Dónde | Estado |
+|---|---|---|---|
+| Ritmo bajo 30 FPS (`step_ns`) | Reparte los frames por igual con menos de 30 reales. | `lsfg::policy::Pacing` | verificada en PC; en NVN el ritmo lo da NX-FPS |
+| Reinicio por hueco | Un hueco ≥ 250 ms reinicia el historial (en renut la comprobación era código muerto: comparaba el valor ya recortado). | `lsfg::policy::Pacing` | verificada en PC |
+| Swap sin compresión | renut no generaba con compresión HW en el swap (cuelgue del port 750). | el puente NVN: el juego copia, deko3d nunca toca la ventana | inherente |
+| Scratch ≤ 64 KiB | Rechaza cachés cuyos shaders pidan más scratch por warp que la cola. | `FrameGen::create` | activa |
+| Memoria de comandos por porciones | 4 porciones de 256 KiB con fence propio. | `Gpu::begin/submit` | activa |
+| `Drain()` | Antes de reconstruir el swapchain, HOME, cambio dock/portátil o de modo. | `framegen::drain`, `deactivate` | activa |
+| Intervalo del generado | `clamp(step / refresco, 1, 4)`. | `lsfg::policy::Pacing::interval_for`; el present usa intervalo 1 con refresco = base × mult. | verificada en PC |
