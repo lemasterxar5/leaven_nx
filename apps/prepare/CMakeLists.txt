@@ -12,9 +12,18 @@ target_link_libraries(
         lsfg_project_options
 )
 
+# The name the homebrew menu shows.
+nx_generate_nacp(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nacp"
+    NAME "Preparar shaders LSFG"
+    AUTHOR "lsfg switch"
+    VERSION "${PROJECT_VERSION}"
+)
+
 nx_create_nro(
     lsfg_prepare_nro
     TARGET lsfg_prepare
+    NACP "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nacp"
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nro"
 )
 
