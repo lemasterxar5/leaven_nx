@@ -1,5 +1,7 @@
-# Reference clones (lsfg-nx, renut, FPSLocker, SaltyNX): read-only, never committed
-/third_party/
+# Reference clones (lsfg-nx, renut, FPSLocker, SaltyNX): read-only, never
+# committed. uam-bridge is built, so it is.
+/third_party/*
+!/third_party/uam-bridge/
 
 # Build cache and IDE tools
 /build/
