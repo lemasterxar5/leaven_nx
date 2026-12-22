@@ -530,9 +530,13 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>(counters[protocol::diag_texel_capture_up]),
             static_cast<unsigned>(counters[protocol::diag_crop_size] >> 16U),
             static_cast<unsigned>(counters[protocol::diag_crop_size] & 0xFFFFU));
-        std::fprintf(file, "window extend %u (count %u), real acquire wait max %u us\n",
+        static constexpr const char* extend_failures[] = {"-", "NVN functions missing", "game textures",
+            "texture layout", "not enough memory", "memory pool", "texture init", "command buffer"};
+        const std::uint32_t extend_failure = (counters[protocol::diag_window_extend] >> 16U) & 0xFFU;
+        std::fprintf(file, "window extend %u (count %u, failure %s), real acquire wait max %u us\n",
             static_cast<unsigned>(counters[protocol::diag_window_extend] & 0xFFU),
-            static_cast<unsigned>(counters[protocol::diag_window_extend] >> 8U),
+            static_cast<unsigned>((counters[protocol::diag_window_extend] >> 8U) & 0xFFU),
+            extend_failure < std::size(extend_failures) ? extend_failures[extend_failure] : "?",
             static_cast<unsigned>(counters[protocol::diag_present_wait_max_us]));
         std::fprintf(file, "generated vs previous real %.2f, vs current real %.2f, real vs real %.2f; present call max %u us\n",
             static_cast<double>(counters[protocol::diag_gen_vs_prev]) / 100.0,

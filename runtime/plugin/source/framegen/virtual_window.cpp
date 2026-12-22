@@ -96,6 +96,7 @@ struct State {
 };
 
 State g_state;
+Failure g_failure = Failure::none;
 
 void destroy() noexcept {
     State& s = g_state;
@@ -149,6 +150,7 @@ void destroy() noexcept {
     s.command_storage = std::aligned_alloc(page, command_memory);
     s.control = std::aligned_alloc(16, control_memory);
     if (s.storage == nullptr || s.command_storage == nullptr || s.control == nullptr) {
+        g_failure = Failure::memory;
         return false;
     }
 
@@ -163,6 +165,7 @@ void destroy() noexcept {
     s.command_pool_ready
         = make_pool(s.command_pool, s.command_storage, command_memory, pool_cpu_uncached | pool_gpu_cached);
     if (!s.pool_ready || !s.command_pool_ready) {
+        g_failure = Failure::pool;
         return false;
     }
 
@@ -183,6 +186,7 @@ void destroy() noexcept {
             tb, s.pool.bytes.data(), static_cast<std::ptrdiff_t>(slot * index));
         s.own_ready[index] = fn<TexInitialize>(s.procs.texture_initialize)(s.own[index].bytes.data(), tb) != 0;
         if (!s.own_ready[index]) {
+            g_failure = Failure::texture;
             return false;
         }
         s.own_pointers[index] = s.own[index].as<nvn::Texture>();
@@ -200,6 +204,7 @@ void destroy() noexcept {
     void* const commands = s.commands.bytes.data();
     s.commands_ready = fn<CmdInitialize>(s.procs.command_buffer_initialize)(commands, s.procs.device) != 0;
     if (!s.commands_ready) {
+        g_failure = Failure::commands;
         return false;
     }
     fn<CmdAddCommandMemory>(s.procs.command_buffer_add_command_memory)(
@@ -226,23 +231,42 @@ void destroy() noexcept {
 
 } // namespace
 
+Failure last_failure() noexcept {
+    return g_failure;
+}
+
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
     nvn::Texture* const*& textures, std::uint32_t& count) noexcept {
     State& s = g_state;
+    g_failure = Failure::none;
     wanted = std::min(wanted, max_textures);
-    if (!procs.complete() || game == nullptr || game_count == 0 || game_count > max_game_textures
-        || game_count >= wanted || !layout.valid() || layout.storage_size == 0 || layout.samples > 1
-        || layout.depth > 1 || layout.width == 0 || layout.height == 0) {
+    if (!procs.complete()) {
+        g_failure = Failure::procs;
+        return false;
+    }
+    if (game == nullptr || game_count == 0 || game_count > max_game_textures || game_count >= wanted) {
+        g_failure = Failure::game_textures;
+        return false;
+    }
+    if (!layout.valid() || layout.storage_size == 0 || layout.samples > 1 || layout.depth > 1 || layout.width == 0
+        || layout.height == 0) {
+        g_failure = Failure::layout;
         return false;
     }
     // A rebuilt window of the same layout keeps the textures; the old window
-    // is finalized by then.
-    if (s.count != wanted || !same_layout(s.layout, layout)) {
-        destroy();
-        s.procs = procs;
-        s.layout = layout;
-        if (!create(wanted)) {
+    // is finalized by then. A game with little memory to spare gets fewer,
+    // down to what x2 needs (three plus one generated).
+    if (s.count == 0 || s.count > wanted || !same_layout(s.layout, layout)) {
+        const std::uint32_t fewest = std::max(game_count + 1U, min_textures);
+        bool made = false;
+        for (std::uint32_t trying = wanted; trying >= fewest && !made; --trying) {
+            destroy();
+            s.procs = procs;
+            s.layout = layout;
+            made = create(trying);
+        }
+        if (!made) {
             destroy();
             return false;
         }

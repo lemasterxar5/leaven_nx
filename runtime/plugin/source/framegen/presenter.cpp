@@ -1244,7 +1244,8 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         return false;
     }
     const bool added = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count);
-    link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U));
+    link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
+            | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
 }
 

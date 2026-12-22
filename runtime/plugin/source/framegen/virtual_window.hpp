@@ -28,6 +28,22 @@ inline constexpr std::uint32_t max_textures = 7;
 // Batman's window has three textures: with a limit of two the extension
 // was refused every time and the window kept three.
 inline constexpr std::uint32_t max_game_textures = 3;
+// What x2 needs: the one on screen, the real one held, the one the game draws
+// into next and one generated.
+inline constexpr std::uint32_t min_textures = 4;
+
+// Why the last extend() gave none, for the overlay's dump.
+enum class Failure : std::uint8_t {
+    none = 0,
+    procs = 1,          // NVN functions missing
+    game_textures = 2,  // none, too many, or already enough
+    layout = 3,         // the window texture is not a plain 2D one
+    memory = 4,         // the game's allocator had not enough to spare
+    pool = 5,           // nvnMemoryPoolInitialize failed
+    texture = 6,        // nvnTextureInitialize failed
+    commands = 7,       // nvnCommandBufferInitialize failed
+};
+[[nodiscard]] Failure last_failure() noexcept;
 
 // From nvnWindowBuilderSetTextures. When the game gave fewer textures than
 // wanted, textures and count are set to the window's own, laid out as
