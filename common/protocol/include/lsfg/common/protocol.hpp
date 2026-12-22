@@ -362,13 +362,12 @@ enum DiagCounter : std::uint32_t {
     // The pool's free memory, in 64 KiB: when the last build ended << 16,
     // now (each status period) in the low half.
     diag_heap_free,
-    // nvdrv sessions: bits 0-7 connected, 8-15 which (from 1) the game's
-    // nv::InitializeGraphics connected, 16-23 which the runtime borrowed,
-    // 24-31 nv::InitializeGraphics calls.
-    diag_nv_sessions,
+    // The game's NvRmChannelOpen calls: bits 0-7 calls, 8-15 failures,
+    // 16-31 the last NvError (0x8000 | attempts when a retry opened it).
+    diag_nv_channel,
     diag_count_ = 68,
 };
-static_assert(diag_nv_sessions < diag_count_);
+static_assert(diag_nv_channel < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};

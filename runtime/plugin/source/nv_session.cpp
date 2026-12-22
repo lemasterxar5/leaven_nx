@@ -58,16 +58,9 @@ std::atomic<std::uint32_t> g_lent_ordinal{};
     return id;
 }
 
-// Bits 0-7: nvdrv sessions connected; 8-15: which one (from 1) the graphics
-// init connected; 16-23: which one lent; 24-31: nv::InitializeGraphics calls.
-void publish() noexcept {
-    const auto byte = [](const std::uint32_t value) noexcept { return value > 0xFFU ? 0xFFU : value; };
-    lsfg::plugin::link::set(lsfg::protocol::diag_nv_sessions,
-        byte(g_connects.load(std::memory_order_acquire)) |
-            (byte(g_graphics_ordinal.load(std::memory_order_acquire)) << 8U) |
-            (byte(g_lent_ordinal.load(std::memory_order_acquire)) << 16U) |
-            (byte(g_graphics_inits.load(std::memory_order_acquire)) << 24U));
-}
+// The sessions seen: Sparking Zero connects one, the graphics init's,
+// which the runtime is on (diagnosed 2026-12-21; no longer published).
+void publish() noexcept {}
 std::atomic<::Result> g_capture_result{
     MAKERESULT(Module_Libnx, LibnxError_NotInitialized)};
 std::atomic<bool> g_armed{false};

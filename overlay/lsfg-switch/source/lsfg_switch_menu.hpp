@@ -506,10 +506,10 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_worker_kind]));
         {
-            const std::uint32_t sessions = block->diag.counters[protocol::diag_nv_sessions];
-            std::fprintf(file, "nvdrv sessions: %u connected, graphics init #%u (%u calls), runtime on #%u\n",
-                static_cast<unsigned>(sessions & 0xFFU), static_cast<unsigned>((sessions >> 8U) & 0xFFU),
-                static_cast<unsigned>(sessions >> 24U), static_cast<unsigned>((sessions >> 16U) & 0xFFU));
+            const std::uint32_t channel = block->diag.counters[protocol::diag_nv_channel];
+            std::fprintf(file, "game channel opens: %u, failed %u, last error 0x%x\n",
+                static_cast<unsigned>(channel & 0xFFU), static_cast<unsigned>((channel >> 8U) & 0xFFU),
+                static_cast<unsigned>(channel >> 16U));
         }
         const auto& counters = block->diag.counters;
         std::fprintf(file,
