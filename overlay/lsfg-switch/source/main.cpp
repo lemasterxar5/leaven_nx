@@ -58,7 +58,14 @@ public:
         if (!g_salty) {
             list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
         } else if (!g_game_running) {
-            list->addItem(new tsl::elm::ListItem("Open a game first"));
+            // After a crash: the plugin's block stays in SaltyNX's shared
+            // memory until the next game, and is what the crash left.
+            if (g_mapped && lsfg_switch::link() != nullptr) {
+                lsfg_switch::write_dump(false, 0, "sdmc:/switch/lsfg-switch/last-game-dump.txt");
+                list->addItem(new tsl::elm::ListItem("Open a game first (last game's state saved)"));
+            } else {
+                list->addItem(new tsl::elm::ListItem("Open a game first"));
+            }
         } else if (!runtime) {
             list->addItem(new tsl::elm::ListItem("Plugin not loaded in this game"));
         } else {

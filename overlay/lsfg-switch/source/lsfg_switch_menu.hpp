@@ -285,7 +285,8 @@ private:
     bool docked_;
 };
 
-inline void write_dump(bool game_running, std::uint64_t title_id);
+inline void write_dump(bool game_running, std::uint64_t title_id,
+    const char* path = "sdmc:/switch/lsfg-switch/overlay-dump.txt");
 
 class MainGui : public tsl::Gui {
 public:
@@ -435,9 +436,9 @@ private:
 
 // What the overlay sees of the runtime, written to the SD card each time
 // the main page opens: so a test on the console can be read afterwards.
-inline void write_dump(const bool game_running, const std::uint64_t title_id) {
+inline void write_dump(const bool game_running, const std::uint64_t title_id, const char* const path) {
     mkdir("sdmc:/switch/lsfg-switch", 0777);
-    FILE* const file = std::fopen("sdmc:/switch/lsfg-switch/overlay-dump.txt", "wb");
+    FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
         return;
     }
