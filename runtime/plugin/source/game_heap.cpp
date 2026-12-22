@@ -76,6 +76,14 @@ constexpr std::size_t granule = 16;
 // them allowed) take what is asked within 2 MiB.
 constexpr std::size_t min_chunk = 2U << 20;
 constexpr std::size_t max_chunks = 128;
+// What the game keeps free of its own heap whenever the plugin grows: a
+// chunk that would leave it less goes back at once. With none kept, a
+// window's textures in Sifu (no memory set aside) took its heap to the last
+// byte, its sound engine could not start and the game crashed; and what
+// the attempts took stayed with the plugin. What the plugin cannot have
+// within this, the memory set aside (reserve_mb) gives, and the overlay's
+// "Plugin asks for" says how much.
+constexpr std::size_t game_margin = 16U << 20;
 constexpr std::uint64_t used_magic = 0x6c73666775736564ULL;
 
 // A block: its header, then what it serves. Free blocks link in address order.
@@ -148,9 +156,19 @@ void insert_free(Block* const block) noexcept {
     }
     std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
     void* memory = nullptr;
-    // Less when the game has not that much to spare, down to what is needed.
+    // Less when the game has not that much to spare, down to what is needed,
+    // and only while the game keeps game_margin besides.
     while (memory == nullptr) {
         memory = g_aligned(0x1000, size);
+        if (memory != nullptr) {
+            void* const margin = g_aligned(0x1000, game_margin);
+            if (margin != nullptr) {
+                g_free(margin);
+            } else {
+                g_free(memory);
+                memory = nullptr;
+            }
+        }
         if (memory != nullptr || size <= round_up(at_least, 0x1000)) {
             break;
         }
