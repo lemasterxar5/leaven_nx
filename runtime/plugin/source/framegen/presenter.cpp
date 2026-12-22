@@ -1406,9 +1406,6 @@ bool planned(const nvn::Window* const window) noexcept {
         if (g_active) {
             deactivate();
         }
-        if (g_control.fps_target != 0) {
-            limiter::set_target(g_control.fps_target);
-        }
         if (++g_frames % status_period == 0) {
             publish(mode, Build{}, false);
         }

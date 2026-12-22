@@ -1,7 +1,8 @@
 # lsfg switch
 
-Generación de frames de Lossless Scaling (LSFG) para juegos NVN de Nintendo Switch, con FPSLocker y el escalador Mako,
-en un plugin de SaltyNX y un único overlay, `lsfg switch.ovl`.
+Generación de frames de Lossless Scaling (LSFG) para juegos NVN de Nintendo Switch, el escalador Mako y el desbloqueo de
+120 Hz en dock, en un plugin de SaltyNX y un overlay propio, `lsfg switch.ovl`. No incluye FPSLocker ni depende de él: si
+quieres su limitador de FPS, instálalo aparte.
 
 > **Estado: experimental.** Ya genera frames en consola en Batman: Arkham City y Pokémon Legends: Arceus, pero los dos
 > tienen fallos en arreglo y los últimos cambios están sin probar. Lee «Qué está verificado» antes de usarlo.
@@ -10,11 +11,10 @@ en un plugin de SaltyNX y un único overlay, `lsfg switch.ovl`.
 
 - **LSFG x2**: muestra un frame generado después de cada frame real, así que dobla los FPS reales sean los que sean
   (30 → 60, 50 → 100). Es el único modo del overlay. Para ver más de 60 FPS la pantalla tiene que ir a más de 60 Hz.
-- **FPSLocker 3.5.1 incluido** en el overlay. Su limitador de FPS y su refresco son del usuario: el plugin no los
-  cambia.
-- **Más de 60 Hz en dock**: el asistente de overclock de FPSLocker se ofrece con cualquier cable o pantalla y vuelve al
-  modo anterior a los 10 s si no confirmas. El ajuste manual conserva los límites originales de FPSLocker. En OLED
-  indica si sys-dock está instalado.
+- **Más de 60 Hz en dock** (página **Docked refresh** del overlay): cualquier refresco de 70 a 120 Hz, con cualquier
+  cable o pantalla. Cada refresco nuevo se prueba 10 s y, si no confirmas con ZL + ZR, la pantalla vuelve al anterior.
+  Los refrescos confirmados se guardan por pantalla y luego se cambian al momento, también con un juego abierto. En
+  OLED indica si sys-dock está instalado. El plugin nunca cambia el refresco por su cuenta.
 - **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con ajustes separados para dock y
   portátil. **Da fallos de imagen en consola: déjalo en Off** (viene en Auto). El filtro FSR1 aún no está hecho y usa
   bilineal.
@@ -32,7 +32,7 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
    microSD:
    - `SaltySD/plugins/lsfg-switch.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas.
    - `SaltySD/plugins/lsfg-switch/profiles/`: perfiles.
-   - `switch/.overlays/lsfg switch.ovl`: el overlay. Sustituye a `FPSLocker.ovl`: bórralo para no tener dos.
+   - `switch/.overlays/lsfg switch.ovl`: el overlay. Puede convivir con `FPSLocker.ovl`.
    - `switch/lsfg-switch/prepare.nro`: prepara los shaders.
    - `switch/lsfg-switch/test-pattern.nro`: app de prueba; no hace falta para jugar.
    - Con `-DLSFG_BUILD_SALTYNX=ON`, también `atmosphere/` y el SaltyNX del proyecto, sin el tope de refresco en dock.
@@ -49,6 +49,9 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
 2. En el overlay entra en **lsfg switch** → **Frame generation and Mako** y activa **Enabled in this game**.
 3. En **Upscaler, docked** y **Upscaler, handheld**, pon **Mode** en **Off**.
 4. Pulsa **Save as this game's profile**.
+
+Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Docked
+refresh** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
 
 Por defecto: red Performance, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
 
@@ -105,7 +108,7 @@ referencia que git ignora. La ruta del proyecto puede tener espacios.
   de modos; perfiles; Mako aritmético; caché).
 - **En consola**: el plugin se carga, los hooks de NVN funcionan y se generan frames en los dos juegos de la tabla. En
   Batman, unos 6,3 ms por frame generado a 1280×720 y 60 FPS mostrados (30 reales + 30 generados).
-- **Sin verificar**: los últimos arreglos de ritmo, bajones y pantalla negra; la ganancia de cada optimización
+- **Sin verificar**: el overlay propio y la página **Docked refresh** (nuevos, sin FPSLocker); los últimos arreglos de ritmo, bajones y pantalla negra; la ganancia de cada optimización
   (`docs/perf.md`); la comprobación A/B en GPU; HOME, suspensión y cierre sin cuelgues; y la detección de sys-dock.
 
 El detalle de cada prueba está en `docs/progress.md`.
@@ -121,8 +124,9 @@ GPL-2.0-or-later.
 - **NaGaa95**: Cemu-nx.
 - **lemasterxar5**: el modo de baja latencia.
 - **eugeniosegala**: [MAKO](https://github.com/eugeniosegala/MAKO).
-- **masagrator**: [FPSLocker](https://github.com/masagrator/FPSLocker) y
-  [SaltyNX](https://github.com/masagrator/SaltyNX). **masagrator ha dado permiso para usar el limitador de frames y
-  el desbloqueo de 120 Hz en este proyecto.**
+- **masagrator**: [SaltyNX](https://github.com/masagrator/SaltyNX) y el método del desbloqueo de refresco de
+  [FPSLocker](https://github.com/masagrator/FPSLocker). **masagrator ha dado permiso para usar el limitador de frames
+  y el desbloqueo de 120 Hz en este proyecto.**
+- **ppkantorski**: [libultrahand](https://github.com/ppkantorski/libultrahand), la interfaz del overlay.
 
 Lossless Scaling es de sus autores; lsfg switch no incluye `Lossless.dll` ni su caché de shaders.

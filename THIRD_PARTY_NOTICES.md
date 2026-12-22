@@ -8,19 +8,19 @@ compila junto a código, de los proyectos siguientes. Las versiones exactas est�
 
 **masagrator, autor de FPSLocker y del fork de SaltyNX, ha dado permiso para usar en lsfg switch el limitador de
 frames (NX-FPS) y el desbloqueo de 120 Hz**, según consta en las instrucciones del proyecto (`lsfg switch.md`,
-apartado «Licencias»). Con ese permiso:
+apartado «Licencias»). lsfg switch ya no incluye FPSLocker: su overlay es propio y FPSLocker se instala aparte si se
+quiere su limitador. Con ese permiso:
 
-- el overlay `lsfg switch.ovl` es FPSLocker 3.5.1 (`adaeb40`, GPL-2.0) con las páginas de lsfg switch añadidas y el
-  parche `cmake/patches/fpslocker-lsfg-switch.patch`, que quita el bloqueo de refresco en dock (la condición de
-  ≥ 70 Hz de los asistentes, la lista fija de refrescos permitidos y el tope por EDID y enlace DP) y conserva la
-  reversión automática a los 10 s;
+- la página «Docked refresh» del overlay (`overlay/lsfg-switch/source/refresh_page.hpp`) desbloquea refrescos en dock
+  con el método del asistente de overclock de FPSLocker: prueba cada refresco 10 s y vuelve al anterior si no se
+  confirma; usa los comandos de refresco del servicio de SaltyNX y el mismo archivo de ajustes por pantalla
+  (`SaltySD/plugins/FPSLocker/ExtDisplays/`), escritos desde cero;
 - el paquete puede incluir SaltyNX (`eb78f4b`) compilado con `cmake/patches/saltynx-no-dock-lock.patch`, que deja
   los datos del EDID y del enlace como estado pero no limita con ellos;
-- el plugin escribe en el bloque compartido de NX-FPS (FPS objetivo y Display Sync) y usa los comandos de refresco
-  del servicio de SaltyNX.
+- el plugin lee el refresco del bloque compartido de NX-FPS y escribe en él los FPS que muestra, para que FPSLocker,
+  si está instalado, vea los FPS reales.
 
-FPSLocker se distribuye bajo GPL-2.0 y el repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa
-en ese permiso. Si eres masagrator y algo de esto no coincide con lo que permitiste, abre una incidencia y se retira.
+El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa en ese permiso. Si eres masagrator y algo de esto no coincide con lo que permitiste, abre una incidencia y se retira.
 
 ## Créditos
 
@@ -32,11 +32,9 @@ en ese permiso. Si eres masagrator y algo de esto no coincide con lo que permiti
 | Cemu-nx | NaGaa95 | GPL | Trabajo de origen del que parte el port de renut. |
 | blacklight_reswitch | lemasterxar5 | GPL | El modo de baja latencia (el limitador retiene los reales a la base). |
 | [MAKO](https://github.com/eugeniosegala/MAKO) | eugeniosegala | GPL-3.0-or-later | El escalador espacial (`shaders/mako/`). |
-| [FPSLocker](https://github.com/masagrator/FPSLocker) (`adaeb40`) | masagrator | GPL-2.0, con permiso | El overlay y el control de refresco. |
+| [FPSLocker](https://github.com/masagrator/FPSLocker) | masagrator | GPL-2.0, con permiso | El método del desbloqueo de refresco en dock (ya no se incluye su código). |
 | [SaltyNX](https://github.com/masagrator/SaltyNX) (`eb78f4b`) | masagrator (fork de SaltySD, shinyquagsire23) | sin archivo de licencia, con permiso | El cargador de plugins y NX-FPS. |
-| libtesla (en FPSLocker) | WerWolv, masagrator | GPL-2.0 | La interfaz del overlay. |
-| rapidyaml / c4core (en FPSLocker) | Joao Paulo Magalhaes | MIT | Lectura de los parches de FPSLocker. |
-| asmjit (en FPSLocker) | Petr Kobalicek | Zlib | Generación de parches de FPSLocker. |
+| [libultrahand](https://github.com/ppkantorski/libultrahand) (`v2.5.3`), con libtesla | ppkantorski; WerWolv | GPL-2.0 | La interfaz del overlay. |
 | [deko3d](https://github.com/devkitPro/deko3d) (`v0.5.0`) | fincs | Zlib | API de GPU, con el parche de lsfg-nx para nvmap prestado. |
 | [uam](https://github.com/PalindromicBreadLoaf/uam) | fincs (y Mesa) | Zlib / MIT | Compilador de shaders a DKSH, con el parche 19 (FP16) de renut. |
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | Khronos Group | Apache-2.0 | Traducción de los shaders de Lossless Scaling. |

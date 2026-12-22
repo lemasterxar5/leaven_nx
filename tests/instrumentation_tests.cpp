@@ -201,7 +201,13 @@ handheld = off
     round.append(written.data(), size);
     lsfg::profile::Profile again;
     require(lsfg::succeeded(lsfg::profile::parse(round, again)), "written settings parse");
-    require(std::memcmp(&again.settings, &settings, sizeof(settings)) == 0, "written settings round-trip");
+    // The FPS limiter's fields are read from old profiles but no longer
+    // written: they come back as the defaults.
+    auto expected = settings;
+    const lsfg::protocol::ControlBlock defaults{};
+    expected.fps_target = defaults.fps_target;
+    expected.display_sync = defaults.display_sync;
+    require(std::memcmp(&again.settings, &expected, sizeof(expected)) == 0, "written settings round-trip");
 
     // The overlay's save keeps what it does not own.
     {
@@ -218,7 +224,7 @@ handheld = off
         lsfg::profile::Profile parsed;
         require(lsfg::succeeded(lsfg::profile::parse(text_out, parsed)), "merged parses");
         require(parsed.build_count == 1 && parsed.presentation.window_textures == 4, "builds and presentation kept");
-        require(std::memcmp(&parsed.settings, &settings, sizeof(settings)) == 0, "merged settings");
+        require(std::memcmp(&parsed.settings, &expected, sizeof(expected)) == 0, "merged settings");
         const std::size_t fresh_size
             = lsfg::profile::merge_settings({}, 0x0100ECD018EBE000ULL, settings, merged.data(), merged.size());
         lsfg::profile::Profile fresh;

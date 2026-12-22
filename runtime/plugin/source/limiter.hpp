@@ -37,9 +37,6 @@ void engage(std::uint32_t output_fps, bool docked, bool display_sync) noexcept;
 void release(bool docked) noexcept;
 [[nodiscard]] bool engaged() noexcept;
 
-// FPSLocker's limiter alone, when generation is off (0: no limit).
-void set_target(std::uint32_t fps) noexcept;
-
 // The refresh SaltyNX last set (0 without NX-FPS).
 [[nodiscard]] std::uint32_t current_refresh() noexcept;
 // The real frames per second, into NX-FPS's block (FPS, FPSavg, pluginActive)

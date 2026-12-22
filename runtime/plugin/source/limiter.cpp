@@ -203,16 +203,6 @@ bool engaged() noexcept {
     return g_engaged;
 }
 
-void set_target(const std::uint32_t fps) noexcept {
-    static_cast<void>(attach());
-    if (g_block == nullptr || g_engaged) {
-        return;
-    }
-    const auto value = static_cast<std::uint8_t>(fps > 255 ? 255 : fps);
-    write(offset_fps_locked, value);
-    write(offset_fps_locked_docked, value);
-}
-
 std::uint32_t current_refresh() noexcept {
     static_cast<void>(attach());
     return g_block != nullptr ? read(offset_current_refresh) : 0U;

@@ -5,7 +5,8 @@ Copia el contenido de esta carpeta en la raíz de la microSD (Atmosphère).
 
   SaltySD/plugins/lsfg-switch.elf              el plugin (se carga en todos los juegos)
   SaltySD/plugins/lsfg-switch/profiles/<TID>/  perfiles por juego
-  switch/.overlays/lsfg switch.ovl             el overlay (Ultrahand / Tesla)
+  switch/.overlays/lsfg switch.ovl             el overlay (Ultrahand / Tesla); no
+                                               incluye FPSLocker y puede convivir con él
   switch/lsfg-switch/prepare.nro               prepara la caché de shaders
   atmosphere/contents/0000000000534C56/        SaltyNX sin bloqueo de 120 Hz (si viene incluido)
 

@@ -160,7 +160,8 @@ struct alignas(8) ControlBlock {
     std::uint16_t profile_period_s{0};
     std::uint16_t check_period_s{0};
 
-    // FPSLocker's limiter when generation is off (0: none), and Display Sync.
+    // Unused since the FPS limiter left lsfg switch (FPSLocker does it, on its
+    // own); kept so the block keeps its layout and old profiles still parse.
     std::uint8_t fps_target{0};
     std::uint8_t display_sync{1};
     std::uint8_t reserved3_[2]{};

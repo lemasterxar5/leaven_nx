@@ -1,0 +1,124 @@
+// Copyright 2026 lsfg switch contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// lsfg switch.ovl: frame generation, Mako and the docked refresh unlock, on
+// its own. It needs SaltyNX and lsfg switch's plugin, not FPSLocker, which
+// can be installed beside it.
+
+#define TESLA_INIT_IMPL
+#include <tesla.hpp>
+
+#include "saltynx_client.hpp"
+
+#include <cstdint>
+
+// SaltyNX's shared memory, mapped once at start: the runtime's link block is
+// in it. lsfg_switch_menu.hpp reads it through this name.
+inline SharedMemory _sharedmemory{};
+
+#include "lsfg_switch_menu.hpp"
+#include "refresh_page.hpp"
+
+namespace {
+
+bool g_salty = false;
+bool g_mapped = false;
+bool g_game_running = false;
+std::uint64_t g_title_id = 0;
+
+bool map_shared_memory() {
+    Handle handle = INVALID_HANDLE;
+    if (R_FAILED(lsfg_switch::saltynx::shared_memory(handle))) {
+        return false;
+    }
+    shmemLoadRemote(&_sharedmemory, handle, 0x1000, Perm_Rw);
+    return R_SUCCEEDED(shmemMap(&_sharedmemory));
+}
+
+void find_game() {
+    std::uint64_t pid = 0;
+    if (R_FAILED(pmdmntGetApplicationProcessId(&pid))) {
+        return;
+    }
+    g_game_running = true;
+    if (R_SUCCEEDED(pminfoInitialize())) {
+        static_cast<void>(pminfoGetProgramId(&g_title_id, pid));
+        pminfoExit();
+    }
+}
+
+class HomeGui : public tsl::Gui {
+public:
+    tsl::elm::Element* createUI() override {
+        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", APP_VERSION);
+        auto* const list = new tsl::elm::List();
+
+        list->addItem(new tsl::elm::CategoryHeader("Frame generation and Mako"));
+        const bool runtime = g_mapped && lsfg_switch::link() != nullptr;
+        if (!g_salty) {
+            list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
+        } else if (!g_game_running) {
+            list->addItem(new tsl::elm::ListItem("Open a game first"));
+        } else if (!runtime) {
+            list->addItem(new tsl::elm::ListItem("Plugin not loaded in this game"));
+        } else {
+            lsfg_switch::write_dump(true, g_title_id);
+            auto* const item = new tsl::elm::ListItem("Frame generation and Mako");
+            item->setClickListener([](const u64 keys) {
+                if ((keys & HidNpadButton_A) == 0) {
+                    return false;
+                }
+                tsl::changeTo<lsfg_switch::MainGui>(g_title_id);
+                return true;
+            });
+            list->addItem(item);
+        }
+
+        list->addItem(new tsl::elm::CategoryHeader("Display"));
+        auto* const refresh = new tsl::elm::ListItem("Docked refresh (up to 120 Hz)");
+        refresh->setClickListener([](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0) {
+                return false;
+            }
+            tsl::changeTo<lsfg_switch::refresh::RefreshGui>(g_game_running);
+            return true;
+        });
+        list->addItem(refresh);
+
+        frame->setContent(list);
+        return frame;
+    }
+};
+
+class LsfgSwitchOverlay : public tsl::Overlay {
+public:
+    void initServices() override {
+        g_salty = lsfg_switch::saltynx::available();
+        if (g_salty) {
+            g_mapped = map_shared_memory();
+        }
+        find_game();
+    }
+
+    void exitServices() override {
+        lsfg_switch::refresh::abort_test();
+        if (g_mapped) {
+            shmemClose(&_sharedmemory);
+        }
+    }
+
+    // A refresh under test goes back as soon as the overlay is out of sight.
+    void onHide() override {
+        lsfg_switch::refresh::abort_test();
+    }
+
+    std::unique_ptr<tsl::Gui> loadInitialGui() override {
+        return initially<HomeGui>();
+    }
+};
+
+} // namespace
+
+int main(int argc, char** argv) {
+    return tsl::loop<LsfgSwitchOverlay>(argc, argv);
+}

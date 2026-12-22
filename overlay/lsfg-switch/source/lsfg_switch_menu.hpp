@@ -5,8 +5,8 @@
 
 // lsfg switch's pages in the overlay: the runtime's status, generation, the
 // optimisations, Mako for dock and handheld, and saving it all as the game's
-// profile. Built into FPSLocker's overlay, after its Utils.hpp, so it shares
-// its SaltyNX shared memory mapping and its title id.
+// profile. main.cpp maps SaltyNX's shared memory as _sharedmemory before
+// including this.
 
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
@@ -87,33 +87,6 @@ inline void push_control() {
     std::memcpy(&block->control, &copy, sizeof(copy));
     std::atomic_thread_fence(std::memory_order_release);
     sequence.store(at + 1U, std::memory_order_release);
-}
-
-// sys-dock, for third-party docks on the OLED model: a status line only.
-inline bool sys_dock_installed() {
-    DIR* const contents = opendir("sdmc:/atmosphere/contents");
-    if (contents == nullptr) {
-        return false;
-    }
-    bool found = false;
-    while (const dirent* const entry = readdir(contents)) {
-        char path[320];
-        std::snprintf(path, sizeof(path), "sdmc:/atmosphere/contents/%s/toolbox.json", entry->d_name);
-        FILE* const file = std::fopen(path, "rb");
-        if (file == nullptr) {
-            continue;
-        }
-        char text[512] = {};
-        const std::size_t read = std::fread(text, 1, sizeof(text) - 1, file);
-        std::fclose(file);
-        text[read] = '\0';
-        if (std::strstr(text, "sys-dock") != nullptr) {
-            found = true;
-            break;
-        }
-    }
-    closedir(contents);
-    return found;
 }
 
 // Writes the game's profile: lsfg switch's settings for this title.
@@ -601,25 +574,6 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             mode.c_str(), static_cast<unsigned long long>(control.sequence));
     }
     std::fclose(file);
-}
-
-// The entries FPSLocker's main page starts with.
-inline void add_menu_entries(tsl::elm::List* const list, const bool game_running, const std::uint64_t title_id) {
-    write_dump(game_running, title_id);
-    list->addItem(new tsl::elm::CategoryHeader("lsfg switch"));
-    if (!game_running || link() == nullptr) {
-        list->addItem(new tsl::elm::ListItem("Frame generation", game_running ? "plugin not loaded" : "no game"));
-        return;
-    }
-    auto* const item = new tsl::elm::ListItem("Frame generation and Mako");
-    item->setClickListener([title_id](const u64 keys) {
-        if ((keys & HidNpadButton_A) == 0) {
-            return false;
-        }
-        tsl::changeTo<MainGui>(title_id);
-        return true;
-    });
-    list->addItem(item);
 }
 
 } // namespace lsfg_switch

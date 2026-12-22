@@ -493,8 +493,6 @@ std::size_t write_settings(const protocol::ControlBlock& settings, char* const o
     writer.line("height_handheld", settings.height_handheld);
     writer.line("max_height", settings.max_height);
     writer.line("max_generation_time_us", settings.max_generation_time_us);
-    writer.line("fps_target", settings.fps_target);
-    writer.line("display_sync", flag(settings.display_sync));
     for (const OptimizationName& entry : optimization_names) {
         writer.line(entry.key, flag((settings.optimizations & static_cast<std::uint32_t>(entry.bit)) != 0 ? 1 : 0));
     }
