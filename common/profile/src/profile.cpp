@@ -665,6 +665,73 @@ void format_id(const std::uint64_t value, std::array<char, 17>& out) noexcept {
     out[16] = '\0';
 }
 
+std::size_t with_reserve(const std::string_view existing, const std::uint64_t title_id, const std::uint32_t reserve_mb,
+    char* const out, const std::size_t capacity) noexcept {
+    std::size_t size = 0;
+    const auto append = [&](const std::string_view text) noexcept {
+        if (size + text.size() > capacity) {
+            size = capacity;
+            return;
+        }
+        std::memcpy(out + size, text.data(), text.size());
+        size += text.size();
+    };
+    std::array<char, 32> key{};
+    const int key_size = std::snprintf(key.data(), key.size(), "reserve_mb = %u\n", static_cast<unsigned>(reserve_mb));
+    if (key_size <= 0) {
+        return capacity;
+    }
+    const std::string_view key_line{key.data(), static_cast<std::size_t>(key_size)};
+
+    if (existing.empty()) {
+        std::array<char, 64> head{};
+        const int written = std::snprintf(head.data(), head.size(), "[title]\ntitle_id = %016llX\n",
+            static_cast<unsigned long long>(title_id));
+        if (written <= 0) {
+            return capacity;
+        }
+        append(std::string_view{head.data(), static_cast<std::size_t>(written)});
+    }
+
+    bool in_presentation = false;
+    bool placed = reserve_mb == 0;
+    std::string_view rest = existing;
+    while (!rest.empty() && size < capacity) {
+        const std::size_t end = rest.find('\n');
+        const std::string_view line = end == std::string_view::npos ? rest : rest.substr(0, end + 1);
+        rest.remove_prefix(line.size());
+        std::string_view trimmed = line;
+        while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) {
+            trimmed.remove_prefix(1);
+        }
+        if (!trimmed.empty() && trimmed.front() == '[') {
+            in_presentation = trimmed.starts_with("[presentation]");
+        } else if (in_presentation && trimmed.starts_with("reserve_mb")) {
+            const std::string_view after = trimmed.substr(10);
+            if (!after.empty() && (after.front() == ' ' || after.front() == '\t' || after.front() == '=')) {
+                continue;  // the old value
+            }
+        }
+        append(line);
+        if (end == std::string_view::npos) {
+            append("\n");
+        }
+        // Right below the section's name.
+        if (in_presentation && !placed && !trimmed.empty() && trimmed.front() == '[') {
+            append(key_line);
+            placed = true;
+        }
+    }
+    if (!placed) {
+        if (size != 0 && out[size - 1] != '\n') {
+            append("\n");
+        }
+        append("\n[presentation]\n");
+        append(key_line);
+    }
+    return size >= capacity ? capacity : size;
+}
+
 std::size_t merge_settings(const std::string_view existing, const std::uint64_t title_id,
     const protocol::ControlBlock& settings, char* const out, const std::size_t capacity) noexcept {
     std::size_t size = 0;

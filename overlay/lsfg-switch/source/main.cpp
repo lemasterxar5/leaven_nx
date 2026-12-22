@@ -92,6 +92,17 @@ public:
         });
         list->addItem(refresh);
 
+        list->addItem(new tsl::elm::CategoryHeader("Memory"));
+        auto* const reserves = new tsl::elm::ListItem("Memory set aside per game");
+        reserves->setClickListener([](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0) {
+                return false;
+            }
+            tsl::changeTo<lsfg_switch::ReservesGui>();
+            return true;
+        });
+        list->addItem(reserves);
+
         frame->setContent(list);
         return frame;
     }

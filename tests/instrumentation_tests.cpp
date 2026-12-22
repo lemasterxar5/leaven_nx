@@ -238,6 +238,46 @@ handheld = off
             "a new profile gets its title");
     }
 
+    // The overlay's reserve: [presentation]'s reserve_mb set, the rest kept.
+    {
+        const std::string_view shipped = "; reserve_mb is the plugin's pool\n[title]\ntitle_id = 010035F022078000\n"
+                                         "[presentation]\n; for docked play\nreserve_mb = 80\nwindow_textures = 5\n"
+                                         "[lsfg]\nenabled = true\n";
+        std::array<char, 4096> out{};
+        const std::size_t lowered = lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, out.data(), out.size());
+        require(lowered < out.size(), "the reserve fits");
+        const std::string text_out{out.data(), lowered};
+        lsfg::profile::Profile parsed;
+        require(lsfg::succeeded(lsfg::profile::parse(text_out, parsed)), "a profile with a new reserve parses");
+        require(parsed.presentation.reserve_mb == 64, "the new reserve");
+        require(parsed.presentation.window_textures == 5 && parsed.settings.enabled == 1, "the rest kept");
+        require(text_out.find("reserve_mb = 80") == std::string::npos, "the old reserve gone");
+        require(text_out.starts_with("; reserve_mb is the plugin's pool\n") && text_out.find("; for docked play") != std::string::npos,
+            "comments kept, those naming the key too");
+
+        const std::size_t removed = lsfg::profile::with_reserve(text_out, 0x010035F022078000ULL, 0, out.data(), out.size());
+        lsfg::profile::Profile none;
+        require(removed < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), removed}, none))
+                && none.presentation.reserve_mb == 0 && none.presentation.window_textures == 5,
+            "a reserve of 0 takes the key out");
+
+        const std::string_view bare = "[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nenabled = true";
+        const std::size_t added = lsfg::profile::with_reserve(bare, 0x0100ECD018EBE000ULL, 48, out.data(), out.size());
+        lsfg::profile::Profile with_section;
+        require(added < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), added}, with_section))
+                && with_section.presentation.reserve_mb == 48 && with_section.settings.enabled == 1,
+            "a profile without [presentation] gets one");
+
+        const std::size_t fresh = lsfg::profile::with_reserve({}, 0x0100ECD018EBE000ULL, 32, out.data(), out.size());
+        lsfg::profile::Profile made;
+        require(fresh < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), fresh}, made))
+                && made.title_id == 0x0100ECD018EBE000ULL && made.presentation.reserve_mb == 32,
+            "a new profile gets its title and reserve");
+        std::array<char, 16> tiny{};
+        require(lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, tiny.data(), tiny.size()) == tiny.size(),
+            "too small an output says so");
+    }
+
     for (const std::string_view bad : {
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nmode = x5\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nflow = 3\n"},

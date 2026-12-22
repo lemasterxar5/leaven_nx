@@ -55,6 +55,10 @@ enum class Failure : std::uint8_t {
     std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
     nvn::Texture* const*& textures, std::uint32_t& count, std::size_t leave = 0) noexcept;
 
+// The memory extend() takes from the plugin's pool for count textures of
+// layout (the overlay's suggested reserve counts it).
+[[nodiscard]] std::size_t bytes_for(const instrument::TextureRecord& layout, std::uint32_t count) noexcept;
+
 // From nvnWindowInitialize, once it returned.
 void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, bool initialized) noexcept;
 

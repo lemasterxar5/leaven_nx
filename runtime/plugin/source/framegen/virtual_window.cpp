@@ -252,6 +252,13 @@ Failure last_failure() noexcept {
     return g_failure;
 }
 
+std::size_t bytes_for(const instrument::TextureRecord& layout, const std::uint32_t count) noexcept {
+    const std::size_t alignment = std::max<std::size_t>(page, layout.storage_alignment);
+    const std::size_t slot = align_up(align_up(layout.storage_size, alignment), page);
+    // Each texture's block aligned as create() asks, the commands and control.
+    return (slot + std::max(alignment, pool_alignment)) * count + command_memory + control_memory;
+}
+
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
     nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave) noexcept {

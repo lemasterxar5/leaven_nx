@@ -50,7 +50,7 @@ struct Presentation {
     // (SaltyNX's reserved area): the window's textures, deko3d and the
     // generator's images, for games whose allocator has none to spare
     // (Sparking Zero). 0-128; 0 is none. The game has that much less. Read
-    // at boot.
+    // at boot, and set aside only when the profile enables generation.
     std::uint8_t reserve_mb{};
     static constexpr std::uint32_t max_reserve_mb = 128;
     // nv_memory_mb: memory for the game's nvdrv session, set aside with
@@ -95,6 +95,13 @@ enum class Targeting : std::uint8_t {
 // Returns the size written, or capacity when it did not fit.
 [[nodiscard]] std::size_t merge_settings(std::string_view existing, std::uint64_t title_id,
     const protocol::ControlBlock& settings, char* out, std::size_t capacity) noexcept;
+
+// A profile file with reserve_mb set in [presentation] (the section made if
+// there is none, the key taken out for 0), the rest kept as it was. existing
+// may be empty: then a [title] for title_id is written. Returns the size
+// written, or capacity when it did not fit.
+[[nodiscard]] std::size_t with_reserve(std::string_view existing, std::uint64_t title_id, std::uint32_t reserve_mb,
+    char* out, std::size_t capacity) noexcept;
 
 // Ignore unknown values, but fail on a bad known value.
 [[nodiscard]] ErrorCode parse(std::string_view text, Profile& out) noexcept;

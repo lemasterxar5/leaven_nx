@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <functional>
@@ -89,31 +90,35 @@ inline void push_control() {
     sequence.store(at + 1U, std::memory_order_release);
 }
 
-// Writes the game's profile: lsfg switch's settings for this title.
-inline bool save_profile(const std::uint64_t title_id) {
+inline constexpr const char* profiles_root = "sdmc:/SaltySD/plugins/lsfg-switch/profiles";
+
+// A title's profile file, its folder made when make is set.
+inline void profile_path(const std::uint64_t title_id, char (&path)[160], const bool make) {
     char directory[128];
-    mkdir("sdmc:/SaltySD/plugins/lsfg-switch", 0777);
-    mkdir("sdmc:/SaltySD/plugins/lsfg-switch/profiles", 0777);
-    std::snprintf(directory, sizeof(directory), "sdmc:/SaltySD/plugins/lsfg-switch/profiles/%016lX", title_id);
-    mkdir(directory, 0777);
-    char path[160];
+    std::snprintf(directory, sizeof(directory), "%s/%016lX", profiles_root, title_id);
+    if (make) {
+        mkdir("sdmc:/SaltySD/plugins/lsfg-switch", 0777);
+        mkdir(profiles_root, 0777);
+        mkdir(directory, 0777);
+    }
     std::snprintf(path, sizeof(path), "%s/profile.ini", directory);
-    // The shipped profile's [title], [builds] and [presentation] stay.
-    static char existing[4096];
-    std::size_t existing_size = 0;
-    if (FILE* const in = std::fopen(path, "rb"); in != nullptr) {
-        existing_size = std::fread(existing, 1, sizeof(existing), in);
-        std::fclose(in);
-        if (existing_size == sizeof(existing)) {
-            return false;
-        }
+}
+
+// The profile's text into existing: its size, 0 without a file, false when
+// it does not fit.
+inline char g_profile_text[4096];
+inline bool read_profile(const char* const path, std::size_t& size) {
+    size = 0;
+    FILE* const in = std::fopen(path, "rb");
+    if (in == nullptr) {
+        return true;
     }
-    static char text[8192];
-    const std::size_t size = lsfg::profile::merge_settings(
-        std::string_view{existing, existing_size}, title_id, g_control, text, sizeof(text));
-    if (size >= sizeof(text)) {
-        return false;
-    }
+    size = std::fread(g_profile_text, 1, sizeof(g_profile_text), in);
+    std::fclose(in);
+    return size < sizeof(g_profile_text);
+}
+
+inline bool write_file(const char* const path, const char* const text, const std::size_t size) {
     FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
         return false;
@@ -121,6 +126,21 @@ inline bool save_profile(const std::uint64_t title_id) {
     const bool written = std::fwrite(text, 1, size, file) == size;
     std::fclose(file);
     return written;
+}
+
+// Writes the game's profile: lsfg switch's settings for this title.
+inline bool save_profile(const std::uint64_t title_id) {
+    char path[160];
+    profile_path(title_id, path, true);
+    // The shipped profile's [title], [builds] and [presentation] stay.
+    std::size_t existing_size = 0;
+    if (!read_profile(path, existing_size)) {
+        return false;
+    }
+    static char text[8192];
+    const std::size_t size = lsfg::profile::merge_settings(
+        std::string_view{g_profile_text, existing_size}, title_id, g_control, text, sizeof(text));
+    return size < sizeof(text) && write_file(path, text, size);
 }
 
 // ---- small helpers for cycling values ---------------------------------
@@ -133,6 +153,97 @@ inline T next_of(const T value, const T (&values)[N]) {
         }
     }
     return values[0];
+}
+
+// ---- the memory set aside per game (the profile's reserve_mb) ------------
+
+// The values the overlay cycles through, in MB (0: none).
+inline constexpr std::uint32_t reserve_steps[] = {0, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128};
+
+// What a title's profile sets aside, and its name when it has one.
+struct ProfileReserve {
+    std::uint32_t mb{};
+    bool enabled{};
+    bool readable{};
+    char name[64]{};
+};
+
+inline ProfileReserve profile_reserve(const std::uint64_t title_id) {
+    ProfileReserve out;
+    char path[160];
+    profile_path(title_id, path, false);
+    std::size_t size = 0;
+    if (!read_profile(path, size) || size == 0) {
+        return out;
+    }
+    static lsfg::profile::Profile parsed;
+    parsed = lsfg::profile::Profile{};
+    if (!lsfg::succeeded(lsfg::profile::parse(std::string_view{g_profile_text, size}, parsed))) {
+        return out;
+    }
+    out.readable = true;
+    out.mb = parsed.presentation.reserve_mb;
+    out.enabled = parsed.has_settings && parsed.settings.enabled != 0;
+    const std::string_view name = parsed.name_view();
+    std::snprintf(out.name, sizeof(out.name), "%.*s", static_cast<int>(name.size()), name.data());
+    return out;
+}
+
+// The title's reserve_mb set to mb, the rest of its profile as it was.
+inline bool set_profile_reserve(const std::uint64_t title_id, const std::uint32_t mb) {
+    char path[160];
+    profile_path(title_id, path, true);
+    std::size_t existing_size = 0;
+    if (!read_profile(path, existing_size)) {
+        return false;
+    }
+    static char text[8192];
+    const std::size_t size = lsfg::profile::with_reserve(
+        std::string_view{g_profile_text, existing_size}, title_id, mb, text, sizeof(text));
+    return size < sizeof(text) && write_file(path, text, size);
+}
+
+// The step after mb (to Off past the last), or before it (none below Off).
+inline std::uint32_t reserve_step(const std::uint32_t mb, const bool up) {
+    if (up) {
+        for (const std::uint32_t step : reserve_steps) {
+            if (step > mb) {
+                return step;
+            }
+        }
+        return 0;
+    }
+    std::uint32_t below = 0;
+    for (const std::uint32_t step : reserve_steps) {
+        if (step < mb) {
+            below = step;
+        }
+    }
+    return below;
+}
+
+inline std::string reserve_text(const std::uint32_t mb) {
+    return mb == 0 ? std::string("Off") : std::to_string(mb) + " MB";
+}
+
+// A list item stepping a title's reserve through reserve_steps, A up and Y
+// down, written to its profile at each press; with save, the game's settings
+// are saved too (the reserve is taken only for a game whose profile enables
+// generation).
+inline tsl::elm::ListItem* reserve_item(const char* const label, const std::uint64_t title_id, const bool save) {
+    const ProfileReserve now = profile_reserve(title_id);
+    auto* const item = new tsl::elm::ListItem(label, reserve_text(now.mb));
+    item->setClickListener([item, title_id, save](const u64 keys) {
+        const bool up = (keys & HidNpadButton_A) != 0;
+        if (!up && (keys & HidNpadButton_Y) == 0) {
+            return false;
+        }
+        const std::uint32_t next = reserve_step(profile_reserve(title_id).mb, up);
+        const bool done = (!save || save_profile(title_id)) && set_profile_reserve(title_id, next);
+        item->setValue(done ? reserve_text(next) + ", restart the game" : "Failed");
+        return true;
+    });
+    return item;
 }
 
 inline std::string number_or(const unsigned value, const char* const zero) {
@@ -373,6 +484,23 @@ public:
             });
             list->addItem(upscale);
         }
+        // The memory set aside for this game at its start (reserve_mb): a
+        // game whose allocator has none to spare needs it, and the plugin
+        // says how much it lacked.
+        list->addItem(new tsl::elm::CategoryHeader("Memory at the next start (A more, Y less)"));
+        list->addItem(reserve_item("Set aside for this game", title_id_, true));
+        suggested_ = new tsl::elm::ListItem("Plugin asks for", "none");
+        suggested_->setClickListener([this](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0 || needed_mb_ == 0) {
+                return false;
+            }
+            const bool done = save_profile(title_id_) && set_profile_reserve(title_id_, needed_mb_);
+            suggested_->setValue(done ? reserve_text(needed_mb_) + " set, restart the game" : "Failed");
+            asked_ = done;
+            return true;
+        });
+        list->addItem(suggested_);
+
         auto* const save = new tsl::elm::ListItem("Save as this game's profile");
         save->setClickListener([this, save](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
@@ -426,12 +554,60 @@ public:
             std::snprintf(status_[3], sizeof(status_[3]), "%.*s", static_cast<int>(status.message_view().size()),
                 status.message_view().data());
         }
+        // The plugin's ask, while generation is on here and none was set.
+        const std::uint32_t needed = g_control.enabled != 0 ? status.reserve_needed_mb : 0U;
+        if (suggested_ != nullptr && !asked_ && needed != needed_mb_) {
+            needed_mb_ = needed;
+            suggested_->setValue(needed_mb_ == 0 ? std::string("none") : reserve_text(needed_mb_) + " (A: set)");
+        }
     }
 
 private:
     std::uint64_t title_id_;
     std::uint32_t tick_{};
     char status_[4][96]{};
+    tsl::elm::ListItem* suggested_{};
+    std::uint32_t needed_mb_{};
+    bool asked_{};
+};
+
+// Every game whose profile sets memory aside, to lower or remove it with no
+// game running: a game that no longer starts with it can be put right here.
+class ReservesGui : public tsl::Gui {
+public:
+    tsl::elm::Element* createUI() override {
+        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Memory set aside per game");
+        auto* const list = new tsl::elm::List();
+        list->addItem(new tsl::elm::CategoryHeader("Taken at the game's start (A more, Y less)"));
+        std::size_t shown = 0;
+        if (DIR* const directory = opendir(profiles_root); directory != nullptr) {
+            while (const dirent* const entry = readdir(directory)) {
+                char* end = nullptr;
+                const std::uint64_t title_id = std::strtoull(entry->d_name, &end, 16);
+                if (title_id == 0 || end == nullptr || *end != '\0' || std::strlen(entry->d_name) != 16) {
+                    continue;
+                }
+                const ProfileReserve reserve = profile_reserve(title_id);
+                if (reserve.mb == 0) {
+                    continue;
+                }
+                static char labels[64][96];
+                if (shown == 64) {
+                    break;
+                }
+                std::snprintf(labels[shown], sizeof(labels[shown]), "%s%s",
+                    reserve.name[0] != '\0' ? reserve.name : entry->d_name, reserve.enabled ? "" : " (generation off)");
+                list->addItem(reserve_item(labels[shown], title_id, false));
+                ++shown;
+            }
+            closedir(directory);
+        }
+        if (shown == 0) {
+            list->addItem(new tsl::elm::ListItem("No game sets memory aside"));
+        }
+        frame->setContent(list);
+        return frame;
+    }
 };
 
 // What the overlay sees of the runtime, written to the SD card each time

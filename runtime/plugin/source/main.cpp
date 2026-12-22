@@ -269,9 +269,19 @@ int main() {
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {
-        const std::size_t nv_bytes = profiled ? static_cast<std::size_t>(g_profile.presentation.nv_memory_mb) << 20U : 0U;
+        // The memory set aside only for a game the profile enables: one where
+        // generation never runs keeps all of its own (Animal Crossing did not
+        // start with 60 MB taken; tester's report).
+        const bool reserving = profiled && control.enabled != 0;
+        if (profiled && !reserving
+            && (g_profile.presentation.reserve_mb != 0 || g_profile.presentation.nv_memory_mb != 0)) {
+            SaltySDCore_printf("lsfg switch: %u MB not set aside: generation is off in the profile\n",
+                static_cast<unsigned>(g_profile.presentation.reserve_mb + g_profile.presentation.nv_memory_mb));
+        }
+        const std::size_t nv_bytes
+            = reserving ? static_cast<std::size_t>(g_profile.presentation.nv_memory_mb) << 20U : 0U;
         lsfg::plugin::preload::set_extra(
-            (profiled ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U) + nv_bytes);
+            (reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U) + nv_bytes);
         const unsigned files = lsfg::plugin::preload::load();
         std::size_t extra = 0;
         auto* reserved = static_cast<std::uint8_t*>(lsfg::plugin::preload::take_extra(extra));

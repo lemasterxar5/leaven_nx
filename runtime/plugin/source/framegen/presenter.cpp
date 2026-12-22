@@ -158,6 +158,26 @@ void stage(const std::uint32_t step) noexcept {
 
 const char* g_failure{"waiting for the game's swapchain"};
 
+// The profile's reserve_mb that would have covered what the plugin lacked
+// this run (StatusBlock::reserve_needed_mb): what it uses and what it asked
+// for, a margin, in steps of 4 MB. Kept at its highest: docked play needs
+// more than handheld, and the overlay offers the most.
+std::atomic<std::uint32_t> g_reserve_needed_mb{0};
+
+void note_short(const std::size_t more) noexcept {
+    if (!game_heap::ready()) {
+        return;
+    }
+    const std::size_t pool = game_heap::pool_bytes();
+    const std::size_t free = game_heap::free_bytes();
+    const std::size_t total = (pool > free ? pool - free : 0U) + more + (2U << 20U);
+    std::uint32_t mb = static_cast<std::uint32_t>((total + (1U << 20U) - 1U) >> 20U);
+    mb = std::min((mb + 3U) & ~3U, profile::Presentation::max_reserve_mb);
+    std::uint32_t seen = g_reserve_needed_mb.load(std::memory_order_relaxed);
+    while (mb > seen && !g_reserve_needed_mb.compare_exchange_weak(seen, mb, std::memory_order_relaxed)) {
+    }
+}
+
 // What a wait that ran out of time was for. A black screen is not taken
 // back: the window stays the game's until restart.
 enum class Stall : std::uint32_t { gpu = 1, sync = 2, frame = 3, black = 4 };
@@ -449,6 +469,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     } else if (!g_upscaled) {
         const std::size_t pixels = std::size_t{g_bridge.width()} * g_bridge.height();
         if (game_heap::ready() && game_heap::free_bytes() < pixels * 4U * 9U / 8U + (2U << 20U)) {
+            note_short(pixels * 4U * 9U / 8U + (2U << 20U));
             g_failure = "not enough memory for Mako's image: raise reserve_mb in the profile";
             return;
         }
@@ -496,6 +517,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     const std::size_t left = game_heap::free_bytes();
     g_free_after_build = left;
     if (game_heap::ready() && left < frame_margin) {
+        note_short(frame_margin);
         g_gen.reset();
         g_failure = "not enough memory left after the build: raise reserve_mb in the profile";
         return;
@@ -1474,6 +1496,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.render_height = static_cast<std::uint16_t>(g_game_crop.height);
     status.output_refresh_hz = static_cast<std::uint16_t>(policy::output_refresh(mode));
     status.base_fps = static_cast<std::uint16_t>(policy::info(mode).base_fps);
+    status.reserve_needed_mb = static_cast<std::uint16_t>(g_reserve_needed_mb.load(std::memory_order_relaxed));
     status.barriers_per_frame = g_gen ? static_cast<std::uint16_t>(g_gen->barriers_per_frame(has(g_control.optimizations, protocol::opt_waves))) : 0;
     status.upscale_time_us = g_upscale_time_us.load();
     // Under the NVN bridge the real frame is presented in place, so direct
@@ -1594,6 +1617,10 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     const std::size_t leave = build_bytes(expected, layout.width, layout.height);
     const bool added
         = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave);
+    // No textures for want of memory: what all of them and the build need.
+    if (!added && virtual_window::last_failure() == virtual_window::Failure::memory) {
+        note_short(virtual_window::bytes_for(layout, wanted) + leave);
+    }
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
             | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
@@ -1830,6 +1857,7 @@ bool planned(const nvn::Window* const window) noexcept {
                 // deko3d aborts the process when an allocation fails: no
                 // build without the memory it needs.
                 link::count(protocol::diag_heap_short);
+                note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
                 g_failure = "not enough memory for generation: raise reserve_mb in the profile";
                 g_build_failed_once = true;
                 if (++g_frames % status_period == 0) {
@@ -2056,6 +2084,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // deko3d aborts the game when a command chunk cannot be had: with the
     // pool nearly dry the frame is shown as it is instead.
     if (game_heap::free_bytes() < low_pool_bytes) {
+        note_short(4U << 20U);
         g_failure = "the plugin's memory ran low: frame shown without generation";
         g_owns_window = false;
         present_game(frame);

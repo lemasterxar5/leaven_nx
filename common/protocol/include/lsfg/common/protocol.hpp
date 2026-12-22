@@ -226,7 +226,10 @@ struct alignas(8) StatusBlock {
     std::uint16_t output_refresh_hz{};
     std::uint16_t base_fps{};
     std::uint16_t barriers_per_frame{};
-    std::uint16_t reserved2_{};
+    // The profile's reserve_mb that would have given the plugin the memory it
+    // lacked this run (all of it, not what is missing), 0 while none lacked:
+    // the overlay offers it.
+    std::uint16_t reserve_needed_mb{};
 
     std::uint32_t upscale_time_us{};
     std::uint32_t active_optimizations{};
