@@ -187,6 +187,10 @@ void install_hooks() {
     options.verbose_trace = g_verbose_trace;
     options.report_every = options.verbose_trace ? trace_report_period : 0;
 
+    // The memory for the game's nvdrv session, before nnMain initialises it.
+    const bool nv_armed = lsfg::plugin::nv_memory::arm();
+    lsfg::plugin::runtime_log::line("lsfg switch: nvdrv memory %s", nv_armed ? "armed" : "not armed");
+
     const lsfg::ErrorCode result = lsfg::plugin::nvn::install(options);
     lsfg::plugin::report::on_install(result);
     lsfg::plugin::link::set(lsfg::protocol::diag_install_result, static_cast<std::uint32_t>(result) + 1U);
@@ -270,14 +274,11 @@ int main() {
         // The nvdrv session's part first (page aligned, as the reservation's
         // end of the caches is), the rest to the pool.
         if (nv_bytes != 0 && reserved != nullptr && extra > nv_bytes) {
-            const bool armed = lsfg::plugin::nv_memory::arm(reserved, nv_bytes);
-            SaltySDCore_printf("lsfg switch: nvdrv memory %s (%u KiB)\n",
-                armed ? "armed" : "not armed: nv::InitializeGraphics is not imported",
+            lsfg::plugin::nv_memory::set_region(reserved, nv_bytes);
+            SaltySDCore_printf("lsfg switch: %u KiB set aside for the game's nvdrv session\n",
                 static_cast<unsigned>(nv_bytes >> 10));
-            if (armed) {
-                reserved += nv_bytes;
-                extra -= nv_bytes;
-            }
+            reserved += nv_bytes;
+            extra -= nv_bytes;
         }
         lsfg::plugin::game_heap::donate(reserved, extra);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);

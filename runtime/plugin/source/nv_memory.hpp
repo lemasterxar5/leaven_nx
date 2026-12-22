@@ -16,8 +16,13 @@
 
 namespace lsfg::plugin::nv_memory {
 
-// Before the game: the region (page aligned) and the hook. False when the
-// game does not import nv::InitializeGraphics.
-bool arm(void* region, std::size_t size) noexcept;
+// In main: the region (page aligned) set aside for it.
+void set_region(void* region, std::size_t size) noexcept;
+
+// At the deferred install (nninitStartup at the latest, before nnMain where
+// games initialise graphics), not in main: resolving the symbol before rtld
+// has relocated the game aborts rtld. False when the game does not import
+// nv::InitializeGraphics or no region was set.
+bool arm() noexcept;
 
 } // namespace lsfg::plugin::nv_memory

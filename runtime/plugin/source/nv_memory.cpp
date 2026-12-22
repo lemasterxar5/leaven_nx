@@ -38,7 +38,15 @@ void initialize_graphics(void* const memory, const std::size_t size) {
 
 } // namespace
 
-bool arm(void* const region, const std::size_t size) noexcept {
+void set_region(void* const region, const std::size_t size) noexcept {
+    g_region = region;
+    g_size = region != nullptr ? size & ~std::size_t{0xFFF} : 0;
+}
+
+bool arm() noexcept {
+    if (g_region == nullptr || g_size == 0) {
+        return false;
+    }
     const imports::Sites sites = imports::find(symbol);
     if (sites.empty() || sites.overflow != 0) {
         return false;
@@ -49,8 +57,6 @@ bool arm(void* const region, const std::size_t size) noexcept {
         return false;
     }
     g_original = reinterpret_cast<InitializeGraphics>(current);
-    g_region = region;
-    g_size = region != nullptr ? size & ~std::size_t{0xFFF} : 0;
     imports::redirect(sites, reinterpret_cast<void*>(&initialize_graphics));
     return true;
 }
