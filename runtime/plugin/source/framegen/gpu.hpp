@@ -79,6 +79,10 @@ public:
         [[nodiscard]] bool timed_out() const noexcept {
         return timed_out_;
     }
+    // After a wait ran out of time: whether everything submitted has run
+    // since, without waiting. Then the GPU was slow, not stuck, and
+    // timed_out() is false again.
+    [[nodiscard]] bool caught_up() noexcept;
 
     // The 2D engine: an unfiltered blit at the same size (renut_lsfg_blit_copies),
     // filtered when the sizes differ. Not for compressed targets.

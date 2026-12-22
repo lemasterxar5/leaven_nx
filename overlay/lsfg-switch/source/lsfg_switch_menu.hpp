@@ -526,9 +526,17 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "preload: %u files, %u KiB\n",
             static_cast<unsigned>(counters[protocol::diag_preload_files]),
             static_cast<unsigned>(counters[protocol::diag_preload_kib]));
-        std::fprintf(file, "timeouts %u, worker stage %u\n",
-            static_cast<unsigned>(counters[protocol::diag_timeouts]),
-            static_cast<unsigned>(counters[protocol::diag_worker_stage]));
+        {
+            // Bits 0-7 waits given up, 8-15 returns, 16-19 the last one's
+            // wait (1 GPU, 2 capture sync, 3 frame, 4 black screen), 20 docked.
+            const std::uint32_t timeouts = counters[protocol::diag_timeouts];
+            static constexpr const char* stalls[] = {"-", "gpu", "capture sync", "frame", "black screen"};
+            const std::uint32_t stall = (timeouts >> 16U) & 0xFU;
+            std::fprintf(file, "timeouts %u (came back %u, last %s%s), worker stage %u\n",
+                static_cast<unsigned>(timeouts & 0xFFU), static_cast<unsigned>((timeouts >> 8U) & 0xFFU),
+                stall < 5 ? stalls[stall] : "?", (timeouts & (1U << 20U)) != 0 ? " docked" : "",
+                static_cast<unsigned>(counters[protocol::diag_worker_stage]));
+        }
         std::fprintf(file, "texels: capture 0x%08x real 0x%08x generated 0x%08x, window format %u\n",
             static_cast<unsigned>(counters[protocol::diag_texel_capture]),
             static_cast<unsigned>(counters[protocol::diag_texel_real]),

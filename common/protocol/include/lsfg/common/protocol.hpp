@@ -311,8 +311,11 @@ enum DiagCounter : std::uint32_t {
     // Shader cache files read into memory at game start, and their KiB.
     diag_preload_files,
     diag_preload_kib,
-    // Waits on the GPU or the worker that ran out of time (generation is
-    // then given up), and the worker's last step (worker_stage).
+    // Waits on the GPU or the worker that ran out of time (generation then
+    // stops until the GPU caught up): bits 0-7 their count, 8-15 the times
+    // generation came back, 16-19 what the last one waited for (1 GPU, 2 the
+    // capture's sync, 3 a frame, 4 a black screen: not taken back), bit 20
+    // docked then. And the worker's last step (worker_stage).
     diag_timeouts,
     diag_worker_stage,
     // Texels at the middle of the game's crop, once a second while

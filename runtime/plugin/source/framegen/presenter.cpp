@@ -150,9 +150,48 @@ void stage(const std::uint32_t step) noexcept {
     link::set(protocol::diag_worker_stage, step);
 }
 
-void abandon() noexcept {
+const char* g_failure{"waiting for the game's swapchain"};
+
+// What a wait that ran out of time was for. A black screen is not taken
+// back: the window stays the game's until restart.
+enum class Stall : std::uint32_t { gpu = 1, sync = 2, frame = 3, black = 4 };
+
+// diag_timeouts: bits 0-7 waits given up, 8-15 times generation came back,
+// 16-19 the last one's Stall, bit 20 docked then.
+std::uint32_t g_timeouts{};
+std::uint32_t g_recoveries{};
+std::uint32_t g_stall_word{};
+Stall g_stall{};
+std::uint64_t g_abandoned_at{};
+std::uint64_t g_recovered_at{};
+// Up to the GPU catching up, then this long without generation: 2 s, twice
+// as long for each stall within a minute of the last return, up to 32 s.
+std::uint64_t g_recover_after_ns{};
+constexpr std::uint64_t first_recover_ns = 2'000'000'000ULL;
+constexpr std::uint64_t last_recover_ns = 32'000'000'000ULL;
+
+[[nodiscard]] std::uint64_t now_ns() noexcept;
+[[nodiscard]] bool docked_now() noexcept;
+
+void publish_timeouts() noexcept {
+    link::set(protocol::diag_timeouts, std::min(g_timeouts, 255U) | (std::min(g_recoveries, 255U) << 8U)
+            | g_stall_word);
+}
+
+void abandon(const Stall stall = Stall::gpu) noexcept {
     if (!g_abandoned.exchange(true)) {
-        link::count(protocol::diag_timeouts);
+        const std::uint64_t now = now_ns();
+        g_stall = stall;
+        g_abandoned_at = now;
+        g_recover_after_ns = g_recovered_at != 0 && now - g_recovered_at < 60'000'000'000ULL
+            ? std::min(std::max(g_recover_after_ns, first_recover_ns) * 2U, last_recover_ns)
+            : first_recover_ns;
+        ++g_timeouts;
+        g_stall_word = (static_cast<std::uint32_t>(stall) << 16U) | (docked_now() ? 1U << 20U : 0U);
+        publish_timeouts();
+        if (stall != Stall::black) {
+            g_failure = "the GPU fell behind: generation paused until it caught up";
+        }
     }
 }
 
@@ -171,7 +210,6 @@ Build g_built{};
 bool g_build_ok{};
 std::atomic<bool> g_build_failed_once{false};
 bool g_gpu_failed{};
-const char* g_failure{"waiting for the game's swapchain"};
 std::uint32_t g_draw_into_history{};  // 1 when the capture images are the history
 
 // The game thread's.
@@ -549,7 +587,7 @@ bool gpu_wait(nvn::Sync* const sync) noexcept {
     if (result == 0 || result == 1) {
         return true;
     }
-    abandon();
+    abandon(Stall::sync);
     return false;
 }
 
@@ -822,7 +860,14 @@ void advance(const bool block) noexcept {
         const bool done = state == 0 || state == 1;
         if (done || (block && gpu_wait(g_bridge.sync()))) {
             g_pending_valid = false;
-            generate_frame(g_pending.frame, g_pending.capture);
+            // With the GPU behind (a wait ran out of time), no more work for
+            // it: the frame as the game made it, not 250 ms more of waiting
+            // for a command slice.
+            if (g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()) {
+                present_texture(g_pending.frame.queue, g_pending.frame.window, g_pending.frame.texture);
+            } else {
+                generate_frame(g_pending.frame, g_pending.capture);
+            }
         } else if (block) {
             g_pending_valid = false;
             present_texture(g_pending.frame.queue, g_pending.frame.window, g_pending.frame.texture);
@@ -857,10 +902,17 @@ void finish_frame_body() noexcept {
         max_per_second(protocol::diag_gpu_wait_max_us, worst, start, static_cast<std::uint32_t>((now_ns() - asked) / 1000U));
     }
     stage(18);
+    // The wait ran out of time: the generated frames and the timestamps are
+    // not written yet (a gen time of 1271 s once). The real frame, from the
+    // capture its sync covered.
+    const bool late = g_gpu.timed_out();
+    if (late) {
+        shown = false;
+    }
 
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
-    if (gen != nullptr && (shown || checking)) {
+    if (gen != nullptr && !late && (shown || checking)) {
         const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
@@ -873,7 +925,7 @@ void finish_frame_body() noexcept {
             shown = false;
         }
     }
-    if (checking) {
+    if (checking && !late) {
         // The submit waited: the read-backs are in memory.
         const GenConfig& config = gen->config();
         const std::size_t size = std::size_t{config.width} * config.height * 4U;
@@ -886,7 +938,7 @@ void finish_frame_body() noexcept {
             g_check_failures.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    if (frame.upscale) {
+    if (frame.upscale && !late) {
         g_upscale_time_us.store(
             static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
     }
@@ -1183,6 +1235,38 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
     return true;
 }
 
+// Generation given up when a wait ran out of time comes back once all that
+// was in flight has run, and a while later: the GPU was slow, not stuck
+// (Sparking Zero entering a fight docked: one frame's chain over 250 ms,
+// and generation stayed off for the rest of the run, whatever was done).
+// A GPU that never catches up keeps it off, and so does a black screen.
+[[nodiscard]] bool recovered() noexcept {
+    if (g_stall == Stall::black || now_ns() - g_abandoned_at < g_recover_after_ns || g_pending_valid) {
+        return false;
+    }
+    mutexLock(&g_state_lock);
+    const bool busy = g_busy || g_build_pending;
+    mutexUnlock(&g_state_lock);
+    if (busy) {
+        return false;
+    }
+    if (g_gpu.valid() && !g_gpu.caught_up()) {
+        return false;
+    }
+    if (g_stall == Stall::sync && g_bridge.valid()) {
+        const int state = g_chain.sync_wait(g_bridge.sync(), 0);
+        if (state != 0 && state != 1) {
+            return false;
+        }
+    }
+    g_recovered_at = now_ns();
+    ++g_recoveries;
+    publish_timeouts();
+    g_failure = "";
+    g_abandoned.store(false);
+    return true;
+}
+
 // The game's threads wait for the frame in the worker, never for a build,
 // and never past frame_timeout_ns: then generation is given up.
 void wait_idle() noexcept {
@@ -1194,7 +1278,7 @@ void wait_idle() noexcept {
     while (g_frame_busy) {
         const std::uint64_t now = now_ns();
         if (now >= deadline) {
-            abandon();
+            abandon(Stall::frame);
             break;
         }
         sync::wait(&g_idle, &g_state_lock, deadline - now);
@@ -1583,10 +1667,12 @@ bool planned(const nvn::Window* const window) noexcept {
         if (g_active) {
             deactivate();
         }
-        if (++g_frames % status_period == 0) {
-            publish(GenerationMode::off, g_wanted_build, false);
+        if (!recovered()) {
+            if (++g_frames % status_period == 0) {
+                publish(GenerationMode::off, g_wanted_build, false);
+            }
+            return false;
         }
-        return false;
     }
     link::count(protocol::diag_planned_calls);
     if (!g_configured || !g_map_valid || g_map.window != reinterpret_cast<std::uint64_t>(window)) {
@@ -1884,7 +1970,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         g_frames_unshown = 0;
     } else if (++g_frames_unshown > black_frames) {
         g_failure = "no frame reached the screen: generation off until restart";
-        abandon();
+        abandon(Stall::black);
         deactivate();
         g_owns_window = false;
         present_game(frame);

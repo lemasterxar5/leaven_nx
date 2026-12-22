@@ -226,6 +226,16 @@ void Gpu::wait_fence(DkFence& fence) noexcept {
     }
 }
 
+bool Gpu::caught_up() noexcept {
+    for (std::uint32_t index = 0; index < slices; ++index) {
+        if (fence_used_[index] && dkFenceWait(&fences_[index], 0) != DkResult_Success) {
+            return false;
+        }
+    }
+    timed_out_ = false;
+    return true;
+}
+
 DkCmdBuf Gpu::begin() noexcept {
     current_ = slice_++ % slices;
     if (fence_used_[current_]) {
