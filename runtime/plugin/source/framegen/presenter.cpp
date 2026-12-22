@@ -42,6 +42,8 @@ constexpr std::size_t newlib_reent_tls_offset = 0x1f0;
 constexpr std::uint32_t real_output = NvnBridge::max_outputs - 1U;
 // Left free in the pool after a build, for each frame's command chunks.
 constexpr std::size_t frame_margin = 1U << 20U;
+// Below this a frame is not generated (deko3d would abort on a chunk).
+constexpr std::size_t low_pool_bytes = 512U << 10U;
 // What the last build left free, for the overlay's dump.
 std::size_t g_free_after_build{};
 constexpr std::uint32_t status_period = 15;  // real frames between status writes
@@ -1834,6 +1836,14 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     if (g_active && g_active_window == window) {
         set_pace(g_active_window, g_pace_interval);
         g_applied_interval = g_pace_interval;
+    }
+    // deko3d aborts the game when a command chunk cannot be had: with the
+    // pool nearly dry the frame is shown as it is instead.
+    if (game_heap::free_bytes() < low_pool_bytes) {
+        g_failure = "the plugin's memory ran low: frame shown without generation";
+        g_owns_window = false;
+        present_game(frame);
+        return;
     }
     run_frame(frame);
     stage(19);
