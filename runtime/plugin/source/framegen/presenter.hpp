@@ -42,6 +42,12 @@ void seed(const protocol::ControlBlock& control) noexcept;
 // The profile's presentation.window_textures (lsfg::profile::Presentation).
 void seed_window_textures(std::uint8_t setting) noexcept;
 
+// The game started with generation off (no profile, or one that does not
+// enable it): none of its memory was set aside, so turning generation on
+// from the overlay builds nothing until the profile is saved and the game
+// restarted.
+void seed_started_off(bool off) noexcept;
+
 // From nvnWindowBuilderSetTextures: when generation needs more textures than
 // the game gave, the window's own (virtual_window.hpp).
 [[nodiscard]] bool extend_window(const nvn::WindowBuilder* builder, nvn::Texture* const* game, std::uint32_t game_count,

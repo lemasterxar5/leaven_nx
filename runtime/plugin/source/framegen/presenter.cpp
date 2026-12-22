@@ -108,6 +108,9 @@ NvnProcs g_procs{};
 std::uint8_t g_window_textures{profile::Presentation::window_textures_auto};
 NvnChain g_chain{};
 bool g_configured{};
+// Generation was off when the game started: nothing is built, whatever the
+// overlay asks (seed_started_off).
+bool g_started_off{};
 OeQuery g_operation_mode{};
 OeQuery g_focus_state{};
 
@@ -1549,13 +1552,18 @@ void seed_window_textures(const std::uint8_t setting) noexcept {
     g_window_textures = setting;
 }
 
+void seed_started_off(const bool off) noexcept {
+    g_started_off = off;
+}
+
 bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
-    // Every title gets them (the profile can turn them off): the window is
-    // built once at the game's start, and a game enabled later from the
-    // overlay found two or three and never generated (Pokemon Legends
-    // Arceus: two, "too few window textures"). A generated frame
+    // Every title its profile enables gets them (the profile can turn them
+    // off; a title that starts with generation off gets none, as they come
+    // from the game's own heap): the window is built once at the game's
+    // start (Pokemon Legends Arceus: two, "too few window textures"). A
+    // generated frame
     // needs a texture free besides the one on screen, the real one the
     // worker holds and the one the game renders into next: three plus one
     // per generated frame (three was too few: acquiring waited forever).
@@ -1757,7 +1765,10 @@ bool planned(const nvn::Window* const window) noexcept {
     }
 
     GenerationMode mode = GenerationMode::off;
-    if (g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
+    if (g_started_off && g_control.enabled != 0) {
+        g_failure = "off when the game started: save this game's profile and restart it";
+    }
+    if (!g_started_off && g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
         // One mode, x2, whatever the profile or the control says: base 60
         // where the display allows it (fit gives base 30 on 60 Hz), and a
         // game under 60 is paced as 30.
@@ -1779,8 +1790,8 @@ bool planned(const nvn::Window* const window) noexcept {
     }
 
     const protocol::UpscaleSettings& upscale_settings = docked ? g_control.upscale_docked : g_control.upscale_handheld;
-    const bool upscale
-        = g_control.enabled != 0 && game_cropped() && upscale_settings.mode != protocol::UpscaleMode::off;
+    const bool upscale = !g_started_off && g_control.enabled != 0 && game_cropped()
+        && upscale_settings.mode != protocol::UpscaleMode::off;
 
     // A change of dock, of mode or of focus drains first.
     if (g_active && (dock_changed || mode != g_mode || !in_focus())) {

@@ -257,9 +257,17 @@ int main() {
     }
 
     const lsfg::protocol::ControlBlock control = initial_control(profiled);
+    // A game its profile does not enable gets nothing of its memory taken:
+    // no shader caches set aside, no window textures, no build later. Sifu
+    // (no profile) crashed in its sound engine: the window's extra textures,
+    // taken from its own heap, ran it out ("not enough memory"), and the 7 MB
+    // the attempts took stayed with the plugin. Turned on from the overlay,
+    // generation asks for the profile to be saved and the game restarted.
+    const bool generating = profiled && control.enabled != 0;
     lsfg::plugin::framegen::seed(control);
-    lsfg::plugin::framegen::seed_window_textures(profiled ? g_profile.presentation.window_textures
-                                                          : lsfg::profile::Presentation::window_textures_auto);
+    lsfg::plugin::framegen::seed_started_off(!generating);
+    lsfg::plugin::framegen::seed_window_textures(generating ? g_profile.presentation.window_textures
+                                                            : lsfg::profile::Presentation::window_textures_off);
     if (lsfg::plugin::link::prepare()) {
         lsfg::plugin::link::seed_control(control);
     } else {
@@ -272,7 +280,7 @@ int main() {
         // The memory set aside only for a game the profile enables: one where
         // generation never runs keeps all of its own (Animal Crossing did not
         // start with 60 MB taken; tester's report).
-        const bool reserving = profiled && control.enabled != 0;
+        const bool reserving = generating;
         if (profiled && !reserving
             && (g_profile.presentation.reserve_mb != 0 || g_profile.presentation.nv_memory_mb != 0)) {
             SaltySDCore_printf("lsfg switch: %u MB not set aside: generation is off in the profile\n",
@@ -282,7 +290,8 @@ int main() {
             = reserving ? static_cast<std::size_t>(g_profile.presentation.nv_memory_mb) << 20U : 0U;
         lsfg::plugin::preload::set_extra(
             (reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U) + nv_bytes);
-        const unsigned files = lsfg::plugin::preload::load();
+        // Nor the caches' 4 MiB: only a build reads them.
+        const unsigned files = reserving ? lsfg::plugin::preload::load() : 0U;
         std::size_t extra = 0;
         auto* reserved = static_cast<std::uint8_t*>(lsfg::plugin::preload::take_extra(extra));
         // The nvdrv session's part first (page aligned, as the reservation's
