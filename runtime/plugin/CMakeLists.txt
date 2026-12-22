@@ -81,6 +81,7 @@ add_executable(
     source/sd_card.cpp
     source/runtime_log.cpp
     source/sync.cpp
+    source/symbols.cpp
     source/salty_session.cpp
     source/preload.cpp
     source/link.cpp

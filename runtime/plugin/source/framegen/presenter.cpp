@@ -7,6 +7,7 @@
 #include "../limiter.hpp"
 #include "../game_heap.hpp"
 #include "../link.hpp"
+#include "../symbols.hpp"
 #include "../sync.hpp"
 #include "../nv_session.hpp"
 #include "../runtime_log.hpp"
@@ -1225,10 +1226,10 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
     using StartThread = void (*)(void*);
     using SetThreadName = void (*)(void*, const char*);
     const auto create = reinterpret_cast<CreateThread>(
-        SaltySDCore_FindSymbol("_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii"));
-    const auto start = reinterpret_cast<StartThread>(SaltySDCore_FindSymbol("_ZN2nn2os11StartThreadEPNS0_10ThreadTypeE"));
+        symbols::function("_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii"));
+    const auto start = reinterpret_cast<StartThread>(symbols::function("_ZN2nn2os11StartThreadEPNS0_10ThreadTypeE"));
     const auto name = reinterpret_cast<SetThreadName>(
-        SaltySDCore_FindSymbol("_ZN2nn2os13SetThreadNameEPNS0_10ThreadTypeEPKc"));
+        symbols::function("_ZN2nn2os13SetThreadNameEPNS0_10ThreadTypeEPKc"));
     if (create == nullptr || start == nullptr) {
         return false;
     }
@@ -1638,8 +1639,8 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
 void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
     g_procs = procs;
     g_chain = chain;
-    g_operation_mode = reinterpret_cast<OeQuery>(SaltySDCore_FindSymbol("_ZN2nn2oe16GetOperationModeEv"));
-    g_focus_state = reinterpret_cast<OeQuery>(SaltySDCore_FindSymbol("_ZN2nn2oe20GetCurrentFocusStateEv"));
+    g_operation_mode = reinterpret_cast<OeQuery>(symbols::function("_ZN2nn2oe16GetOperationModeEv"));
+    g_focus_state = reinterpret_cast<OeQuery>(symbols::function("_ZN2nn2oe20GetCurrentFocusStateEv"));
     mutexInit(&g_queue_lock);
     mutexInit(&g_state_lock);
     condvarInit(&g_wake);

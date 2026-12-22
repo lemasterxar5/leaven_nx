@@ -11,6 +11,10 @@ namespace lsfg::plugin::game_heap {
 // arena, which is enough to stay out of the way and too little to generate.
 [[nodiscard]] bool resolve() noexcept;
 
+// The game's aligned_alloc ends the game instead of failing (Pokemon Sword's):
+// the pool is then only what donate() gives, the profile's reserve_mb.
+[[nodiscard]] bool only_set_aside() noexcept;
+
 // The pool from now on: only once the game's own heap is up.
 void enable() noexcept;
 

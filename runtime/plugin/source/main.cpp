@@ -15,6 +15,8 @@
 #include "nv_session.hpp"
 #include "nvn_hooks.hpp"
 #include "report.hpp"
+#include "symbols.hpp"
+#include "sync.hpp"
 
 #include <lsfg/common/error.hpp>
 #include <lsfg/common/profile.hpp>
@@ -137,7 +139,7 @@ void restore_on_exit() {
 
 void register_exit() noexcept {
     using AtExit = int (*)(void (*)());
-    const auto at_exit = reinterpret_cast<AtExit>(SaltySDCore_FindSymbol("atexit"));
+    const auto at_exit = reinterpret_cast<AtExit>(lsfg::plugin::symbols::function("atexit"));
     if (at_exit != nullptr) {
         static_cast<void>(at_exit(&restore_on_exit));
     }
@@ -238,6 +240,14 @@ int main() {
         SaltySDCore_printf("lsfg switch: the game's allocator is not exported, staying out of the way\n");
         return 0;
     }
+    if (lsfg::plugin::game_heap::only_set_aside()) {
+        SaltySDCore_printf("lsfg switch: the game's aligned_alloc ends the game when it has nothing: "
+                           "the plugin uses only the memory set aside for it\n");
+    }
+    // Before any of the plugin's threads and its first log line.
+    SaltySDCore_printf("lsfg switch: %s\n",
+        lsfg::plugin::sync::detect() ? "waits through the kernel's address arbiter"
+                                     : "the game's SDK has no address arbiter, the plugin's waits sleep");
 
     // lsfg switch loads in every title; a profile only seeds its settings,
     // and the overlay enables generation per game.

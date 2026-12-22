@@ -22,10 +22,13 @@
 
 #include "game_heap.hpp"
 
+#include "symbols.hpp"
+
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
 #include <switch.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +54,39 @@ Malloc g_malloc{};
 Free g_free{};
 AlignedAlloc g_aligned{};
 std::atomic<bool> g_ready{false};
+// The game's aligned_alloc ends the game when it has nothing to give.
+bool g_aligned_aborts{};
+
+// Pokemon Sword's aligned_alloc, its own in main.nss, asserts when it cannot
+// give what is asked (OnAssertionFailure from aligned_alloc+0x38, under
+// virtual_window's textures, testers' report): there a request too large, or
+// the game_margin probe, ends the game. nnSdk's returns nullptr. A game's own
+// aligned_alloc that calls nn::diag's assert or abort close to its start is
+// taken for one that ends the game.
+constexpr std::size_t aborts_window = 32;  // instructions
+constexpr std::array<const char*, 6> abort_symbols{
+    "_ZN2nn4diag6detail18OnAssertionFailureENS0_13AssertionTypeEPKcS4_S4_iS4_z",
+    "_ZN2nn4diag6detail18OnAssertionFailureEPKcS3_S3_iS3_z",
+    "_ZN2nn4diag6detail9AbortImplERKNS0_14MetaLogContextEPKNS_6ResultEPKcz",
+    "_ZN2nn4diag6detail5AbortEPKNS_6ResultE",
+    "_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultES3_z",
+    "abort",
+};
+
+[[nodiscard]] bool aborts_when_empty(const std::uintptr_t aligned) noexcept {
+    std::uintptr_t sdk = 0;
+    std::size_t sdk_size = 0;
+    const auto inside = reinterpret_cast<std::uintptr_t>(
+        symbols::function("_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii"));
+    if (!symbols::executable(inside, &sdk, &sdk_size) || (aligned >= sdk && aligned < sdk + sdk_size)) {
+        return false;
+    }
+    std::array<std::uintptr_t, abort_symbols.size()> targets{};
+    for (std::size_t index = 0; index < abort_symbols.size(); ++index) {
+        targets[index] = reinterpret_cast<std::uintptr_t>(symbols::function(abort_symbols[index]));
+    }
+    return symbols::calls_any(aligned, aborts_window, targets.data(), targets.size());
+}
 
 // What the arena handed out before the pool took over: freeing or growing
 // one of those must go back to newlib.
@@ -149,9 +185,10 @@ void insert_free(Block* const block) noexcept {
     }
 }
 
-// A chunk of the game's memory into the pool: on an SDK thread only. Locked.
+// A chunk of the game's memory into the pool: on an SDK thread only, and
+// never from an aligned_alloc that ends the game instead of failing. Locked.
 [[nodiscard]] bool add_chunk(const std::size_t at_least) noexcept {
-    if (g_chunks == max_chunks || g_aligned == nullptr || !on_sdk_thread()) {
+    if (g_chunks == max_chunks || g_aligned == nullptr || g_aligned_aborts || !on_sdk_thread()) {
         return false;
     }
     std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
@@ -256,10 +293,15 @@ void give(void* const pointer) noexcept {
 } // namespace
 
 bool resolve() noexcept {
-    g_malloc = reinterpret_cast<Malloc>(SaltySDCore_FindSymbol("malloc"));
-    g_free = reinterpret_cast<Free>(SaltySDCore_FindSymbol("free"));
-    g_aligned = reinterpret_cast<AlignedAlloc>(SaltySDCore_FindSymbol("aligned_alloc"));
+    g_malloc = reinterpret_cast<Malloc>(symbols::function("malloc"));
+    g_free = reinterpret_cast<Free>(symbols::function("free"));
+    g_aligned = reinterpret_cast<AlignedAlloc>(symbols::function("aligned_alloc"));
+    g_aligned_aborts = g_aligned != nullptr && aborts_when_empty(reinterpret_cast<std::uintptr_t>(g_aligned));
     return g_malloc != nullptr && g_free != nullptr && g_aligned != nullptr;
+}
+
+bool only_set_aside() noexcept {
+    return g_aligned_aborts;
 }
 
 void enable() noexcept {
