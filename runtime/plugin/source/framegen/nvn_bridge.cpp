@@ -267,7 +267,9 @@ namespace {
 constexpr std::uint32_t copy_margin = 16;
 constexpr std::uint32_t copy_step = 64;
 
-[[nodiscard]] std::uint32_t copy_extent(const std::int32_t origin, const std::int32_t size, const std::uint32_t whole) noexcept {
+} // namespace
+
+std::uint32_t copy_extent(const std::int32_t origin, const std::int32_t size, const std::uint32_t whole) noexcept {
     if (size <= 0 || origin < 0) {
         return whole;
     }
@@ -276,7 +278,12 @@ constexpr std::uint32_t copy_step = 64;
     return stepped >= whole ? whole : static_cast<std::uint32_t>(stepped);
 }
 
-} // namespace
+CropRect crop_covering(const std::uint32_t width, const std::uint32_t height) noexcept {
+    const auto size = [](const std::uint32_t extent) noexcept {
+        return static_cast<std::int32_t>(extent > copy_margin ? extent - copy_margin : extent);
+    };
+    return CropRect{0, 0, size(width), size(height)};
+}
 
 bool NvnBridge::set_crop(const CropRect crop) noexcept {
     if (crop == crop_) {

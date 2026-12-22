@@ -346,6 +346,29 @@ void test_texture_log() {
     require(log.size() == lsfg::instrument::TextureLog::capacity, "the log stays bounded");
     require(log.find(0x1000) == nullptr, "an overwritten texture is gone");
     require(log.observed() == lsfg::instrument::TextureLog::capacity + 3U, "every texture counted");
+
+    // A window's textures (display) outlive any number of others built after
+    // them, and give their place to another window's only.
+    lsfg::instrument::TextureLog windows;
+    for (std::uint64_t index = 0; index < 3; ++index) {
+        lsfg::instrument::TextureRecord window = make_texture(0x5000 + index, index * 0x30'0000);
+        window.flags = lsfg::instrument::TextureLog::flag_display | 0x8U;
+        windows.record(window);
+    }
+    for (std::size_t index = 0; index < 3 * lsfg::instrument::TextureLog::capacity; ++index) {
+        windows.record(make_texture(0x2'0000 + index, index));
+    }
+    for (std::uint64_t index = 0; index < 3; ++index) {
+        require(windows.find(0x5000 + index) != nullptr, "a window's texture keeps its place");
+    }
+    require(windows.find(0x2'0000) == nullptr, "an ordinary texture still gives its place");
+    require(windows.size() == lsfg::instrument::TextureLog::capacity, "the log stays bounded with windows in it");
+    for (std::uint64_t index = 0; index < lsfg::instrument::TextureLog::capacity; ++index) {
+        lsfg::instrument::TextureRecord window = make_texture(0x6000 + index, index);
+        window.flags = lsfg::instrument::TextureLog::flag_display;
+        windows.record(window);
+    }
+    require(windows.find(0x5000) == nullptr, "a newer window's textures take a window's place");
 }
 
 void test_swapchain_map() {

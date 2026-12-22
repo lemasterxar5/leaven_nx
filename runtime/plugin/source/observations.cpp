@@ -9,18 +9,20 @@ namespace lsfg::plugin {
 namespace {
 
 Observations g_observations{};
-std::atomic_flag g_lock{};
+// Not a spinning flag: the game's threads take this at different
+// priorities, and the console never runs a lower one while a higher one
+// spins on the same core (tester's report). libnx's Mutex is the plugin's
+// address-arbiter lock (sync.cpp), good on every thread.
+Mutex g_lock{};
 
 } // namespace
 
 Observe::Observe() noexcept {
-    while (g_lock.test_and_set(std::memory_order_acquire)) {
-        asm volatile("yield" ::: "memory");
-    }
+    mutexLock(&g_lock);
 }
 
 Observe::~Observe() {
-    g_lock.clear(std::memory_order_release);
+    mutexUnlock(&g_lock);
 }
 
 Observations* Observe::operator->() const noexcept {

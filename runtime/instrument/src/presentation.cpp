@@ -50,6 +50,19 @@ void TextureLog::record(const TextureRecord& texture) noexcept {
         }
     }
 
+    // One that can be displayed gives its place up only to another such: a
+    // game builds thousands of textures between its window's and the window
+    // (Pokemon Sword), and the window's were gone when it was made.
+    if (size_ == capacity && (texture.flags & flag_display) == 0) {
+        std::size_t tried = 0;
+        while (tried < capacity && (entries_[next_].flags & flag_display) != 0) {
+            next_ = (next_ + 1U) % capacity;
+            ++tried;
+        }
+        if (tried == capacity) {
+            return;
+        }
+    }
     entries_[next_] = texture;
     next_ = (next_ + 1U) % capacity;
     size_ = std::min(size_ + 1U, capacity);

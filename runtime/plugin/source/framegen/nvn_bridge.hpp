@@ -75,6 +75,13 @@ struct alignas(16) NvnObject {
     }
 };
 
+// How far the copies reach for a crop: past its far edges by a margin, in
+// steps, at most the whole texture.
+[[nodiscard]] std::uint32_t copy_extent(std::int32_t origin, std::int32_t size, std::uint32_t whole) noexcept;
+// A crop whose copies reach exactly that far (copy_extent gives width and
+// height back).
+[[nodiscard]] CropRect crop_covering(std::uint32_t width, std::uint32_t height) noexcept;
+
 class NvnBridge {
 public:
     // One generated frame (x2 only) and the real one when Mako scales it: x3

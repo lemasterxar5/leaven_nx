@@ -65,6 +65,12 @@ struct Build {
     bool base_level{};
     bool generate{};
     bool upscale{};  // Mako's image is made only when Mako runs
+    // How far the bridge's copies reach (copy_extent): never less within a
+    // window, so a crop that grows is copied whole again (tester's report:
+    // copies recorded for the handheld crop left a docked one's far edges
+    // as they were when the textures stay the same).
+    std::uint32_t copy_width{};
+    std::uint32_t copy_height{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -394,6 +400,10 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         return;
     }
     g_gpu.idle();
+    // The copies reach as far as the crop has within this window.
+    const CropRect reach = wanted.copy_width != 0 && wanted.copy_height != 0
+        ? crop_covering(wanted.copy_width, wanted.copy_height)
+        : crop;
     // The real frame's output only with Mako: without it the real frame goes
     // back from the capture (3.5 MiB at 720p).
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
@@ -413,14 +423,14 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const char* why = nullptr;
         link::set(protocol::diag_window_format, map.textures[0].format);
         if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
-                count, crop, why, map.textures[0].format, outputs)) {
+                count, reach, why, map.textures[0].format, outputs)) {
             g_failure = why;
             return;
         }
         g_bridge_generation = map_generation;
         g_upscaled.reset();
     }
-    if (!g_bridge.set_crop(crop)) {
+    if (!g_bridge.set_crop(reach)) {
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
@@ -1639,6 +1649,12 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
     g_crop_seen = false;
     g_game_crop = CropRect{0, 0, static_cast<std::int32_t>(map.textures[0].width),
         static_cast<std::int32_t>(map.textures[0].height)};
+    // The interval the window was made with: a game may never set it again
+    // (Animal Crossing: 2 from the start), and given 1 back when generation
+    // stopped it ran at 43 to 46 fps instead of 30 (tester's report).
+    if (map.present_interval >= 1 && map.present_interval <= 4) {
+        g_game_interval = map.present_interval;
+    }
     g_built = Build{};
     g_build_ok = false;
 }
@@ -1770,8 +1786,15 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
     }
-    // A new crop needs no build: the copies take whole textures and the
-    // crop is drawn from (games with a dynamic resolution change it often).
+    // A smaller crop needs no build: it is drawn from what the copies bring
+    // (games with a dynamic resolution change it often). One past their
+    // reach does, or its far edges would never be copied again.
+    wanted.copy_width = copy_extent(g_game_crop.x, g_game_crop.width, g_map.textures[0].width);
+    wanted.copy_height = copy_extent(g_game_crop.y, g_game_crop.height, g_map.textures[0].height);
+    if (g_bridge_generation == g_map_generation) {
+        wanted.copy_width = std::max(wanted.copy_width, g_built.copy_width);
+        wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
+    }
     const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation;
     // A build that failed is not tried again for the same settings and the
     // same window: the game runs on without generation until the overlay

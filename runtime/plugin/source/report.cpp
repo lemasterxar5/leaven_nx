@@ -29,7 +29,7 @@ std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_verbose{false};
 std::atomic<std::uint32_t> g_period{0};
 std::atomic<std::uint32_t> g_presents{0};
-std::atomic_flag g_report_lock{};
+Mutex g_report_lock{};  // see observations.cpp: never spin among the game's threads
 
 constexpr std::size_t format_size = 512;
 constexpr std::size_t salty_shared_size = 0x1000;
@@ -42,13 +42,11 @@ SharedMemory g_shared_memory{};
 protocol::ReportBlock* g_shared_reports{};
 
 void lock_reports() noexcept {
-    while (g_report_lock.test_and_set(std::memory_order_acquire)) {
-        asm volatile("yield" ::: "memory");
-    }
+    mutexLock(&g_report_lock);
 }
 
 void unlock_reports() noexcept {
-    g_report_lock.clear(std::memory_order_release);
+    mutexUnlock(&g_report_lock);
 }
 
 class Session {

@@ -70,6 +70,10 @@ struct TextureRecord {
 class TextureLog {
 public:
     static constexpr std::size_t capacity = 64;
+    // NVN_TEXTURE_FLAGS_DISPLAY: windows take only such textures (0x1 in
+    // both window kinds the testers logged, 0xd and 0x1; 0x8 compressible,
+    // 0x10 linear).
+    static constexpr std::uint32_t flag_display = 0x1;
 
     void record(const TextureRecord& texture) noexcept;
 
