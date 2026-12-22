@@ -319,6 +319,16 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
                               g_acquire_sync.bytes.data(), g_procs.device) != 0;
         stage(5);
     }
+    // deko3d aborts when an allocation fails, and each frame's commands may
+    // need a little more: without a margin left, no generation.
+    constexpr std::size_t frame_margin = 4U << 20;
+    const std::size_t left = game_heap::free_bytes();
+    link::set(protocol::diag_heap_free_kib, static_cast<std::uint32_t>(left >> 10));
+    if (game_heap::ready() && left < frame_margin) {
+        g_gen.reset();
+        g_failure = "not enough memory left after the build: raise reserve_mb in the profile";
+        return;
+    }
     g_build_ok = true;
     g_failure = "";
     link::count(protocol::diag_builds_ok);

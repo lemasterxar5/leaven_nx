@@ -359,8 +359,12 @@ enum DiagCounter : std::uint32_t {
     diag_third_left,
     diag_third_middle,
     diag_third_right,
+    // The pool's free KiB when the last build ended (generation needs a
+    // margin left for each frame's commands).
+    diag_heap_free_kib,
     diag_count_ = 68,
 };
+static_assert(diag_heap_free_kib < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};

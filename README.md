@@ -59,7 +59,7 @@ Por defecto: red Performance, flow 1/4, baja latencia y generador a un máximo d
 |---|---|
 | `Runtime: not answering` | SaltyNX o el plugin no se cargaron: comprueba `/SaltySD/plugins/lsfg-switch.elf` y reinicia la consola |
 | `no shader cache` | Prepara los shaders y reinicia el juego |
-| `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, añade `reserve_mb = 84` (0-128) en `[presentation]` del perfil: memoria apartada antes de arrancar el juego para las texturas, deko3d y las imágenes del generador. Si el volcado dice `not enough memory for generation`, súbelo |
+| `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, añade `reserve_mb = 112` (0-128) en `[presentation]` del perfil: memoria apartada antes de arrancar el juego para las texturas, deko3d y las imágenes del generador. Si el volcado dice `not enough memory for generation` o `not enough memory left after the build`, súbelo |
 | Tirones | Baja **Generator height** (720 → 540 → 480) |
 | Imagen rara | Pon los dos Upscaler en Off; **Emergency bypass** lo apaga todo al momento |
 | El juego no arranca | Borra `/SaltySD/plugins/lsfg-switch.elf` |
