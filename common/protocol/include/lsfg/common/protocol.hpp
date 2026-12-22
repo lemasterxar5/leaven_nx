@@ -209,8 +209,14 @@ struct alignas(8) StatusBlock {
     std::uint32_t generation_time_avg_us{};
     std::uint32_t generation_time_max_us{};
 
-    std::uint32_t imported_allocations{};
-    std::uint32_t gpu_memory_bytes{};
+    // The game's waits on the sync its acquire got while the runtime
+    // presents (framegen::acquire_wait): how many, and in game_sync_detail
+    // the longest over the last status period (us, bits 0-15) and how many
+    // came back while the game's own fence, behind its whole last frame, had
+    // not passed (bits 16-31, saturating). Two fields no one used, so the
+    // ABI stays.
+    std::uint32_t game_sync_waits{};
+    std::uint32_t game_sync_detail{};
 
     ErrorCode last_error{ErrorCode::ok};
     std::uint16_t message_size{};

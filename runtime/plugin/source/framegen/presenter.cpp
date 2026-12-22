@@ -132,6 +132,18 @@ bool g_busy{};
 bool g_frame_busy{};
 NvnObject g_acquire_sync{};
 bool g_acquire_ready{};
+// The game's own textures free again (acquire_wait): a fence on its queue
+// right after the capture that read each one last. fenced: there is one.
+std::array<NvnObject, virtual_window::max_game_textures> g_texture_free{};
+std::array<std::atomic<bool>, virtual_window::max_game_textures> g_texture_fenced{};
+bool g_texture_free_ready{};
+// The sync the game's acquire got while the runtime presents and the game
+// texture it was for, from that acquire to the game's present.
+std::atomic<nvn::Sync*> g_game_sync{nullptr};
+std::atomic<int> g_game_sync_texture{-1};
+std::atomic<std::uint32_t> g_game_sync_waits{0};
+std::atomic<std::uint32_t> g_game_sync_sooner{0};
+std::atomic<std::uint32_t> g_game_sync_max_us{0};
 // Set when the GPU or the worker took too long: generation is given up for
 // the rest of the run, so nothing can hold the game.
 std::atomic<bool> g_abandoned{false};
@@ -519,6 +531,14 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
                               g_acquire_sync.bytes.data(), g_procs.device) != 0;
         stage(5);
     }
+    if (!g_texture_free_ready) {
+        bool made = true;
+        for (NvnObject& sync : g_texture_free) {
+            made = made
+                && reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(sync.bytes.data(), g_procs.device) != 0;
+        }
+        g_texture_free_ready = made;
+    }
     // deko3d aborts when an allocation fails, and each frame's commands may
     // need a little more (1 KiB control chunks, kept from frame to frame):
     // without a margin left, no generation.
@@ -612,11 +632,15 @@ void present_copy(nvn::Queue* const queue, nvn::Window* const window, const std:
     present_after(queue, window, texture, &copy, shown);
 }
 
-void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence) noexcept {
+void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence,
+    nvn::Sync* const also = nullptr) noexcept {
     lock_queue();
     g_chain.submit(queue, 1, &handle);
     if (fence) {
         g_chain.fence_sync(queue, g_bridge.sync(), 0, 0);
+    }
+    if (also != nullptr) {
+        g_chain.fence_sync(queue, also, 0, 0);
     }
     flush(queue);
     unlock_queue();
@@ -706,6 +730,10 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
 // copied into a window texture (the one its acquire got, or one acquired
 // here when the runtime owns the window).
 void present_game(const Frame& frame) noexcept {
+    // A copy out of the game's texture that its fence does not cover.
+    if (frame.game >= 0 && static_cast<std::uint32_t>(frame.game) < g_texture_fenced.size()) {
+        g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(false, std::memory_order_release);
+    }
     int target = frame.texture;
     if (frame.game >= 0 && target < 0) {
         target = acquire_target(frame.queue, frame.window);
@@ -746,7 +774,16 @@ void run_frame(const Frame& frame) noexcept {
     // copy lands in the history image of the phase.
     const std::uint32_t capture = gen != nullptr && g_draw_into_history != 0 ? gen->input_index() : 0U;
     stage(10);
-    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true);
+    // The game's texture is free again once this copy is done: the game's
+    // next acquire of it waits for that (acquire_wait), not for the whole
+    // frame queued so far.
+    const bool tracked = g_texture_free_ready && frame.game >= 0
+        && static_cast<std::uint32_t>(frame.game) < g_texture_free.size();
+    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true,
+        tracked ? g_texture_free[static_cast<std::uint32_t>(frame.game)].as<nvn::Sync>() : nullptr);
+    if (tracked) {
+        g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(true, std::memory_order_release);
+    }
     stage(11);
     // Not waited for: the copy is queued behind the game's whole frame, and
     // waiting held the game's thread up to 30 ms (all of the real frames
@@ -1535,6 +1572,9 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.generation_time_avg_us = g_gen_time_us.load();
     status.generation_time_max_us = g_gen_time_max_us.load();
     status.missed_deadlines = g_missed.load();
+    status.game_sync_waits = g_game_sync_waits.load(std::memory_order_relaxed);
+    status.game_sync_detail = (std::min(g_game_sync_sooner.load(std::memory_order_relaxed), 0xFFFFU) << 16U)
+        | g_game_sync_max_us.exchange(0, std::memory_order_relaxed);
     status.checks = g_checks.load(std::memory_order_relaxed);
     status.check_failures = g_check_failures.load(std::memory_order_relaxed);
     status.history_valid = g_history_valid.load() ? 1 : 0;
@@ -1574,6 +1614,10 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 void deactivate() noexcept {
     finish_frame();
     g_owns_window = false;
+    g_game_sync.store(nullptr, std::memory_order_release);
+    for (std::atomic<bool>& fenced : g_texture_fenced) {
+        fenced.store(false, std::memory_order_relaxed);
+    }
     wait_idle();
     if (g_active_window != nullptr) {
         g_chain.set_interval(g_active_window, g_game_interval);
@@ -2058,6 +2102,8 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
 
 void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     const std::uint64_t now = now_ns();
+    // The acquire's sync is the game's again (acquire_wait).
+    g_game_sync.store(nullptr, std::memory_order_release);
     static_cast<void>(g_pacing.on_real(now));
     // Auto measures the game's own work: from the end of the last wait to this
     // present, which leaves out the limiter's hold.
@@ -2114,6 +2160,12 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         present_game(frame);
         return;
     }
+    // The present that would flush the game's frame is the runtime's: what
+    // the game queued goes to the GPU now, not after the wait below for the
+    // last frame's generation.
+    lock_queue();
+    flush(queue);
+    unlock_queue();
     finish_frame();
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
@@ -2193,12 +2245,51 @@ int acquire_for_game(nvn::Sync* const sync) noexcept {
         return -1;
     }
     // The game waits on its sync before drawing: signalled on its queue,
-    // behind the copies out of this texture already queued.
+    // behind the copies out of this texture already queued. That is behind
+    // the game's whole last frame too, so a wait on it from the CPU goes to
+    // acquire_wait instead.
     lock_queue();
     g_chain.fence_sync(g_game_queue, sync, 0, 0);
     flush(g_game_queue);
     unlock_queue();
+    g_game_sync_texture.store(game, std::memory_order_relaxed);
+    g_game_sync.store(sync, std::memory_order_release);
     return game;
+}
+
+bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& result) noexcept {
+    // The window's own acquire gives a sync the display signals when it lets
+    // the texture go, so the game draws its next frame while the GPU is still
+    // on this one. The fence above is behind this whole frame: waited for
+    // from the CPU, the game's CPU and GPU took turns (Sifu docked at 120 Hz:
+    // 60 fps without generation, 42 real with it, CPU and GPU at 60-70 %).
+    // The texture is free once the copy that read it last is done; the
+    // game's drawing into it is queued behind that copy on the same queue.
+    if (sync == nullptr || g_chain.sync_wait == nullptr || sync != g_game_sync.load(std::memory_order_acquire)) {
+        return false;
+    }
+    const int texture = g_game_sync_texture.load(std::memory_order_relaxed);
+    if (texture < 0 || static_cast<std::uint32_t>(texture) >= g_texture_free.size()
+        || !g_texture_fenced[static_cast<std::uint32_t>(texture)].load(std::memory_order_acquire)) {
+        return false;
+    }
+    const std::uint64_t begin = now_ns();
+    result = g_chain.sync_wait(g_texture_free[static_cast<std::uint32_t>(texture)].as<nvn::Sync>(), timeout_ns);
+    const auto waited = static_cast<std::uint32_t>(std::min<std::uint64_t>((now_ns() - begin) / 1000U, 0xFFFFU));
+    g_game_sync_waits.fetch_add(1, std::memory_order_relaxed);
+    std::uint32_t longest = g_game_sync_max_us.load(std::memory_order_relaxed);
+    while (waited > longest
+        && !g_game_sync_max_us.compare_exchange_weak(longest, waited, std::memory_order_relaxed)) {
+    }
+    // NVN_SYNC_WAIT_RESULT: 0 already signaled, 1 satisfied. The game's own
+    // fence not passed yet: the wait it would have had.
+    if (result == 0 || result == 1) {
+        const int own = g_chain.sync_wait(sync, 0);
+        if (own != 0 && own != 1) {
+            g_game_sync_sooner.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    return true;
 }
 
 void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const int game) noexcept {

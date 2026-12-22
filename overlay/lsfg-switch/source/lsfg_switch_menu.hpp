@@ -738,6 +738,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<double>(counters[protocol::diag_prev_vs_cur]) / 100.0,
             static_cast<unsigned>(counters[protocol::diag_present_call_max_us]));
         std::fprintf(file, "game acquire wait max %u us\n", static_cast<unsigned>(counters[protocol::diag_game_acquire_max_us]));
+        std::fprintf(file, "game sync waits %u (before its last frame's fence %u), longest %u us\n",
+            static_cast<unsigned>(status.game_sync_waits), static_cast<unsigned>(status.game_sync_detail >> 16U),
+            static_cast<unsigned>(status.game_sync_detail & 0xFFFFU));
         std::fprintf(file, "generated vs real by thirds: left %.2f, middle %.2f, right %.2f\n",
             static_cast<double>(counters[protocol::diag_third_left]) / 100.0,
             static_cast<double>(counters[protocol::diag_third_middle]) / 100.0,

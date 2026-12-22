@@ -596,8 +596,13 @@ void window_set_crop(Window* const window, const int x, const int y, const int w
 
 int sync_wait(Sync* const sync, const std::uint64_t timeout_ns) noexcept {
     const std::uint64_t begin = now();
-    const auto original = chained<SyncWait>(Fn::sync_wait);
-    const int result = original(sync, timeout_ns);
+    int result = 0;
+    // The sync of the game's acquire while the runtime presents: free with
+    // its texture, not with its whole last frame.
+    if (!framegen::acquire_wait(sync, timeout_ns, result)) {
+        const auto original = chained<SyncWait>(Fn::sync_wait);
+        result = original(sync, timeout_ns);
+    }
     const std::uint64_t end = now();
 
     const Observe observe;

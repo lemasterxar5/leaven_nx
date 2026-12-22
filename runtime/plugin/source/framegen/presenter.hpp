@@ -82,6 +82,10 @@ void poll() noexcept;
 // window's textures are the runtime's.
 [[nodiscard]] bool owns_acquire(const nvn::Window* window) noexcept;
 [[nodiscard]] int acquire_for_game(nvn::Sync* sync) noexcept;
+// From nvnSyncWait: a wait on the sync acquire_for_game gave the game, from
+// then to its present, waits for its texture's last copy instead and gives
+// that result (true); any other sync is the game's (false).
+[[nodiscard]] bool acquire_wait(nvn::Sync* sync, std::uint64_t timeout_ns, int& result) noexcept;
 // A game texture with no window texture yet (the runtime owned the window
 // at its acquire), presented as it is.
 void present_virtual(nvn::Queue* queue, nvn::Window* window, int game) noexcept;
