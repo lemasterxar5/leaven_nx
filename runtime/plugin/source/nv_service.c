@@ -20,6 +20,16 @@
 #include <string.h>
 
 extern Result lsfg_plugin_borrow_nvdrv_session(Handle *out);
+extern int lsfg_plugin_game_nvmap_fd(void);
+
+// The game's own /dev/nvmap file, which deko3d uses instead of opening a
+// second one. On a session with two, the service takes only the last one
+// opened for a new channel: once deko3d had opened its own, the game's
+// NvRmChannelOpen for NVDEC failed setting its nvmap fd (0x3000f, while
+// deko3d's fd was accepted and opening the device itself worked), and
+// Sparking Zero's video decoder crashed (NvMMLiteOpenBlock). Never closed
+// here: it is the game's.
+static u32 g_game_nvmap = 0xFFFFFFFFU;
 
 static Service g_nv_service;
 static Mutex g_nv_guard_mutex;
@@ -65,6 +75,17 @@ void nvExit(void) {
 Service *nvGetServiceSession(void) { return &g_nv_service; }
 
 Result nvOpen(u32 *fd, const char *devicepath) {
+    if (devicepath != NULL && strcmp(devicepath, "/dev/nvmap") == 0) {
+        const int game = lsfg_plugin_game_nvmap_fd();
+        if (game >= 0) {
+            g_game_nvmap = (u32)game;
+            if (fd != NULL) {
+                *fd = (u32)game;
+            }
+            return 0;
+        }
+    }
+
     struct {
         u32 fd;
         u32 error;
@@ -229,6 +250,9 @@ Result nvIoctl3(u32 fd, u32 request, void *argp, void *out_buffer,
 }
 
 Result nvClose(u32 fd) {
+    if (fd == g_game_nvmap) {
+        return 0;
+    }
     u32 error = 0;
     Result result =
         serviceDispatchImpl(&g_nv_service, 2, &fd, sizeof(fd), &error,

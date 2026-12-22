@@ -195,6 +195,15 @@ extern "C" Result lsfg_plugin_nv_connect_hook(LsfgSdkHandle *const out,
     return result;
 }
 
+// The game's /dev/nvmap file on its nvdrv session (nv_service.c's nvOpen
+// lends it to deko3d), or -1. NvRm_MemmgrGetIoctlFile opens it the first
+// time; the game has by the time the runtime's device is made.
+extern "C" int lsfg_plugin_game_nvmap_fd(void) {
+    using GetFile = int (*)();
+    static const auto get = reinterpret_cast<GetFile>(SaltySDCore_FindSymbolBuiltin("NvRm_MemmgrGetIoctlFile"));
+    return get != nullptr ? get() : -1;
+}
+
 extern "C" Result lsfg_plugin_borrow_nvdrv_session(Handle *const out) {
     if (out == nullptr) {
         return MAKERESULT(Module_Libnx, LibnxError_BadInput);

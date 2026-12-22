@@ -6,10 +6,9 @@
 // libnx's nvFenceWait takes nvhost-ctrl event slots from 0 upward, registers
 // them and keeps them registered until nvFenceExit. The runtime's device
 // works on the game's nvdrv session, where the game's own nv library picks
-// its event slots from 0 upward too, without knowing of libnx's: once
-// generation had waited on the GPU, Sparking Zero's video decoder could not
-// register its event and failed to open (NvMMLiteOpenBlock read a null
-// pointer), whatever memory the heap or the session had left.
+// its event slots from 0 upward too, without knowing of libnx's. (Suspected
+// for Sparking Zero's video decoder failing to open; that was the nvmap
+// file instead, see nv_service.c. Kept: the session is the game's.)
 //
 // Here a wait takes a slot from the top of the 64 and gives it back, unregistered,
 // when it ends: nothing of the session is held between waits. The wait
