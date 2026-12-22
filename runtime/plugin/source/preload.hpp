@@ -22,7 +22,7 @@ namespace lsfg::plugin::preload {
 unsigned load() noexcept;
 
 // Before load(): extra bytes to set aside past the caches' 4 MiB, for the
-// window's textures (the profile's reserve_mb). If the whole reservation is
+// plugin's pool (the profile's reserve_mb). If the whole reservation is
 // refused, load() reserves only the caches' part.
 void set_extra(std::size_t bytes) noexcept;
 // The extra part, taken once whole (aligned to 2 MiB); null without it.

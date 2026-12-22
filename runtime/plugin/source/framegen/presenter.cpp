@@ -1462,10 +1462,19 @@ bool planned(const nvn::Window* const window) noexcept {
             const std::size_t pixels = std::size_t{g_map.textures[0].width} * g_map.textures[0].height;
             const std::size_t images = wanted.generate ? std::size_t{wanted.width} * wanted.height * 4U * 10U : 0U;
             // reserve() takes nothing when the pool already has it free.
-            if (!game_heap::reserve((16U << 20) + images + pixels * 4U * 2U)) {
-                link::count(protocol::diag_heap_short);
-            }
+            const bool enough = game_heap::reserve((16U << 20) + images + pixels * 4U * 2U);
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
+            if (!enough) {
+                // deko3d aborts the process when an allocation fails: no
+                // build without the memory it needs.
+                link::count(protocol::diag_heap_short);
+                g_failure = "not enough memory for generation: raise reserve_mb in the profile";
+                g_build_failed_once = true;
+                if (++g_frames % status_period == 0) {
+                    publish(GenerationMode::off, wanted, false);
+                }
+                return false;
+            }
             finish_frame();
             request_build(wanted);
         }

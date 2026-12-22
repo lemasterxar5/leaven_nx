@@ -3,8 +3,6 @@
 
 #include "virtual_window.hpp"
 
-#include "../preload.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -101,16 +99,6 @@ struct State {
 State g_state;
 Failure g_failure = Failure::none;
 
-// The memory the profile set aside before the game started (reserve_mb), for
-// a game whose allocator has none to spare: taken once, kept for rebuilds.
-void* g_reserved = nullptr;
-std::size_t g_reserved_size = 0;
-bool g_reserved_taken = false;
-
-[[nodiscard]] bool reserved_storage(const void* const storage) noexcept {
-    return storage != nullptr && storage == g_reserved;
-}
-
 void destroy() noexcept {
     State& s = g_state;
     if (s.commands_ready) {
@@ -131,9 +119,7 @@ void destroy() noexcept {
         fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.command_pool.bytes.data());
         s.command_pool_ready = false;
     }
-    if (!reserved_storage(s.storage)) {
-        std::free(s.storage);
-    }
+    std::free(s.storage);
     std::free(s.command_storage);
     std::free(s.control);
     s.storage = nullptr;
@@ -162,16 +148,7 @@ void destroy() noexcept {
     const std::size_t slot = align_up(layout.storage_size, alignment);
     const std::size_t size = align_up(slot * wanted, page);
     s.storage = std::aligned_alloc(std::max(alignment, pool_alignment), size);
-    if (s.storage == nullptr) {
-        if (!g_reserved_taken) {
-            g_reserved = preload::take_extra(g_reserved_size);
-            g_reserved_taken = true;
-        }
-        const auto address = reinterpret_cast<std::uintptr_t>(g_reserved);
-        if (g_reserved != nullptr && size <= g_reserved_size && address % std::max(alignment, pool_alignment) == 0) {
-            s.storage = g_reserved;
-        }
-    }
+
     s.command_storage = std::aligned_alloc(page, command_memory);
     s.control = std::aligned_alloc(16, control_memory);
     if (s.storage == nullptr || s.command_storage == nullptr || s.control == nullptr) {

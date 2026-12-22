@@ -266,6 +266,27 @@ std::size_t pool_bytes() noexcept {
     return g_total_bytes;
 }
 
+std::size_t free_bytes() noexcept {
+    const Lock lock;
+    return g_free_bytes;
+}
+
+void donate(void* const memory, const std::size_t size) noexcept {
+    if (memory == nullptr || size < 0x1000 || reinterpret_cast<std::uintptr_t>(memory) % granule != 0) {
+        return;
+    }
+    const Lock lock;
+    if (g_chunks == max_chunks) {
+        return;
+    }
+    ++g_chunks;
+    g_total_bytes += size & ~(granule - 1);
+    auto* const block = static_cast<Block*>(memory);
+    block->size = size & ~(granule - 1);
+    block->next = nullptr;
+    insert_free(block);
+}
+
 } // namespace lsfg::plugin::game_heap
 
 namespace heap = lsfg::plugin::game_heap;

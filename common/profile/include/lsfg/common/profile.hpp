@@ -46,12 +46,13 @@ struct Presentation {
     std::uint8_t window_textures{window_textures_auto};
     static constexpr std::uint8_t window_textures_auto = 0xff;
     static constexpr std::uint8_t window_textures_off = 0;
-    // reserve_mb: memory set aside for the window's textures before the game
-    // starts (SaltyNX's reserved area), for games whose allocator has none to
-    // spare at window creation (Sparking Zero). 0-64; 0 is none. The game
-    // has that much less. Read at boot.
+    // reserve_mb: memory set aside for the plugin before the game starts
+    // (SaltyNX's reserved area): the window's textures, deko3d and the
+    // generator's images, for games whose allocator has none to spare
+    // (Sparking Zero). 0-128; 0 is none. The game has that much less. Read
+    // at boot.
     std::uint8_t reserve_mb{};
-    static constexpr std::uint32_t max_reserve_mb = 64;
+    static constexpr std::uint32_t max_reserve_mb = 128;
 };
 
 struct Profile {

@@ -263,6 +263,9 @@ int main() {
         lsfg::plugin::preload::set_extra(
             profiled ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U);
         const unsigned files = lsfg::plugin::preload::load();
+        std::size_t extra = 0;
+        void* const reserved = lsfg::plugin::preload::take_extra(extra);
+        lsfg::plugin::game_heap::donate(reserved, extra);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,
             static_cast<std::uint32_t>(lsfg::plugin::preload::bytes() >> 10));

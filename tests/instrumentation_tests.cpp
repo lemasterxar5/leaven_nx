@@ -244,7 +244,7 @@ handheld = off
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\ndocked = sometimes\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 2\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 6\n"},
-             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_mb = 65\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_mb = 129\n"},
          }) {
         lsfg::profile::Profile refused;
         require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");
