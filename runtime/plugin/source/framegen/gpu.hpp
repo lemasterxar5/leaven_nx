@@ -90,6 +90,15 @@ public:
     // compression, filtered when scaled.
     void draw(DkCmdBuf commands, const DkImage& src, Rect from, std::uint32_t src_width, std::uint32_t src_height,
         const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // The same draw sampling texture, a handle into the descriptor tables
+    // bound now (the chain's): no tables bound, no descriptor invalidated.
+    void draw_bound(DkCmdBuf commands, DkResHandle texture, Rect from, std::uint32_t src_width,
+        std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // The chain bound its own tables since: the next draw or upscale binds
+    // the runtime's again and invalidates the descriptor caches.
+    void tables_replaced() noexcept {
+        tables_ = Tables::other;
+    }
     // Mako, FP16 Mako or bilinear from src's crop into the whole of dst (an
     // RGBA8 load/store image).
     void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, const DkImage& src, Rect crop,
@@ -106,6 +115,22 @@ private:
     bool timed_out_{};
     [[nodiscard]] std::uint32_t next_descriptor() noexcept;
     void bind_tables(DkCmdBuf commands) noexcept;
+    void draw_states(DkCmdBuf commands, DkResHandle texture, Rect from, std::uint32_t src_width,
+        std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // Which descriptor tables the list being recorded has bound: none yet
+    // (deko3d invalidated the descriptor caches when its submission
+    // started), the runtime's, or another's (the chain's).
+    enum class Tables : std::uint8_t { none, own, other };
+    Tables tables_{};
+    // Mako's parameters in its own uniform region: as the submitted lists
+    // left them, and as the list being recorded pushed them. The same ones
+    // again are not pushed (they stay in the buffer).
+    struct Pushed {
+        std::array<std::uint8_t, 128> bytes{};
+        std::uint32_t size{};
+    };
+    Pushed upscale_buffer_;
+    Pushed upscale_list_;
 
     [[nodiscard]] bool create_queue() noexcept;
     DkDevice device_{};

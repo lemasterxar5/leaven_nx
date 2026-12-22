@@ -309,11 +309,12 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     }
 
     // The chain's descriptors, then one per slot and generated frame for the
-    // images the last passes may store into directly.
+    // images the last passes may store into directly, then each generated
+    // frame as the present's draw samples it.
     image_descriptors_ = layout_.image_descriptors;
-    const std::uint32_t descriptors = image_descriptors_ + slots * outputs_per_slot;
+    const std::uint32_t descriptors = image_descriptors_ + slots * outputs_per_slot + outputs_per_slot;
     if (!image_set_.create(device_, descriptors * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-        || !sampler_set_.create(device_, backend::sampler_descriptor_count * descriptor_size,
+        || !sampler_set_.create(device_, (backend::sampler_descriptor_count + 1U) * descriptor_size,
             DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
         return fail(ErrorCode::out_of_memory, "no memory for descriptors");
     }
@@ -340,6 +341,23 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         DkSampler sampler;
         describe_sampler(index, config.sampler_base_level, sampler);
         dkSamplerDescriptorInitialize(reinterpret_cast<DkSamplerDescriptor*>(samplers + index * descriptor_size), &sampler);
+    }
+    // The present's sampler, after the chain's: the same bytes as the
+    // runtime's own (describe_present_sampler), so its draw samples the
+    // generated frames as it did from its own tables.
+    {
+        DkSampler sampler;
+        describe_present_sampler(sampler);
+        dkSamplerDescriptorInitialize(reinterpret_cast<DkSamplerDescriptor*>(
+                                          samplers + backend::sampler_descriptor_count * descriptor_size),
+            &sampler);
+    }
+    for (std::uint32_t index = 0; index < generated_.size() && index < outputs_per_slot; ++index) {
+        DkImageView view;
+        dkImageViewDefaults(&view, &generated_[index]->image());
+        dkImageDescriptorInitialize(reinterpret_cast<DkImageDescriptor*>(
+                                        table + (image_descriptors_ + slots * outputs_per_slot + index) * descriptor_size),
+            &view, false, false);
     }
     if (plan_.uniform_buffers != 0) {
         if (!uniforms_.create(device_, plan_.uniform_buffers * backend::uniform_buffer_stride,
@@ -368,6 +386,12 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         if (backend::order::graph_order(cache_.graph, 0, plain)) {
             graph_waits_ = backend::order::waits(plain);
         }
+    }
+    // renut_lsfg_skip_unshown: the prepass's own waves (34 dispatches and 9
+    // barriers of 100 and 41 at x2), only when the graph shows the prepass
+    // alone hands the next frame what the whole chain does.
+    if (waves_.empty() || !backend::order::build_prepass(cache_.graph, schedule_.cycle, prepass_waves_)) {
+        prepass_waves_.clear();
     }
     return ErrorCode::ok;
 }
@@ -431,12 +455,35 @@ const DkImage& FrameGen::generated(const std::uint32_t index) const noexcept {
     return generated_[index]->image();
 }
 
-void FrameGen::begin(const DkCmdBuf commands, const bool invalidate_l2) noexcept {
-    dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), image_descriptors_ + slots * outputs_per_slot);
-    dkCmdBufBindSamplerDescriptorSet(commands, sampler_set_.gpu(), backend::sampler_descriptor_count);
-    // renut_lsfg_skip_l2_flush (643) passes false.
-    dkCmdBufBarrier(commands, DkBarrier_Full,
-        DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors | (invalidate_l2 ? static_cast<std::uint32_t>(DkInvalidateFlags_L2Cache) : 0U));
+DkResHandle FrameGen::present_texture(const std::uint32_t index) const noexcept {
+    return dkMakeTextureHandle(image_descriptors_ + slots * outputs_per_slot + index, backend::sampler_descriptor_count);
+}
+
+void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
+    dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), image_descriptors_ + slots * outputs_per_slot + outputs_per_slot);
+    dkCmdBufBindSamplerDescriptorSet(commands, sampler_set_.gpu(), backend::sampler_descriptor_count + 1U);
+    // No L2 flush (renut_lsfg_skip_l2_flush, 643): deko3d invalidates the L2
+    // when each submission starts (Queue::postSubmitFlush), after everything
+    // the CPU wrote and NVN copied for it, and what the GPU wrote since sits
+    // in the same L2 the chain reads through.
+    switch (before) {
+    case Before::nothing:
+        // Nothing in flight and every cache invalidated by deko3d at the
+        // submission's start: the texture cache only, at no wait.
+        dkCmdBufBarrier(commands, DkBarrier_None, DkInvalidateFlags_Image);
+        break;
+    case Before::copy:
+        // The 2D engine binds no descriptor tables.
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        break;
+    case Before::tables:
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+        break;
+    case Before::check:
+        dkCmdBufBarrier(commands, DkBarrier_Full,
+            DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors | DkInvalidateFlags_L2Cache);
+        break;
+    }
     for (const std::uint32_t image : hazard_images_) {
         hazards_[image] = 0;
     }
@@ -573,11 +620,14 @@ void FrameGen::dispatches(const DkCmdBuf commands, const std::uint32_t phase, co
     const int direct = options.direct_slot >= 0 && options.direct_slot < static_cast<int>(slots) && outputs_
         ? options.direct_slot
         : -1;
-    if (options.waves && phase < waves_.size() && waves_[phase].size() == cache_.graph.dispatches.size()) {
-        for (const backend::order::Step& step : waves_[phase]) {
-            if (options.prepass_only && cache_.graph.dispatches[step.dispatch].stage != graph::prepass_stage) {
-                continue;
-            }
+    // The prepass alone: its own waves, whose barriers stand between its own
+    // dispatches (skipping the later stages' dispatches out of the full
+    // waves dropped a wave's barrier with its first dispatch).
+    const bool prepass = options.prepass_only && phase < prepass_waves_.size();
+    const std::vector<std::vector<backend::order::Step>>& order = prepass ? prepass_waves_ : waves_;
+    if ((options.waves || prepass) && phase < order.size()
+        && (prepass || order[phase].size() == cache_.graph.dispatches.size())) {
+        for (const backend::order::Step& step : order[phase]) {
             if (step.wait) {
                 dkCmdBufBarrier(commands, DkBarrier_Primitives,
                     step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
@@ -594,6 +644,14 @@ void FrameGen::dispatches(const DkCmdBuf commands, const std::uint32_t phase, co
 
 void FrameGen::end(const DkCmdBuf commands) noexcept {
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+}
+
+void FrameGen::end_for_present(const DkCmdBuf commands) noexcept {
+    // renut_lsfg_present_light_barrier (646): the chain's dispatches done
+    // and the texture cache invalidated, as between two waves; no drain of
+    // the command processor (DkBarrier_Full) and no descriptor invalidation:
+    // the draws sample from these same tables.
+    dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image);
 }
 
 bool FrameGen::advance() noexcept {

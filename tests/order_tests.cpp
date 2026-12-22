@@ -74,6 +74,60 @@ void check_chain(const bool performance, const std::uint32_t generated, const st
         waits_waves = std::max(waits_waves, order::waits(waves));
     }
 
+    // renut_lsfg_skip_unshown: the prepass alone, for frames nobody sees,
+    // leaves the next frames as the whole chain does, and its waves are its
+    // own dispatches in their graph order's result.
+    {
+        std::vector<std::vector<order::Step>> prepass;
+        if (!order::prepass_alone_suffices(g, schedule.cycle) || !order::build_prepass(g, schedule.cycle, prepass)
+            || prepass.size() != schedule.cycle) {
+            fail(name + ": no prepass-only order");
+        } else {
+            std::uint32_t stage0 = 0;
+            for (const graph::DispatchEntry& entry : g.dispatches) {
+                stage0 += entry.stage == graph::prepass_stage ? 1U : 0U;
+            }
+            for (std::uint32_t phase = 0; phase < schedule.cycle; ++phase) {
+                std::vector<order::Step> full;
+                static_cast<void>(order::waves(g, phase, full));
+                if (prepass[phase].size() != stage0 || stage0 == g.dispatches.size()
+                    || !order::same_result(g, phase, prepass[phase], true, graph::prepass_stage)
+                    || order::waits(prepass[phase]) > order::waits(full) || prepass[phase].front().wait) {
+                    fail(name + ": phase " + std::to_string(phase) + ": the prepass-only order is wrong");
+                }
+            }
+        }
+        // A prepass dispatch whose image the next frame samples, moved to a
+        // later stage, must stop the prepass-only frames.
+        graph::Graph moved = g;
+        bool found = false;
+        for (std::uint32_t dispatch = 0; dispatch < moved.dispatches.size() && !found; ++dispatch) {
+            order::Access access;
+            if (moved.dispatches[dispatch].stage != graph::prepass_stage
+                || !order::access_of(moved, dispatch, 0, access)) {
+                continue;
+            }
+            for (std::uint32_t i = 0; i < access.write_count && !found; ++i) {
+                // Sampled by an earlier dispatch of the frame: from the last frame.
+                for (std::uint32_t before = 0; before < dispatch && !found; ++before) {
+                    order::Access other;
+                    static_cast<void>(order::access_of(moved, before, 0, other));
+                    for (std::uint32_t r = 0; r < other.read_count; ++r) {
+                        found = found || other.reads[r] == access.writes[i];
+                    }
+                }
+            }
+            if (found) {
+                moved.dispatches[dispatch].stage = 1;
+            }
+        }
+        if (!found) {
+            fail(name + ": no image handed to the next frame by the prepass");
+        } else if (order::prepass_alone_suffices(moved, schedule.cycle)) {
+            fail(name + ": a later stage writing what the next frame reads went unnoticed");
+        }
+    }
+
     std::vector<std::vector<order::Step>> checked;
     std::uint32_t built_graph = 0;
     std::uint32_t built_waves = 0;

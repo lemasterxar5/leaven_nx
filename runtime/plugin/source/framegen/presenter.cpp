@@ -419,8 +419,15 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     link::count(protocol::diag_builds_ok);
 }
 
-void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
+// copy (a recorded copy into the texture, or none) and the present in one
+// flush of the queue: the queue runs its commands in order, so the present
+// follows the copy as it did one flush later.
+void present_after(nvn::Queue* const queue, nvn::Window* const window, const int texture,
+    const std::uint64_t* const copy) noexcept {
     lock_queue();
+    if (copy != nullptr) {
+        g_chain.submit(queue, 1, copy);
+    }
     const std::uint64_t begin = now_ns();
     g_chain.present(queue, window, texture);
     flush(queue);
@@ -435,6 +442,15 @@ void present_texture(nvn::Queue* const queue, nvn::Window* const window, const i
         worst = 0;
         window_start = end;
     }
+}
+
+void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
+    present_after(queue, window, texture, nullptr);
+}
+
+void present_copy(nvn::Queue* const queue, nvn::Window* const window, const std::uint64_t copy,
+    const int texture) noexcept {
+    present_after(queue, window, texture, &copy);
 }
 
 void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence) noexcept {
@@ -539,7 +555,8 @@ void present_game(const Frame& frame) noexcept {
         }
     }
     if (frame.game >= 0) {
-        submit_nvn(frame.queue, virtual_window::copy(frame.game, target), false);
+        present_copy(frame.queue, frame.window, virtual_window::copy(frame.game, target), target);
+        return;
     }
     present_texture(frame.queue, frame.window, target);
 }
@@ -603,9 +620,14 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     std::uint32_t real_width = width;
     std::uint32_t real_height = height;
     const DkImage* mako = nullptr;
+    // What the chain's begin() follows in this list.
+    Before before = Before::nothing;
     if (frame.upscale) {
         mako = into_input ? &gen->input() : &g_upscaled->image();
         g_gpu.timestamp(commands, 0);
+        // The list's first work: its tables bound with no invalidation (the
+        // submission's start invalidated every descriptor cache), and its
+        // parameters pushed only when they changed.
         g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
             frame.sharpness, frame.flat);
         // Into the generator's input, its begin() barrier follows at once
@@ -613,9 +635,11 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
         if (!into_input) {
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
         }
+        // Also the chain's start: nothing is recorded between the two.
         g_gpu.timestamp(commands, 1);
         real = mako;
         real_rect = Rect{0, 0, width, height};
+        before = Before::tables;
     }
 
     bool shown = false;
@@ -623,25 +647,34 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     bool checked_input = false;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
-        g_gpu.timestamp(commands, 2);
+        if (!frame.upscale) {
+            g_gpu.timestamp(commands, 2);
+        }
         if (g_draw_into_history == 0 && !into_input) {
             if (has(opts, protocol::opt_blit_copies)) {
                 g_gpu.blit(commands, *real, real_rect, gen->input(), Rect{0, 0, config.width, config.height});
+                if (before == Before::nothing) {
+                    before = Before::copy;
+                }
             } else {
                 g_gpu.draw(commands, *real, real_rect, real_width, real_height, gen->input(), config.width,
                     config.height);
+                before = Before::tables;
             }
         }
+        // Whether this frame's generated frames will be drawn: advance()'s
+        // answer and the bypass (renut_lsfg_check needs the whole chain).
+        const bool will_show = gen->ready_after_advance() && frame.show_generated;
         RecordOptions record;
         record.waves = has(opts, protocol::opt_waves);
         record.pass_marks = false;
-        // renut_lsfg_skip_unshown (648): frames nobody will see get the prepass only.
-        record.prepass_only = has(opts, protocol::opt_skip_unshown) && (!gen->ready() || !frame.show_generated);
-        gen->begin(commands, !has(opts, protocol::opt_skip_l2_flush));
+        // renut_lsfg_skip_unshown (648): frames nobody will see get the
+        // prepass only, in its own waves, when the graph shows the next
+        // frames get from it what they would from the whole chain.
+        record.prepass_only = !will_show && !frame.check && gen->has_prepass_order();
+        gen->begin(commands, before);
+        g_gpu.tables_replaced();
         gen->dispatches(commands, gen->phase(), record);
-        if (!has(opts, protocol::opt_one_closing_barrier)) {
-            gen->end(commands);
-        }
         // renut_lsfg_check: the phase once more as the graph's order gives it,
         // with every barrier and flush. The chain's only state from frame to
         // frame is in images this run rewrites with the same texels, so the two
@@ -651,13 +684,11 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
         checked_input = checking && g_draw_into_history == 0 && has(opts, protocol::opt_blit_copies);
         if (checking) {
             const std::uint32_t texels = config.width * config.height * 4U;
-            if (has(opts, protocol::opt_one_closing_barrier)) {
-                gen->end(commands);
-            }
+            gen->end(commands);
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
             read_back(commands, gen->generated(0), config.width, config.height, 0);
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
-            gen->begin(commands, true);
+            gen->begin(commands, Before::check);
             gen->dispatches(commands, gen->phase(), RecordOptions{});
             gen->end(commands);
             read_back(commands, gen->generated(0), config.width, config.height, texels);
@@ -670,36 +701,48 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
             }
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_L2Cache);
         }
-        const bool valid = gen->advance() && !record.prepass_only;
+        const bool valid = gen->advance();
         g_history_valid.store(valid, std::memory_order_relaxed);
-        if (valid && frame.show_generated) {
-            if (has(opts, protocol::opt_one_closing_barrier)) {
-                gen->end(commands);
-            } else if (has(opts, protocol::opt_present_light_barrier)) {
-                dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image);
-            }
+        if (valid && frame.show_generated && !record.prepass_only) {
+            // renut_lsfg_present_light_barrier (646): the chain done and the
+            // texture cache invalidated, the tables left as they are.
+            gen->end_for_present(commands);
+            // The check's input draw bound the runtime's tables again.
+            const bool chain_tables = !checked_input;
             for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
                 // Into the game's crop, as the real frame is: the window
                 // shows only that rectangle.
                 // Drawn, not blitted: the 2D engine's writes into the
                 // pitch-linear outputs never showed (the real one read the
-                // same texel in every scene).
-                if (!frame.upscale) {
-                    g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
-                        config.height, g_bridge.output(index), real_rect.width, real_rect.height);
+                // same texel in every scene). Sampled from the chain's own
+                // tables: the same view and sampler the runtime's held.
+                const Rect from{0, 0, config.width, config.height};
+                const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
+                const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
+                if (chain_tables) {
+                    g_gpu.draw_bound(commands, gen->present_texture(index), from, config.width, config.height,
+                        g_bridge.output(index), out_width, out_height);
                 } else {
-                    g_gpu.draw(commands, gen->generated(index), Rect{0, 0, config.width, config.height}, config.width,
-                        config.height, g_bridge.output(index), width, height);
+                    g_gpu.draw(commands, gen->generated(index), from, config.width, config.height,
+                        g_bridge.output(index), out_width, out_height);
                 }
             }
             shown = true;
+        } else if (!checking && frame.upscale && into_input) {
+            // Mako's image is the chain's input, and the blit below reads it.
+            gen->end(commands);
         }
+        // renut_lsfg_one_closing_barrier (644): nothing drawn after the
+        // chain, no barrier closes it but the list's last.
         g_gpu.timestamp(commands, 3);
     }
     if (frame.upscale) {
         g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(real_output), Rect{0, 0, width, height});
     }
-    dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+    // No L2 flush (renut_lsfg_skip_l2_flush): the fence that closes the
+    // submission cleans the L2 itself (SyncptAction with FlushCache) before
+    // the CPU sees it, and NVN reads the outputs through the same L2.
+    dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
     // Not waited for here: the game goes on drawing while the GPU generates,
     // and the presents follow at the game's next acquire (finish_frame), on
     // the game's own thread still (presenting from another thread broke the
@@ -777,8 +820,10 @@ void finish_frame_body() noexcept {
     }
     stage(18);
 
-    if (gen != nullptr) {
-        const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(2);
+    // The chain's time, from a list where something waited for it before
+    // the last timestamp (a frame not drawn closes no barrier on it).
+    if (gen != nullptr && (shown || checking)) {
+        const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
@@ -915,8 +960,7 @@ void finish_frame_body() noexcept {
                 return;
             }
         }
-        submit_nvn(frame.queue, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), false);
-        present_texture(frame.queue, frame.window, first);
+        present_copy(frame.queue, frame.window, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), first);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
@@ -962,8 +1006,7 @@ void finish_frame_body() noexcept {
                 : output == real_output && !frame.upscale
                 ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
                 : g_bridge.present_from(output, static_cast<std::uint32_t>(target));
-            submit_nvn(frame.queue, copy, false);
-            present_texture(frame.queue, frame.window, target);
+            present_copy(frame.queue, frame.window, copy, target);
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
                 link::count(protocol::diag_generated_presents);
@@ -976,8 +1019,20 @@ void finish_frame_body() noexcept {
         if (target < 0) {
             return;
         }
-        submit_nvn(frame.queue, g_bridge.present_from(real_output, static_cast<std::uint32_t>(target)), false);
-        present_texture(frame.queue, frame.window, target);
+        present_copy(frame.queue, frame.window, g_bridge.present_from(real_output, static_cast<std::uint32_t>(target)),
+            target);
+        return;
+    }
+    // A real frame shown alone (the generated ones not ready, bypassed or
+    // late): from the capture, the crop and its margin, as the real frame
+    // after the generated ones is, not the game's whole texture.
+    if (gen != nullptr && frame.game >= 0) {
+        int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
+        if (target < 0) {
+            return;
+        }
+        present_copy(frame.queue, frame.window, g_bridge.restore_from(capture, static_cast<std::uint32_t>(target)),
+            target);
         return;
     }
     present_game(frame);
@@ -1292,7 +1347,9 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     // Under the NVN bridge the real frame is presented in place, so direct
     // out, real from history and draw into slot have nothing to remove.
     constexpr std::uint32_t inherent = protocol::opt_direct_out | protocol::opt_real_from_history
-        | protocol::opt_scale_at_present | protocol::opt_draw_into_slot | protocol::opt_one_flush;
+        | protocol::opt_scale_at_present | protocol::opt_draw_into_slot | protocol::opt_one_flush
+        | protocol::opt_skip_l2_flush | protocol::opt_one_closing_barrier | protocol::opt_present_light_barrier
+        | protocol::opt_skip_unshown;
     status.active_optimizations = g_control.optimizations & ~inherent;
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);

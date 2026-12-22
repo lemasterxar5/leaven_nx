@@ -52,12 +52,12 @@ regla del proyecto es activarlas solo si mejoran y mantienen el byte a byte.
 
 | A/B | Clave | Descripción en renut | Reconstrucción | Por defecto |
 |---|---|---|---|---|
-| 643 | `renut_lsfg_skip_l2_flush` | "L2 flush" | `FrameGen::begin` sin `DkInvalidateFlags_L2Cache`. | off |
-| 644 | `renut_lsfg_one_closing_barrier` | "one closing barrier" | `End()` y la barrera tras la salida fusionadas en una sola. | off |
+| 643 | `renut_lsfg_skip_l2_flush` | "L2 flush" | `FrameGen::begin` sin `DkInvalidateFlags_L2Cache`, y la barrera final de la lista tampoco (deko3d invalida la L2 al empezar cada envío y la valla la limpia). | siempre (docs/optimizaciones-gpu.md) |
+| 644 | `renut_lsfg_one_closing_barrier` | "one closing barrier" | Sin barrera de cierre de la cadena cuando no se dibuja nada después; la cierra la última de la lista. | siempre (docs/optimizaciones-gpu.md) |
 | 645 | `renut_lsfg_one_flush` | "one flush" | Un único envío y flush por frame real: es lo que ya hace `run_frame` (inherente). | off |
-| 646 | `renut_lsfg_present_light_barrier` | "a lighter present barrier" | La barrera previa a la copia del present como `DkBarrier_Primitives` sin invalidar descriptores. | off |
+| 646 | `renut_lsfg_present_light_barrier` | "a lighter present barrier" | La barrera previa a las presentaciones como `DkBarrier_Primitives` sin invalidar descriptores; las presentaciones muestrean desde las tablas de la cadena. | siempre (docs/optimizaciones-gpu.md) |
 | 647 | `renut_lsfg_sampler_base_level` | "samplers without mip filtering" | Samplers con `DkMipFilter_None` (las imágenes de la cadena tienen un solo nivel). | off |
-| 648 | `renut_lsfg_skip_unshown` | "the last pass skipped while unshown" | Si el generado no se va a presentar (warm-up, HOME, overlay), se omiten las pasadas de la última etapa. | off |
+| 648 | `renut_lsfg_skip_unshown` | "the last pass skipped while unshown" | Si el generado no se va a presentar (calentamiento, bypass), solo el prepass, en sus propias olas, cuando el grafo demuestra que deja lo mismo a los frames siguientes. | siempre (docs/optimizaciones-gpu.md) |
 
 ## Encontradas en renut fuera de la tabla del prompt
 

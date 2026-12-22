@@ -45,9 +45,14 @@ struct Access {
 [[nodiscard]] bool access_of(
     const graph::Graph& graph, std::uint32_t dispatch, std::uint32_t phase, Access& out) noexcept;
 
+// Every stage, for the stage arguments below.
+inline constexpr int all_stages = -1;
+
 // The phase's dispatches in waves. False, with out empty, when the graph cannot
-// be read; the caller then keeps the graph's own order.
-[[nodiscard]] bool waves(const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out);
+// be read; the caller then keeps the graph's own order. With a stage, only
+// that stage's dispatches, in waves among themselves.
+[[nodiscard]] bool waves(
+    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out, int stage = all_stages);
 
 // The graph's own order with the executor's barrier rule, as steps.
 [[nodiscard]] bool graph_order(
@@ -61,11 +66,26 @@ struct Access {
 // invalidation invalidated first, and every input and final writer the graph
 // order's. check_cache false leaves the texture cache rule out (the graph
 // order's own barriers are looser there).
+// With a stage, the steps are that stage's dispatches and the graph's order
+// they are checked against is that stage's alone.
 [[nodiscard]] bool same_result(
     const graph::Graph& graph,
     std::uint32_t phase,
     const std::vector<Step>& steps,
-    bool check_cache = true);
+    bool check_cache = true,
+    int stage = all_stages);
+
+// Whether a frame of the prepass alone leaves every later frame as the whole
+// chain would: no prepass dispatch samples an image a later stage wrote
+// earlier in the frame, and no image a frame samples before storing into it
+// (what one frame hands the next) is last stored into by a later stage.
+[[nodiscard]] bool prepass_alone_suffices(const graph::Graph& graph, std::uint32_t cycle);
+
+// renut_lsfg_skip_unshown (648): the prepass's waves for every phase, for a
+// frame whose generated frames nobody will see. Empty when the prepass alone
+// does not suffice or a phase fails its check.
+[[nodiscard]] bool build_prepass(
+    const graph::Graph& graph, std::uint32_t cycle, std::vector<std::vector<Step>>& out);
 
 // Waves for every phase of a cycle, each checked against the graph's order. On
 // any failure out is cleared and the caller records in graph order.

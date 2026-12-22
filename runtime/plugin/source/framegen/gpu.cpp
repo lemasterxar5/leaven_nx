@@ -13,6 +13,7 @@
 
 #include <lsfg/common/dksh.hpp>
 
+#include <cstddef>
 #include <cstring>
 
 extern "C" void lsfg_plugin_mark(std::uint32_t step);
@@ -21,8 +22,14 @@ namespace lsfg::plugin::framegen {
 namespace {
 
 constexpr std::uint32_t descriptor_size = sizeof(DkImageDescriptor);
+// Two uniform regions (a binding's address is 256-byte aligned): the
+// present draw's at 0, Mako's at uniform_size, so Mako's parameters stay in
+// the buffer from frame to frame.
 constexpr std::uint32_t uniform_size = 0x100;
+constexpr std::uint32_t uniform_regions = 2;
 
+// std140, as mako_fast.comp's MakoParams (bilinear.comp and mako_fp16.comp
+// read its first eight members only).
 struct UpscaleParams {
     float src_size[2];
     float src_origin[2];
@@ -32,9 +39,24 @@ struct UpscaleParams {
     std::int32_t out_origin[2];
     float sharpness;
     float flat_threshold;
-    float padding[2];
+    // Worked out once here instead of in every invocation: the texel values
+    // are whole or half texels, exact in single precision in any order, and
+    // the product is the one the shader made.
+    float tap_lo[2];       // src_origin + 0.5
+    float tap_hi[2];       // src_origin + src_size - 0.5
+    float edge_lo[2];      // src_origin - 0.5: the tap at -1 is (b - 1) + src_origin + 0.5
+    float edge_hi[2];      // src_origin + 2.5: the tap at +2
+    std::int32_t origin[2];  // int(src_origin)
+    std::int32_t last[2];    // int(src_size) - 1
+    float sharpen;           // 3 * sharpness, the same single-precision product
+    float padding;
 };
 static_assert(sizeof(UpscaleParams) <= uniform_size);
+static_assert(sizeof(UpscaleParams) <= 128, "Gpu::Pushed holds it");
+static_assert(sizeof(UpscaleParams) % 16 == 0);
+// The std140 offsets mako_fast.comp reads them at.
+static_assert(offsetof(UpscaleParams, tap_lo) == 56 && offsetof(UpscaleParams, origin) == 88
+    && offsetof(UpscaleParams, last) == 96 && offsetof(UpscaleParams, sharpen) == 104);
 
 struct PresentParams {
     float src_origin[2];
@@ -89,6 +111,8 @@ void Gpu::release_queue() noexcept {
     queue_ = nullptr;
     released_ = true;
     fence_used_.fill(false);
+    upscale_buffer_ = Pushed{};
+    upscale_list_ = Pushed{};
 }
 
 bool Gpu::restore_queue() noexcept {
@@ -99,6 +123,8 @@ bool Gpu::restore_queue() noexcept {
         return false;
     }
     released_ = false;
+    upscale_buffer_ = Pushed{};
+    upscale_list_ = Pushed{};
     return true;
 }
 
@@ -181,18 +207,15 @@ ErrorCode Gpu::create() noexcept {
 
     if (!image_descriptors_.create(device_, descriptor_count * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !sampler_descriptors_.create(device_, descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-        || !uniforms_.create(device_, uniform_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
+        || !uniforms_.create(device_, uniform_size * uniform_regions, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !timestamps_.create(device_, timestamp_slots * 16U, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
         return ErrorCode::out_of_memory;
     }
     DkSampler sampler;
-    dkSamplerDefaults(&sampler);
-    sampler.minFilter = DkFilter_Linear;
-    sampler.magFilter = DkFilter_Linear;
-    for (DkWrapMode& mode : sampler.wrapMode) {
-        mode = DkWrapMode_ClampToEdge;
-    }
+    describe_present_sampler(sampler);
     dkSamplerDescriptorInitialize(static_cast<DkSamplerDescriptor*>(sampler_descriptors_.cpu()), &sampler);
+    upscale_buffer_ = Pushed{};
+    upscale_list_ = Pushed{};
     return ErrorCode::ok;
 }
 
@@ -210,15 +233,26 @@ DkCmdBuf Gpu::begin() noexcept {
     }
     dkCmdBufClear(commands_);
     dkCmdBufAddMemory(commands_, command_memory_.handle(), current_ * slice_size, slice_size);
+    tables_ = Tables::none;
+    // A list begun again without its submit never ran.
+    upscale_list_ = Pushed{};
     return commands_;
 }
 
 void Gpu::submit(const bool wait) noexcept {
     const DkCmdList list = dkCmdBufFinishList(commands_);
     if (queue_ == nullptr) {
+        // Not run: what it pushed never reached the buffer.
+        upscale_list_ = Pushed{};
         return;
     }
     dkQueueSubmitCommands(queue_, list);
+    // What this list pushed is in the buffer once it ran, before any later
+    // list of the queue runs.
+    if (upscale_list_.size != 0) {
+        upscale_buffer_ = upscale_list_;
+        upscale_list_ = Pushed{};
+    }
     dkQueueSignalFence(queue_, &fences_[current_], true);
     fence_used_[current_] = true;
     dkQueueFlush(queue_);
@@ -240,8 +274,18 @@ std::uint32_t Gpu::next_descriptor() noexcept {
 }
 
 void Gpu::bind_tables(const DkCmdBuf commands) noexcept {
+    if (tables_ == Tables::own) {
+        return;
+    }
     dkCmdBufBindImageDescriptorSet(commands, image_descriptors_.gpu(), descriptor_count);
     dkCmdBufBindSamplerDescriptorSet(commands, sampler_descriptors_.gpu(), 1);
+    // The descriptors this list uses were all written before its submission,
+    // which starts with deko3d invalidating the descriptor caches: only a
+    // change from the chain's tables needs them invalidated again.
+    if (tables_ == Tables::other) {
+        dkCmdBufBarrier(commands, DkBarrier_None, DkInvalidateFlags_Descriptors);
+    }
+    tables_ = Tables::own;
 }
 
 void Gpu::blit(const DkCmdBuf commands, const DkImage& src, const Rect from, const DkImage& dst, const Rect to) noexcept {
@@ -275,8 +319,18 @@ void Gpu::draw(const DkCmdBuf commands, const DkImage& src, const Rect from, con
     dkImageDescriptorInitialize(
         static_cast<DkImageDescriptor*>(image_descriptors_.cpu()) + descriptor, &source, false, false);
     bind_tables(commands);
-    dkCmdBufBarrier(commands, DkBarrier_None, DkInvalidateFlags_Descriptors);
+    draw_states(commands, dkMakeTextureHandle(descriptor, 0), from, src_width, src_height, dst, dst_width, dst_height);
+}
 
+void Gpu::draw_bound(const DkCmdBuf commands, const DkResHandle texture, const Rect from, const std::uint32_t src_width,
+    const std::uint32_t src_height, const DkImage& dst, const std::uint32_t dst_width,
+    const std::uint32_t dst_height) noexcept {
+    draw_states(commands, texture, from, src_width, src_height, dst, dst_width, dst_height);
+}
+
+void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const Rect from, const std::uint32_t src_width,
+    const std::uint32_t src_height, const DkImage& dst, const std::uint32_t dst_width,
+    const std::uint32_t dst_height) noexcept {
     DkImageView target;
     dkImageViewDefaults(&target, &dst);
     dkCmdBufBindRenderTarget(commands, &target, nullptr);
@@ -311,7 +365,6 @@ void Gpu::draw(const DkCmdBuf commands, const DkImage& src, const Rect from, con
     };
     dkCmdBufBindUniformBuffer(commands, DkStage_Fragment, 0, uniforms_.gpu(), uniform_size);
     dkCmdBufPushConstants(commands, uniforms_.gpu(), uniform_size, 0, sizeof(params), &params);
-    const DkResHandle texture = dkMakeTextureHandle(descriptor, 0);
     dkCmdBufBindTextures(commands, DkStage_Fragment, 0, &texture, 1);
     dkCmdBufDraw(commands, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
@@ -329,7 +382,6 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     dkImageDescriptorInitialize(table + source_descriptor, &source, false, false);
     dkImageDescriptorInitialize(table + target_descriptor, &target, true, false);
     bind_tables(commands);
-    dkCmdBufBarrier(commands, DkBarrier_None, DkInvalidateFlags_Descriptors);
 
     const DkShader* shader = &bilinear_;
     if (filter == protocol::UpscaleFilter::mako) {
@@ -337,19 +389,38 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     }
     // FSR 1 is not ported yet: it takes the bilinear pass.
     dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
+    const float origin_x = static_cast<float>(crop.x);
+    const float origin_y = static_cast<float>(crop.y);
+    const float size_x = static_cast<float>(crop.width);
+    const float size_y = static_cast<float>(crop.height);
     const UpscaleParams params{
-        {static_cast<float>(crop.width), static_cast<float>(crop.height)},
-        {static_cast<float>(crop.x), static_cast<float>(crop.y)},
+        {size_x, size_y},
+        {origin_x, origin_y},
         {1.0F / static_cast<float>(src_width), 1.0F / static_cast<float>(src_height)},
         {1.0F / static_cast<float>(dst_width), 1.0F / static_cast<float>(dst_height)},
         {static_cast<std::int32_t>(dst_width), static_cast<std::int32_t>(dst_height)},
         {0, 0},
         sharpness,
         flat,
-        {0.0F, 0.0F},
+        {origin_x + 0.5F, origin_y + 0.5F},
+        {origin_x + size_x - 0.5F, origin_y + size_y - 0.5F},
+        {origin_x - 0.5F, origin_y - 0.5F},
+        {origin_x + 2.5F, origin_y + 2.5F},
+        {static_cast<std::int32_t>(crop.x), static_cast<std::int32_t>(crop.y)},
+        {static_cast<std::int32_t>(crop.width) - 1, static_cast<std::int32_t>(crop.height) - 1},
+        3.0F * sharpness,
+        0.0F,
     };
-    dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 0, uniforms_.gpu(), uniform_size);
-    dkCmdBufPushConstants(commands, uniforms_.gpu(), uniform_size, 0, sizeof(params), &params);
+    // Mako's own region: pushed again only when a value changed (the crop,
+    // the sizes, the sliders); the buffer keeps it between frames.
+    const DkGpuAddr region = uniforms_.gpu() + uniform_size;
+    dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 0, region, uniform_size);
+    const Pushed& known = upscale_list_.size != 0 ? upscale_list_ : upscale_buffer_;
+    if (known.size != sizeof(params) || std::memcmp(known.bytes.data(), &params, sizeof(params)) != 0) {
+        dkCmdBufPushConstants(commands, region, uniform_size, 0, sizeof(params), &params);
+        std::memcpy(upscale_list_.bytes.data(), &params, sizeof(params));
+        upscale_list_.size = sizeof(params);
+    }
     const DkResHandle texture = dkMakeTextureHandle(source_descriptor, 0);
     const DkResHandle image = dkMakeImageHandle(target_descriptor);
     dkCmdBufBindTextures(commands, DkStage_Compute, 0, &texture, 1);

@@ -96,8 +96,28 @@ struct RecordOptions {
     bool waves{};          // renut_lsfg_waves
     int direct_slot{-1};   // renut_lsfg_direct_out: the present slot the last passes store into
     bool pass_marks{};     // renut_lsfg_profile_passes
-    // renut_lsfg_skip_unshown (648): the generated frames' own stages left out.
+    // renut_lsfg_skip_unshown (648): the prepass alone, for a frame whose
+    // generated frames nobody will see (its own waves; the whole chain when
+    // the prepass alone would not leave the next frames the same).
     bool prepass_only{};
+};
+
+// The sampler the runtime's draws sample with: linear, clamped to the edge.
+inline void describe_present_sampler(DkSampler& sampler) noexcept {
+    dkSamplerDefaults(&sampler);
+    sampler.minFilter = DkFilter_Linear;
+    sampler.magFilter = DkFilter_Linear;
+    for (DkWrapMode& mode : sampler.wrapMode) {
+        mode = DkWrapMode_ClampToEdge;
+    }
+}
+
+// What ran in the command list before the chain's begin().
+enum class Before : std::uint8_t {
+    nothing,  // the chain is the list's first work: deko3d invalidated every cache at the submission
+    copy,     // the 2D engine wrote the input: wait, texture cache
+    tables,   // the runtime's own descriptor tables were bound (Mako, a draw): wait, texture and descriptor caches
+    check,    // renut_lsfg_check's second run: everything, the L2 too
 };
 
 class FrameGen {
@@ -164,12 +184,28 @@ public:
     [[nodiscard]] bool ready() const noexcept {
         return frames_since_reset_ > schedule_.warmup_frames;
     }
+    // What advance() will return for the frame being recorded.
+    [[nodiscard]] bool ready_after_advance() const noexcept {
+        return frames_since_reset_ + 1U > schedule_.warmup_frames;
+    }
+    [[nodiscard]] bool has_prepass_order() const noexcept {
+        return !prepass_waves_.empty();
+    }
+
+    // The generated frame as a texture in the chain's own tables, sampled as
+    // the runtime's draw samples it: the present's draw reads it with no
+    // change of tables after the chain.
+    [[nodiscard]] DkResHandle present_texture(std::uint32_t index) const noexcept;
 
     // A frame's chain: begin, dispatches for phase(), end, then advance (true
     // once the generated frames are valid).
-    void begin(DkCmdBuf commands, bool invalidate_l2) noexcept;
+    void begin(DkCmdBuf commands, Before before) noexcept;
     void dispatches(DkCmdBuf commands, std::uint32_t phase, const RecordOptions& options);
+    // Everything after waits for the chain: the check's read-backs and runs.
     void end(DkCmdBuf commands) noexcept;
+    // The present's draws after it: they wait for the chain and sample its
+    // images, in the chain's tables still.
+    void end_for_present(DkCmdBuf commands) noexcept;
     [[nodiscard]] bool advance() noexcept;
 
     using PassMark = void (*)(void* user, DkCmdBuf commands, std::uint32_t chain_slot);
@@ -213,6 +249,7 @@ private:
     std::uint32_t bound_uniform_slot_{~0U};
     DkGpuAddr bound_uniform_{};
     std::vector<std::vector<backend::order::Step>> waves_;
+    std::vector<std::vector<backend::order::Step>> prepass_waves_;
     std::uint32_t graph_waits_{};
     std::uint32_t wave_waits_{};
     std::uint32_t image_descriptors_{};

@@ -307,6 +307,11 @@ bool NvnBridge::record() noexcept {
     copy_width_ = copy_extent(crop_.x, crop_.width, width_);
     copy_height_ = copy_extent(crop_.y, crop_.height, height_);
     const CopyRegion whole{0, 0, 0, static_cast<int>(copy_width_), static_cast<int>(copy_height_), 1};
+    // With Mako (two outputs) the outputs fill the whole texture and the
+    // window shows all of it: their copies take it whole, or a crop smaller
+    // than the texture cut the upscaled frames down to it.
+    const CopyRegion texture_whole{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
+    const CopyRegion& out_region = output_count_ > 1U ? texture_whole : whole;
     const auto copy = fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture);
     for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
         for (std::uint32_t capture = 0; capture < captures; ++capture) {
@@ -328,7 +333,8 @@ bool NvnBridge::record() noexcept {
             // Unfiltered, as the capture is copied (the same size needs no
             // filter): the filtered copy out of a pitch-linear image left
             // every row one colour on Batman's window.
-            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr, &whole, 0);
+            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &out_region, window_[texture], nullptr,
+                &out_region, 0);
             present_commands_[output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
     }

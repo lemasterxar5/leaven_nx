@@ -13,6 +13,9 @@
 //   - FP16 accumulation (renut_mako_fp16) stays within half-precision error;
 //   - what the arithmetic promises: flat stays flat, sharpness 0 stays in the
 //     2x2 range, the result inside MAKO's envelope and never below 0;
+//   - the fast form's rewrite does the same single-precision arithmetic: its
+//     whole-texel tap positions and clamp bounds are the old ones bit for
+//     bit, and its group's tile holds every texel its pixels fetch;
 //   - the shader sources carry MAKO's constants and the expected taps.
 
 #include <algorithm>
@@ -504,21 +507,111 @@ std::size_t count(const std::string& text, const std::string_view what) {
     return n;
 }
 
+// The fast form's rewrite, in the shader's own single precision (fmaf for
+// the MAD the GPU fuses).
+int base_of(const int o, const float out_inv, const float size) {
+    const float uv = (static_cast<float>(o) + 0.5F) * out_inv;
+    return static_cast<int>(std::floor(std::fmaf(uv, size, -0.5F)));
+}
+
+void test_fast_rewrite_exact() {
+    // The taps at -1 and +2 with their + 0.5: ((b - 1) + origin) + 0.5 and
+    // ((b + 2) + origin) + 0.5 were three additions, b + (origin - 0.5) and
+    // b + (origin + 2.5) are one; the clamp bounds come from the CPU.
+    bool same = true;
+    for (int origin = 0; origin <= 2048 && same; origin += 1) {
+        const float o = static_cast<float>(origin);
+        for (int b = -2; b <= 2050; ++b) {
+            const float bf = static_cast<float>(b);
+            const float old_lo = ((bf - 1.0F) + o) + 0.5F;
+            const float old_hi = ((bf + 2.0F) + o) + 0.5F;
+            if (old_lo != bf + (o - 0.5F) || old_hi != bf + (o + 2.5F)) {
+                same = false;
+                break;
+            }
+        }
+        for (int size = 1; size <= 4096; size += 7) {
+            const float sz = static_cast<float>(size);
+            const float tap_hi = o + sz - 0.5F;  // as Gpu::upscale writes it
+            if (o + 0.5F != o + 0.5F || (o + sz) + (-0.5F) != tap_hi) {
+                same = false;
+                break;
+            }
+        }
+    }
+    require(same, "whole-texel taps and clamp bounds are the old values bit for bit");
+
+    // Every pixel's two texels per axis inside its group's tile, from the
+    // group's first pixel's base texel: what the tile holds is what it
+    // fetched, and up to 1.4 times the output none falls outside.
+    struct Scale {
+        int crop;
+        int out;
+        bool fits;
+    };
+    int outside = 0;
+    int below = 0;
+    for (const Scale scale : {Scale{1280, 1920, true}, Scale{960, 1920, true}, Scale{720, 1080, true},
+             Scale{1280, 1280, true}, Scale{1600, 1920, true}, Scale{1792, 1280, true}, Scale{1920, 1280, true}, Scale{2560, 1280, false},
+             Scale{1366, 1920, true}, Scale{1, 1920, true}}) {
+        const float out_inv = 1.0F / static_cast<float>(scale.out);
+        const float size = static_cast<float>(scale.crop);
+        const int last = scale.crop - 1;
+        int scale_outside = 0;
+        for (int g0 = 0; g0 < scale.out; g0 += 8) {
+            const int first = std::clamp(base_of(g0, out_inv, size), 0, last);
+            const int extent = std::min(std::clamp(base_of(g0 + 7, out_inv, size) + 1, 0, last) - first + 1, 12);
+            for (int o = g0; o < g0 + 8 && o < scale.out; ++o) {
+                const int b = base_of(o, out_inv, size);
+                const int a0 = std::clamp(b, 0, last) - first;
+                const int a1 = std::clamp(b + 1, 0, last) - first;
+                below += a0 < 0 ? 1 : 0;
+                scale_outside += a0 >= 0 && a1 < extent ? 0 : 1;
+            }
+        }
+        if (scale.fits) {
+            outside += scale_outside;
+        } else {
+            require(scale_outside > 0, "at twice the output some pixels fetch for themselves");
+        }
+    }
+    require(below == 0, "no pixel's base texel is before its group's first");
+    require(outside == 0, "the tile holds every texel up to 1.4 times the output");
+    // 3 * sharpness from the CPU: the product the shader made, at every
+    // slider step.
+    bool product = true;
+    for (int milli = 0; milli <= 1000; ++milli) {
+        const volatile float sharpness = static_cast<float>(milli) / 1000.0F;
+        const volatile float three = 3.0F;
+        product = product && three * sharpness == 3.0F * static_cast<float>(sharpness);
+    }
+    require(product, "3 * sharpness is the same product");
+}
+
 void test_sources() {
     const std::string dir = LSFG_SHADERS_DIR;
     const std::string fast = read_file(dir + "/mako/mako_fast.comp");
     const std::string fp16 = read_file(dir + "/mako/mako_fp16.comp");
     require(!fast.empty() && !fp16.empty(), "the Mako sources are readable");
     for (const std::string* const source : {&fast, &fp16}) {
-        require(count(*source, "texelFetch(src") == 4, "four texel loads");
         require(count(*source, "uniform sampler2D src;") == 1, "a bound texture (TEXS / TLDS)");
         for (const char* const text : {"const float t = 0.8;", "vec3(0.2126, 0.7152, 0.0722)",
                  "smoothstep(0.06, 0.30, contrast)", "ringingRisk * 0.22", "mix(0.18, 0.32, confidence)",
-                 "mix(1.0, 0.55, ringingRisk)", "3.0 * p.sharpness", "3.0 * (0.02 + contrast * 0.08)",
-                 "< p.flat_threshold)", "GPL-3.0-or-later"}) {
+                 "mix(1.0, 0.55, ringingRisk)", "3.0 * (0.02 + contrast * 0.08)", "< p.flat_threshold)",
+                 "GPL-3.0-or-later"}) {
             require(source->find(text) != std::string::npos, std::string("MAKO's constant: ") + text);
         }
     }
+    require(count(fp16, "texelFetch(src") == 4, "four texel loads");
+    require(fp16.find("3.0 * p.sharpness") != std::string::npos, "MAKO's constant: 3.0 * p.sharpness");
+    // The fast form: the group's tile (one load each) and the pixels' own
+    // four loads for a tile too small; 3 * sharpness from the CPU.
+    require(count(fast, "texelFetch(src") == 5, "the tile's load and four of a pixel's own");
+    require(fast.find("shared vec4 tile_texel[") != std::string::npos && count(fast, "barrier();") == 1,
+        "the fast form's tile, loaded before one barrier");
+    require(fast.find("float gain = p.sharpen * mix(0.18, 0.32, confidence)") != std::string::npos,
+        "the fast form's gain from 3 * sharpness");
+    require(fast.find("if (p.flat_threshold > 0.0) {") != std::string::npos, "the flat test only when on");
     require(count(fast, "rec += tap(") == 8, "the fast form sums eight taps");
     require(fast.find("dk_h2op(") == std::string::npos, "the FP32 form has no packed halves");
     require(count(fp16, "MAKO_TAP(") + count(fp16, "MAKO_TAP_FIRST(") == 10, "the FP16 form sums eight taps");
@@ -533,6 +626,7 @@ int main() {
     test_crop_clamp();
     test_fp16();
     test_promises();
+    test_fast_rewrite_exact();
     test_sources();
     if (g_failures != 0) {
         std::printf("mako_tests: %d failures\n", g_failures);

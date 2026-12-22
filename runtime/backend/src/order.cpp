@@ -43,7 +43,15 @@ bool access_of(
     return true;
 }
 
-bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out) {
+namespace {
+
+[[nodiscard]] bool in_stage(const graph::Graph& graph, const std::uint32_t dispatch, const int stage) noexcept {
+    return stage == all_stages || graph.dispatches[dispatch].stage == static_cast<std::uint32_t>(stage);
+}
+
+} // namespace
+
+bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out, const int stage) {
     out.clear();
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
     if (count == 0) {
@@ -57,7 +65,11 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
     for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
         Access access;
         if (!access_of(graph, dispatch, phase, access)) {
+            out.clear();
             return false;
+        }
+        if (!in_stage(graph, dispatch, stage)) {
+            continue;
         }
         std::int32_t w = 0;
         for (std::uint32_t i = 0; i < access.read_count; ++i) {
@@ -76,20 +88,27 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
         }
     }
 
-    std::vector<std::uint32_t> sorted(count);
+    std::vector<std::uint32_t> sorted;
+    sorted.reserve(count);
     for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
-        sorted[dispatch] = dispatch;
+        if (in_stage(graph, dispatch, stage)) {
+            sorted.push_back(dispatch);
+        }
     }
     std::stable_sort(sorted.begin(), sorted.end(), [&](const std::uint32_t a, const std::uint32_t b) {
         return wave[a] < wave[b];
     });
+    const auto kept = static_cast<std::uint32_t>(sorted.size());
+    if (kept == 0) {
+        return false;
+    }
 
     // The frame begins with an invalidation, so the first wave never needs one.
     std::vector<std::uint8_t> dirty(graph.images.size(), 0);
-    out.reserve(count);
-    for (std::uint32_t at = 0; at < count;) {
+    out.reserve(kept);
+    for (std::uint32_t at = 0; at < kept;) {
         std::uint32_t end = at;
-        while (end < count && wave[sorted[end]] == wave[sorted[at]]) {
+        while (end < kept && wave[sorted[end]] == wave[sorted[at]]) {
             ++end;
         }
         bool invalidate = false;
@@ -172,9 +191,14 @@ bool same_result(
     const graph::Graph& graph,
     const std::uint32_t phase,
     const std::vector<Step>& steps,
-    const bool check_cache) {
+    const bool check_cache,
+    const int stage) {
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
-    if (steps.size() != count || count == 0) {
+    std::uint32_t wanted = 0;
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        wanted += in_stage(graph, dispatch, stage) ? 1U : 0U;
+    }
+    if (steps.size() != wanted || wanted == 0) {
         return false;
     }
 
@@ -186,6 +210,9 @@ bool same_result(
         Access access;
         if (!access_of(graph, dispatch, phase, access)) {
             return false;
+        }
+        if (!in_stage(graph, dispatch, stage)) {
+            continue;
         }
         for (std::uint32_t i = 0; i < access.read_count; ++i) {
             want[dispatch].push_back(writer[access.reads[i]]);
@@ -202,7 +229,7 @@ bool same_result(
     std::vector<std::uint8_t> written_now(graph.images.size(), 0);
     std::vector<std::uint8_t> dirty(graph.images.size(), 0);
     for (const Step& step : steps) {
-        if (step.dispatch >= count || seen[step.dispatch] != 0) {
+        if (step.dispatch >= count || seen[step.dispatch] != 0 || !in_stage(graph, step.dispatch, stage)) {
             return false;
         }
         seen[step.dispatch] = 1;
@@ -242,6 +269,76 @@ bool same_result(
         }
     }
     return writer == want_final;
+}
+
+bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle) {
+    const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
+    const std::size_t images = graph.images.size();
+    if (count == 0 || cycle == 0) {
+        return false;
+    }
+    constexpr std::uint32_t none = 0xFFFF'FFFFU;
+    const auto later = [&](const std::uint32_t dispatch) {
+        return dispatch != none && graph.dispatches[dispatch].stage != graph::prepass_stage;
+    };
+    // What one frame hands the next: sampled before stored into, at any phase.
+    std::vector<std::uint8_t> carried(images, 0);
+    for (std::uint32_t phase = 0; phase < cycle; ++phase) {
+        std::vector<std::uint8_t> stored(images, 0);
+        for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+            Access access;
+            if (!access_of(graph, dispatch, phase, access)) {
+                return false;
+            }
+            for (std::uint32_t i = 0; i < access.read_count; ++i) {
+                if (stored[access.reads[i]] == 0) {
+                    carried[access.reads[i]] = 1;
+                }
+            }
+            for (std::uint32_t i = 0; i < access.write_count; ++i) {
+                stored[access.writes[i]] = 1;
+            }
+        }
+    }
+    for (std::uint32_t phase = 0; phase < cycle; ++phase) {
+        std::vector<std::uint32_t> writer(images, none);
+        for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+            Access access;
+            static_cast<void>(access_of(graph, dispatch, phase, access));
+            if (graph.dispatches[dispatch].stage == graph::prepass_stage) {
+                for (std::uint32_t i = 0; i < access.read_count; ++i) {
+                    if (later(writer[access.reads[i]])) {
+                        return false;
+                    }
+                }
+            }
+            for (std::uint32_t i = 0; i < access.write_count; ++i) {
+                writer[access.writes[i]] = dispatch;
+            }
+        }
+        for (std::size_t image = 0; image < images; ++image) {
+            if (carried[image] != 0 && later(writer[image])) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool build_prepass(const graph::Graph& graph, const std::uint32_t cycle, std::vector<std::vector<Step>>& out) {
+    out.clear();
+    if (!prepass_alone_suffices(graph, cycle)) {
+        return false;
+    }
+    out.assign(cycle, {});
+    for (std::uint32_t phase = 0; phase < cycle; ++phase) {
+        if (!waves(graph, phase, out[phase], graph::prepass_stage)
+            || !same_result(graph, phase, out[phase], true, graph::prepass_stage)) {
+            out.clear();
+            return false;
+        }
+    }
+    return true;
 }
 
 bool build_checked(
