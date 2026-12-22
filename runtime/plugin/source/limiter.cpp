@@ -208,6 +208,11 @@ std::uint32_t current_refresh() noexcept {
     return g_block != nullptr ? read(offset_current_refresh) : 0U;
 }
 
+std::uint32_t fps_lock(const bool docked) noexcept {
+    static_cast<void>(attach());
+    return g_block != nullptr ? read(docked ? offset_fps_locked_docked : offset_fps_locked) : 0U;
+}
+
 void report_presented(const std::uint32_t fps_millis) noexcept {
     static_cast<void>(attach());
     if (g_block == nullptr) {

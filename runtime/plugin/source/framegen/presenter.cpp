@@ -250,9 +250,12 @@ std::uint64_t g_bridge_generation{};
 CropRect g_game_crop{};
 bool g_crop_seen{};
 int g_game_interval{1};
-int g_applied_interval{0};
-int g_pace_interval{1};       // refreshes each present stays on screen
-std::uint32_t g_pace_shown{60}; // frames shown per second at that pace    // the present interval the runtime set, 0 none
+int g_applied_interval{0};    // the present interval the runtime set last, 0 none
+// Refreshes each present stays on screen at least: a generated frame, the
+// real frame after it, and a real frame shown alone (the pair's time).
+int g_pace_generated{1};
+int g_pace_real{1};
+int g_pace_alone{1};
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
 bool g_crop_owned{};
@@ -532,11 +535,53 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     link::count(protocol::diag_builds_ok);
 }
 
+// What a present shows, for its interval. A frame's presents go out back to
+// back, so a generated frame stays on screen exactly its own interval and
+// the real frame after it until the next generated one. alone: a real frame
+// without its generated one (warming, late); game: the game's frame as it
+// made it (a video, the pool short, the window given back).
+enum class Shown : std::uint8_t { alone, generated, real_after, game };
+
+// The window's interval, set before each present: NVN takes it at the
+// present, and NX-FPS, behind these presents, puts its lock's interval back
+// after each one (with a lock of 60 on 120 Hz the real frame went out with
+// 2 after a generated one with 1: generated 8 ms, real 17 or more).
+void pace_present(nvn::Window* const window, const Shown shown) noexcept {
+    if (!g_active || window != g_active_window) {
+        return;
+    }
+    int interval = g_pace_alone;
+    switch (shown) {
+    case Shown::generated:
+        interval = g_pace_generated;
+        break;
+    case Shown::real_after:
+        interval = g_pace_real;
+        break;
+    case Shown::game:
+        // The game's own interval, as without the runtime (a 60 fps video
+        // stays 60); under a lock NX-FPS keeps its own on the window.
+        if (limiter::fps_lock(g_docked) != 0) {
+            return;
+        }
+        interval = std::max(g_game_interval, 1);
+        break;
+    case Shown::alone:
+        break;
+    }
+    if (g_chain.get_interval != nullptr && g_chain.get_interval(window) == interval) {
+        return;
+    }
+    set_pace(window, interval);
+    g_applied_interval = interval;
+}
+
 // copy (a recorded copy into the texture, or none) and the present in one
 // flush of the queue: the queue runs its commands in order, so the present
 // follows the copy as it did one flush later.
 void present_after(nvn::Queue* const queue, nvn::Window* const window, const int texture,
-    const std::uint64_t* const copy) noexcept {
+    const std::uint64_t* const copy, const Shown shown = Shown::alone) noexcept {
+    pace_present(window, shown);
     lock_queue();
     if (copy != nullptr) {
         g_chain.submit(queue, 1, copy);
@@ -557,13 +602,14 @@ void present_after(nvn::Queue* const queue, nvn::Window* const window, const int
     }
 }
 
-void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
-    present_after(queue, window, texture, nullptr);
+void present_texture(nvn::Queue* const queue, nvn::Window* const window, const int texture,
+    const Shown shown = Shown::alone) noexcept {
+    present_after(queue, window, texture, nullptr, shown);
 }
 
 void present_copy(nvn::Queue* const queue, nvn::Window* const window, const std::uint64_t copy,
-    const int texture) noexcept {
-    present_after(queue, window, texture, &copy);
+    const int texture, const Shown shown = Shown::alone) noexcept {
+    present_after(queue, window, texture, &copy, shown);
 }
 
 void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence) noexcept {
@@ -668,10 +714,10 @@ void present_game(const Frame& frame) noexcept {
         }
     }
     if (frame.game >= 0) {
-        present_copy(frame.queue, frame.window, virtual_window::copy(frame.game, target), target);
+        present_copy(frame.queue, frame.window, virtual_window::copy(frame.game, target), target, Shown::game);
         return;
     }
-    present_texture(frame.queue, frame.window, target);
+    present_texture(frame.queue, frame.window, target, Shown::game);
 }
 
 // A frame whose generation is on the GPU and whose presents wait for the
@@ -1087,7 +1133,8 @@ void finish_frame_body() noexcept {
                 return;
             }
         }
-        present_copy(frame.queue, frame.window, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), first);
+        present_copy(frame.queue, frame.window, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), first,
+            Shown::generated);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
@@ -1133,7 +1180,7 @@ void finish_frame_body() noexcept {
                 : output == real_output && !frame.upscale
                 ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
                 : g_bridge.present_from(output, static_cast<std::uint32_t>(target));
-            present_copy(frame.queue, frame.window, copy, target);
+            present_copy(frame.queue, frame.window, copy, target, index < count ? Shown::generated : Shown::real_after);
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
                 link::count(protocol::diag_generated_presents);
@@ -1419,7 +1466,8 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
     if (g_control.enabled != 0 && now >= next_counts_ns) {
         next_counts_ns = now + 10'000'000'000ULL;
         runtime_log::line("lsfg switch: real %u.%01u fps, generated %u.%01u fps, presented %u.%01u fps (NX-FPS %u), "
-                          "%llu generated in all, gen %u us (max %u), late %llu, A/B %u/%u same, refresh %u Hz",
+                          "%llu generated in all, gen %u us (max %u), late %llu, A/B %u/%u same, refresh %u Hz, "
+                          "pace %d+%d (alone %d), lock %u",
             status.real_fps_millis / 1000U, (status.real_fps_millis % 1000U) / 100U,
             status.generated_fps_millis / 1000U, (status.generated_fps_millis % 1000U) / 100U,
             status.present_fps_millis / 1000U, (status.present_fps_millis % 1000U) / 100U,
@@ -1428,7 +1476,8 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
             status.generation_time_avg_us, status.generation_time_max_us,
             static_cast<unsigned long long>(status.missed_deadlines),
             static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks),
-            static_cast<unsigned>(limiter::current_refresh()));
+            static_cast<unsigned>(limiter::current_refresh()), g_pace_generated, g_pace_real, g_pace_alone,
+            static_cast<unsigned>(limiter::fps_lock(g_docked)));
     }
 }
 
@@ -1471,11 +1520,11 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         }
     }
     status.generated_fps_millis = g_generated_milli;
-    // NX-FPS counts every present that reaches it, generated ones included;
-    // without it, the real and the generated frames counted here.
-    // While the runtime presents, NX-FPS sees none of it: the real frames
-    // are handed to NX-FPS's block, so FPSLocker shows the game's own fps
-    // against its lock (and stops showing "waiting for frame").
+    // NX-FPS counts every present that reaches it, generated ones included
+    // (its FPSticks alternate 0.3 ms and the real interval); without it, the
+    // real and the generated frames counted here. While the runtime
+    // presents, the real frames are written over NX-FPS's count, so
+    // FPSLocker shows the game's own fps against its lock.
     if (g_active) {
         status.present_fps_millis = real_milli + g_generated_milli;
         limiter::report_presented(real_milli);
@@ -1901,42 +1950,67 @@ bool planned(const nvn::Window* const window) noexcept {
     if (!g_active && dock_settling) {
         return false;
     }
-    // The real frames doubled, whatever their rate (50 real: 100 shown): each
-    // present stays as many refreshes as fit in half the game's own frame
-    // time (its work, without the waits for the display, so a paced game is
-    // not taken for a slow one): 1 refresh at 50 fps on 120 Hz, 2 at 30 fps
-    // on 120 Hz (1 showed a generated frame 8 ms and the real one 25 ms),
-    // 1 on 60 Hz. 3% of slack, and a new interval holds 30 frames first.
+    // The real frames doubled, whatever their rate (50 real: 100 shown). The
+    // two presents of a frame go out back to back (NX-FPS saw them 0.3 ms
+    // apart), so the generated frame stays on screen exactly its own
+    // interval: about half the real frames' interval as the game lives it,
+    // the runtime's waits in it. Taken from the game's own work alone, 10
+    // real fps (0100A3D008C5C000, the runtime waiting on the GPU) were seen
+    // as 30: the generated frame showed 16 ms of every 98. The real frame
+    // after it gets the least FPSLocker's lock leaves (1 without one); no
+    // pair is longer than the period (3 % to spare), so the pace never slows
+    // the game. Mako alone keeps one interval for the game's frames, from
+    // its own work (a game held by the display is not taken for a slow
+    // one). A new pace holds a second first.
     {
-        const std::uint32_t multiplier = std::max<std::uint32_t>(policy::info(mode).multiplier, 1U);
-        const std::uint32_t potential = g_auto.fps_milli() != 0 ? g_auto.fps_milli() : g_real_milli;
-        std::uint32_t wanted = 1;
-        if (potential != 0) {
-            const std::uint64_t ratio_milli = std::uint64_t{refresh} * 1'000'000ULL * 103ULL / 100ULL
-                / (std::uint64_t{potential} * multiplier);
-            wanted = static_cast<std::uint32_t>(std::clamp<std::uint64_t>(ratio_milli / 1000ULL, 1ULL, 4ULL));
+        int generated = 1;
+        int real = 1;
+        int alone = 1;
+        if (mode != GenerationMode::off) {
+            const policy::X2Pace pace = policy::x2_pace(
+                static_cast<std::uint64_t>(g_pacing.average_ns()), refresh, limiter::fps_lock(docked));
+            generated = static_cast<int>(pace.generated);
+            real = static_cast<int>(pace.real);
+            // A real frame without its generated one (warming, late) keeps
+            // the pair's time.
+            alone = std::min(generated + real, 4);
+        } else {
+            const std::uint32_t potential = g_auto.fps_milli() != 0 ? g_auto.fps_milli() : g_real_milli;
+            if (potential != 0) {
+                const std::uint64_t ratio_milli
+                    = std::uint64_t{refresh} * 1'000'000ULL * 103ULL / 100ULL / std::uint64_t{potential};
+                generated = static_cast<int>(std::clamp<std::uint64_t>(ratio_milli / 1000ULL, 1ULL, 4ULL));
+            }
+            real = generated;
+            alone = generated;
         }
-        static std::uint32_t candidate = 1;
-        static std::uint32_t held = 0;
-        if (wanted == static_cast<std::uint32_t>(g_pace_interval)) {
-            held = 0;
+        const auto packed = [](const int a, const int b, const int c) noexcept {
+            return static_cast<std::uint32_t>(a) | (static_cast<std::uint32_t>(b) << 4U)
+                | (static_cast<std::uint32_t>(c) << 8U);
+        };
+        const std::uint32_t wanted = packed(generated, real, alone);
+        static std::uint32_t candidate = 0;
+        static std::uint64_t since = 0;
+        bool take = !g_active;
+        if (wanted == packed(g_pace_generated, g_pace_real, g_pace_alone)) {
+            candidate = 0;
         } else if (wanted != candidate) {
             candidate = wanted;
-            held = 1;
-        } else if (++held >= 30U) {
-            g_pace_interval = static_cast<int>(wanted);
-            held = 0;
+            since = now;
+        } else if (now - since >= 1'000'000'000ULL) {
+            take = true;
         }
-        g_pace_shown = refresh / static_cast<std::uint32_t>(g_pace_interval);
-    }
-    if (g_active && g_applied_interval != g_pace_interval) {
-        set_pace(g_active_window, g_pace_interval);
-        g_applied_interval = g_pace_interval;
+        if (take) {
+            g_pace_generated = generated;
+            g_pace_real = real;
+            g_pace_alone = alone;
+            candidate = 0;
+        }
     }
     if (!g_active) {
         g_active_window = const_cast<nvn::Window*>(window);
-        set_pace(g_active_window, g_pace_interval);
-        g_applied_interval = g_pace_interval;
+        set_pace(g_active_window, g_pace_alone);
+        g_applied_interval = g_pace_alone;
         if (upscale) {
             set_crop(g_active_window,
                 CropRect{0, 0, static_cast<std::int32_t>(g_map.textures[0].width),
@@ -2087,13 +2161,10 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     }
     g_game_queue = queue;
     g_owns_window = frame.game >= 0;
-    // The pace every frame: NX-FPS sets the window's interval behind this
-    // hook from its lock (a lock of 30 on 60 Hz gave 2, and with two
-    // presents per real frame the game fell to 15, "15 x2").
-    if (g_active && g_active_window == window) {
-        set_pace(g_active_window, g_pace_interval);
-        g_applied_interval = g_pace_interval;
-    }
+    // No pace here: each present sets its own (pace_present). NX-FPS puts
+    // its lock's interval on the window after every present that reaches it
+    // (a lock of 30 on 60 Hz gave 2, and with two presents per real frame
+    // the game fell to 15, "15 x2"), so once a frame was not enough.
     // deko3d aborts the game when a command chunk cannot be had: with the
     // pool nearly dry the frame is shown as it is instead.
     if (game_heap::free_bytes() < low_pool_bytes) {

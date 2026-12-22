@@ -39,6 +39,9 @@ void release(bool docked) noexcept;
 
 // The refresh SaltyNX last set (0 without NX-FPS).
 [[nodiscard]] std::uint32_t current_refresh() noexcept;
+// FPSLocker's lock for the console's mode as the user set it, read only
+// (0: none, or no NX-FPS).
+[[nodiscard]] std::uint32_t fps_lock(bool docked) noexcept;
 // The real frames per second, into NX-FPS's block (FPS, FPSavg, pluginActive)
 // while NX-FPS cannot count it.
 void report_presented(std::uint32_t fps_millis) noexcept;

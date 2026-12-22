@@ -160,6 +160,25 @@ private:
     double average_ns_{};
 };
 
+// The window intervals of an x2 frame's two presents. They go out back to
+// back, so the generated frame stays on screen exactly its own interval and
+// the real one until the next generated frame: the generated one gets about
+// half of the real frames' interval, the real one the least that still keeps
+// the user's FPS lock.
+struct X2Pace {
+    std::uint32_t generated{1};
+    std::uint32_t real{1};
+
+    friend bool operator==(const X2Pace&, const X2Pace&) = default;
+};
+
+// period_ns: the real frames' interval as the game lives it, the runtime's
+// own waits in it. lock_fps: FPSLocker's lock for the console's mode, 0 for
+// none; it caps the real frames, as it does without generation. No pair
+// asks for more refreshes than the period holds (3 % to spare), unless x2
+// itself or the lock needs them, so the game is never slowed by its pace.
+[[nodiscard]] X2Pace x2_pace(std::uint64_t period_ns, std::uint32_t refresh_hz, std::uint32_t lock_fps) noexcept;
+
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";

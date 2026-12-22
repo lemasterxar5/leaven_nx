@@ -228,6 +228,38 @@ void Pacing::reset() noexcept {
     average_ns_ = 0.0;
 }
 
+X2Pace x2_pace(const std::uint64_t period_ns, const std::uint32_t refresh_hz, const std::uint32_t lock_fps) noexcept {
+    if (refresh_hz == 0) {
+        return X2Pace{};
+    }
+    // NVN's window intervals as NX-FPS uses them: 1 to 4 refreshes.
+    static constexpr std::uint32_t most = 4;
+    // The refreshes a real frame takes at the least: one per present, and
+    // under a lock as many as its rate leaves (30 on 120 Hz: 4).
+    std::uint32_t least = 2;
+    if (lock_fps != 0 && lock_fps < refresh_hz) {
+        least = std::max(least, (refresh_hz + lock_fps - 1U) / lock_fps);
+    }
+    least = std::min(least, 2U * most);
+    // Refreshes per real frame, in thousandths; never under the least, which
+    // is what the display holds a faster game to.
+    const std::uint64_t measured = period_ns * refresh_hz / 1'000'000ULL;
+    const std::uint64_t refreshes = std::max<std::uint64_t>(measured, std::uint64_t{least} * 1000ULL);
+    const auto real_for = [least](const std::uint32_t generated) noexcept {
+        return std::clamp(least > generated ? least - generated : 1U, 1U, most);
+    };
+    // Half the period, a half rounded down: the real frame keeps the longer
+    // share when the refreshes are odd.
+    auto generated = static_cast<std::uint32_t>(std::clamp<std::uint64_t>((refreshes + 999ULL) / 2000ULL, 1ULL, most));
+    std::uint32_t real = real_for(generated);
+    while (generated > 1U && generated + real > least
+        && std::uint64_t{generated + real} * 1030ULL > refreshes) {
+        --generated;
+        real = real_for(generated);
+    }
+    return X2Pace{generated, real};
+}
+
 std::array<std::string, 2> cache_directories(const bool performance) {
     const std::string_view mode = performance ? "/Performance" : "/Quality";
     return {std::string{shared_cache_root}.append(mode), std::string{own_cache_root}.append(mode)};

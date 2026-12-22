@@ -4,6 +4,8 @@
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/protocol.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
@@ -158,6 +160,55 @@ void test_pacing() {
     require(pacing.average_ns() <= 34e6 + 0.15 * 100e6, "a gap counts at most 100 ms");
 }
 
+void test_x2_pace() {
+    using Pace = policy::X2Pace;
+    constexpr std::uint64_t us = 1'000ULL;
+    // 60 Hz: 30 real fill the display, one refresh each.
+    require(policy::x2_pace(33'333 * us, 60, 0) == Pace{1, 1}, "x2 at 60 Hz: 1 + 1 at 30 real");
+    require(policy::x2_pace(16'667 * us, 60, 0) == Pace{1, 1}, "a faster game is held at 1 + 1");
+    require(policy::x2_pace(0, 60, 0) == Pace{1, 1}, "no period yet: 1 + 1");
+    // 24 real (Sparking Zero docked): 2.5 refreshes, nothing better fits.
+    require(policy::x2_pace(41'400 * us, 60, 0) == Pace{1, 1}, "24 real at 60 Hz: 1 + 1");
+    // 20 real: 3 refreshes; 2 + 1 would hold the game at exactly 20.
+    require(policy::x2_pace(50'000 * us, 60, 0) == Pace{1, 1}, "20 real at 60 Hz: the real frame keeps two");
+    require(policy::x2_pace(55'000 * us, 60, 0) == Pace{2, 1}, "18 real at 60 Hz: 2 + 1");
+    // 10 real (0100A3D008C5C000's dump): the generated frame 50 ms, not 16.
+    require(policy::x2_pace(98'300 * us, 60, 0) == Pace{3, 1}, "10 real at 60 Hz: 3 + 1");
+    // 120 Hz.
+    require(policy::x2_pace(16'667 * us, 120, 0) == Pace{1, 1}, "60 real at 120 Hz: 1 + 1");
+    require(policy::x2_pace(25'000 * us, 120, 0) == Pace{1, 1}, "40 real at 120 Hz: 1 + 1");
+    require(policy::x2_pace(28'600 * us, 120, 0) == Pace{2, 1}, "35 real at 120 Hz: 16 ms generated, not 8");
+    require(policy::x2_pace(33'333 * us, 120, 0) == Pace{2, 1}, "30 real at 120 Hz: 2 + 1, no 30 cap");
+    require(policy::x2_pace(100'000 * us, 120, 0) == Pace{4, 1}, "at most 4 refreshes");
+    // FPSLocker's lock caps the real frames.
+    require(policy::x2_pace(16'667 * us, 120, 30) == Pace{2, 2}, "lock 30 at 120 Hz: 2 + 2");
+    require(policy::x2_pace(50'000 * us, 120, 30) == Pace{3, 1}, "lock 30, 20 real: 3 + 1");
+    require(policy::x2_pace(16'667 * us, 120, 60) == Pace{1, 1}, "lock 60 at 120 Hz: 1 + 1");
+    require(policy::x2_pace(33'333 * us, 60, 30) == Pace{1, 1}, "lock 30 at 60 Hz: 1 + 1");
+    require(policy::x2_pace(33'333 * us, 60, 20) == Pace{1, 2}, "lock 20 at 60 Hz: 1 + 2");
+    require(policy::x2_pace(16'667 * us, 60, 60) == Pace{1, 1}, "a lock at the refresh is no cap");
+    require(policy::x2_pace(16'667 * us, 0, 0) == Pace{1, 1}, "no refresh: 1 + 1");
+    // Never slower than the game: the pair fits in the period with 3 % spare,
+    // or is the least x2 and the lock need.
+    for (std::uint32_t refresh : {60U, 90U, 120U}) {
+        for (std::uint64_t period = 8'000; period <= 100'000; period += 250) {
+            for (std::uint32_t lock : {0U, 20U, 30U, 40U, 60U}) {
+                const Pace pace = policy::x2_pace(period * us, refresh, lock);
+                const std::uint64_t refreshes = period * us * refresh / 1'000'000ULL;
+                std::uint32_t least = 2;
+                if (lock != 0 && lock < refresh) {
+                    least = std::max(least, (refresh + lock - 1U) / lock);
+                }
+                const std::uint32_t pair = pace.generated + pace.real;
+                require(pace.generated >= 1 && pace.generated <= 4 && pace.real >= 1 && pace.real <= 4,
+                    "intervals within 1-4");
+                require(pair >= std::min(least, 8U), "the pair keeps the lock");
+                require(pair == least || std::uint64_t{pair} * 1030ULL <= refreshes, "the pair never slows the game");
+            }
+        }
+    }
+}
+
 void test_cache_directories() {
     const auto dirs = policy::cache_directories(true);
     require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
@@ -203,6 +254,7 @@ int main() {
     test_auto();
     test_generator();
     test_pacing();
+    test_x2_pace();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {
