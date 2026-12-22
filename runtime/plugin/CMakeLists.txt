@@ -86,6 +86,7 @@ add_executable(
     source/link.cpp
     source/main.cpp
     source/nv_service.c
+    source/nv_memory.cpp
     source/nv_session.cpp
     source/nv_session_thunk.s
     source/nvn_hooks.cpp

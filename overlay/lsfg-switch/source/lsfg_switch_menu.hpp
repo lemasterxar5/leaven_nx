@@ -500,10 +500,13 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
         std::fprintf(file,
             "heap: pool %u KiB, free after build %u KiB, free now %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
-            static_cast<unsigned>(block->diag.counters[protocol::diag_heap_free_kib]),
-            static_cast<unsigned>(block->diag.counters[protocol::diag_heap_free_now_kib]),
+            static_cast<unsigned>((block->diag.counters[protocol::diag_heap_free] >> 16U) * 64U),
+            static_cast<unsigned>((block->diag.counters[protocol::diag_heap_free] & 0xFFFFU) * 64U),
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_worker_kind]));
+        std::fprintf(file, "nvdrv memory: game %u KiB, given %u KiB\n",
+            static_cast<unsigned>((block->diag.counters[protocol::diag_nv_memory] & 0xFFFFU) * 64U),
+            static_cast<unsigned>((block->diag.counters[protocol::diag_nv_memory] >> 16U) * 64U));
         const auto& counters = block->diag.counters;
         std::fprintf(file,
             "sd: connects %u, refused %u (last 0x%x), device failures %u, opens %u, refused %u (last 0x%x), spare %u (0x%x)\n",

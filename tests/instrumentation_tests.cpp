@@ -147,6 +147,7 @@ title_id = 0100ECD018EBE000
 [presentation]
 window_textures = 4
 reserve_mb = 34
+nv_memory_mb = 24
 
 [lsfg]
 enabled = true
@@ -189,6 +190,7 @@ handheld = off
     require(settings.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off, "handheld upscale");
     require(profile.presentation.window_textures == 4, "window textures");
     require(profile.presentation.reserve_mb == 34, "reserved memory");
+    require(profile.presentation.nv_memory_mb == 24, "nvdrv memory");
     {
         lsfg::profile::Profile plain;
         require(lsfg::succeeded(lsfg::profile::parse("[title]\ntitle_id = 0100ECD018EBE000\n", plain)), "plain");

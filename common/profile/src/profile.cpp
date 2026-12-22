@@ -206,6 +206,14 @@ struct Seen {
         return ErrorCode::ok;
     }
 
+    if (key == "nv_memory_mb") {
+        if (!parse_number(value, Presentation::max_nv_memory_mb, number)) {
+            return ErrorCode::invalid_argument;
+        }
+        out.nv_memory_mb = static_cast<std::uint8_t>(number);
+        return ErrorCode::ok;
+    }
+
     if (key == "reserve_mb") {
         if (!parse_number(value, Presentation::max_reserve_mb, number)) {
             return ErrorCode::invalid_argument;

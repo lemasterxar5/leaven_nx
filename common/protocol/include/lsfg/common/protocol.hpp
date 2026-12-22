@@ -359,14 +359,16 @@ enum DiagCounter : std::uint32_t {
     diag_third_left,
     diag_third_middle,
     diag_third_right,
-    // The pool's free KiB when the last build ended (generation needs a
-    // margin left for each frame's commands).
-    diag_heap_free_kib,
-    // The pool's free KiB now, each status period.
-    diag_heap_free_now_kib,
+    // The pool's free memory, in 64 KiB: when the last build ended << 16,
+    // now (each status period) in the low half.
+    diag_heap_free,
+    // nv::InitializeGraphics, in 64 KiB: what the runtime gave the game's
+    // nvdrv session instead (the profile's nv_memory_mb) << 16, what the
+    // game gave it in the low half.
+    diag_nv_memory,
     diag_count_ = 68,
 };
-static_assert(diag_heap_free_now_kib < diag_count_);
+static_assert(diag_nv_memory < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};

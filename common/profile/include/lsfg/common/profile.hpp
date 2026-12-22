@@ -53,6 +53,12 @@ struct Presentation {
     // at boot.
     std::uint8_t reserve_mb{};
     static constexpr std::uint32_t max_reserve_mb = 128;
+    // nv_memory_mb: memory for the game's nvdrv session, set aside with
+    // reserve_mb and given to nv::InitializeGraphics in place of the game's
+    // own when larger: the runtime's GPU channel lives in that session. 0-64;
+    // 0 leaves the game's. Read at boot.
+    std::uint8_t nv_memory_mb{};
+    static constexpr std::uint32_t max_nv_memory_mb = 64;
 };
 
 struct Profile {

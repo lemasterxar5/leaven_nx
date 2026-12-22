@@ -10,6 +10,7 @@
 #include "runtime_log.hpp"
 #include "preload.hpp"
 #include "link.hpp"
+#include "nv_memory.hpp"
 #include "nv_session.hpp"
 #include "nvn_hooks.hpp"
 #include "report.hpp"
@@ -260,11 +261,24 @@ int main() {
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {
+        const std::size_t nv_bytes = profiled ? static_cast<std::size_t>(g_profile.presentation.nv_memory_mb) << 20U : 0U;
         lsfg::plugin::preload::set_extra(
-            profiled ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U);
+            (profiled ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U) + nv_bytes);
         const unsigned files = lsfg::plugin::preload::load();
         std::size_t extra = 0;
-        void* const reserved = lsfg::plugin::preload::take_extra(extra);
+        auto* reserved = static_cast<std::uint8_t*>(lsfg::plugin::preload::take_extra(extra));
+        // The nvdrv session's part first (page aligned, as the reservation's
+        // end of the caches is), the rest to the pool.
+        if (nv_bytes != 0 && reserved != nullptr && extra > nv_bytes) {
+            const bool armed = lsfg::plugin::nv_memory::arm(reserved, nv_bytes);
+            SaltySDCore_printf("lsfg switch: nvdrv memory %s (%u KiB)\n",
+                armed ? "armed" : "not armed: nv::InitializeGraphics is not imported",
+                static_cast<unsigned>(nv_bytes >> 10));
+            if (armed) {
+                reserved += nv_bytes;
+                extra -= nv_bytes;
+            }
+        }
         lsfg::plugin::game_heap::donate(reserved, extra);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,

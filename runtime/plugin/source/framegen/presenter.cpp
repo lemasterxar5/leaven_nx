@@ -42,6 +42,8 @@ constexpr std::size_t newlib_reent_tls_offset = 0x1f0;
 constexpr std::uint32_t real_output = NvnBridge::max_outputs - 1U;
 // Left free in the pool after a build, for each frame's command chunks.
 constexpr std::size_t frame_margin = 1U << 20U;
+// What the last build left free, for the overlay's dump.
+std::size_t g_free_after_build{};
 constexpr std::uint32_t status_period = 15;  // real frames between status writes
 constexpr int focus_in_focus = 1;
 constexpr int operation_mode_console = 1;
@@ -249,19 +251,23 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 // ---- the worker ---------------------------------------------------------
 
 // What a build takes from the pool, from what it makes: an image as deko3d
-// or NVN lays it out (block-linear rows padded, 64 KiB aligned) at most
-// 9/8 of its texels. What is made already and kept is not counted. The old
-// estimate (16 MiB, ten images at the generator's size and two at the
-// window's) asked 60 MiB at 720p for what takes about 40.
+// lays it out, rows padded to its 128-row tiles and 64 KiB aligned (NVN's
+// pitch-linear ones are smaller). What is made already and kept is not
+// counted. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
 [[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::size_t window_pixels) noexcept {
-    const auto image = [](const std::size_t pixels) noexcept {
-        return pixels * 4U * 9U / 8U + (64U << 10U);
+    const std::uint32_t window_width = g_map.textures[0].width;
+    const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
+        return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
+    };
+    const auto image = [&](const std::size_t pixels) noexcept {
+        const std::size_t width = window_width != 0 ? window_width : 1U;
+        return image_of(width, (pixels + width - 1U) / width);
     };
     std::size_t bytes = frame_margin;
     if (!g_gpu.valid()) {
         // deko3d's device, the queue (512 KiB of scratch), the command
-        // slices (1 MiB), the present and Mako code, descriptors.
-        bytes += 3U << 20U;
+        // slices (512 KiB), the present and Mako code, descriptors.
+        bytes += 2U << 20U;
     }
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
@@ -272,7 +278,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     }
     if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
         const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
-        bytes += (graph::history_image_count + wanted.generated) * image(pixels);
+        bytes += (graph::history_image_count + wanted.generated) * image_of(wanted.width, wanted.height);
         graph::Config config;
         config.performance = wanted.performance;
         config.generated_frames = std::max(wanted.generated, 1U);
@@ -283,7 +289,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
             ? graph::owned_memory_bytes(chain, graph::Extent{wanted.width, wanted.height}) * 9U / 8U
             : pixels * 4U * 4U;
         // The shader cache read (its code block, its copies until loaded).
-        bytes += 2U << 20U;
+        bytes += 1U << 20U;
     }
     return bytes;
 }
@@ -400,7 +406,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // need a little more (1 KiB control chunks, kept from frame to frame):
     // without a margin left, no generation.
     const std::size_t left = game_heap::free_bytes();
-    link::set(protocol::diag_heap_free_kib, static_cast<std::uint32_t>(left >> 10));
+    g_free_after_build = left;
     if (game_heap::ready() && left < frame_margin) {
         g_gen.reset();
         g_failure = "not enough memory left after the build: raise reserve_mb in the profile";
@@ -1203,7 +1209,12 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
 }
 
 void publish(const GenerationMode mode, const Build& build, const bool upscale) noexcept {
-    link::set(protocol::diag_heap_free_now_kib, static_cast<std::uint32_t>(game_heap::free_bytes() >> 10));
+    {
+        const auto units = [](const std::size_t bytes) noexcept {
+            return static_cast<std::uint32_t>(std::min<std::size_t>(bytes >> 16U, 0xFFFFU));
+        };
+        link::set(protocol::diag_heap_free, (units(g_free_after_build) << 16U) | units(game_heap::free_bytes()));
+    }
     protocol::StatusBlock status;
     status.abi_version = protocol::abi_version;
     status.struct_size = sizeof(protocol::StatusBlock);
