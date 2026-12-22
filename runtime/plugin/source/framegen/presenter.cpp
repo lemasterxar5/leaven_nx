@@ -1937,3 +1937,8 @@ void unlock_queue() noexcept {
 }
 
 } // namespace lsfg::plugin::framegen
+
+// The worker stage from code outside the presenter (gpu.cpp, nv_service.c).
+extern "C" void lsfg_plugin_mark(const std::uint32_t step) {
+    lsfg::plugin::link::set(lsfg::protocol::diag_worker_stage, step);
+}

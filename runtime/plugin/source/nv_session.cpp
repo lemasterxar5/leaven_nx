@@ -49,6 +49,8 @@ std::atomic<std::uint32_t> g_connects{};
 std::atomic<std::uint32_t> g_graphics_ordinal{};
 std::atomic<std::uint32_t> g_graphics_inits{};
 std::atomic<std::uint32_t> g_lent_ordinal{};
+using GetFile = int (*)();
+std::atomic<GetFile> g_nvmap_file{};
 
 [[nodiscard]] std::uint64_t current_thread() noexcept {
     std::uint64_t id = 0;
@@ -107,6 +109,8 @@ ArmResult arm() noexcept {
         return ArmResult{0, true};
     }
 
+    g_nvmap_file.store(reinterpret_cast<GetFile>(SaltySDCore_FindSymbolBuiltin("NvRm_MemmgrGetIoctlFile")),
+        std::memory_order_release);
     const std::uintptr_t target = SaltySDCore_FindSymbolBuiltin(connect_symbol);
     if (target == 0) {
         return arm_failure(MAKERESULT(Module_Libnx, LibnxError_NotFound));
@@ -197,10 +201,12 @@ extern "C" Result lsfg_plugin_nv_connect_hook(LsfgSdkHandle *const out,
 
 // The game's /dev/nvmap file on its nvdrv session (nv_service.c's nvOpen
 // lends it to deko3d), or -1. NvRm_MemmgrGetIoctlFile opens it the first
-// time; the game has by the time the runtime's device is made.
+// time; Sparking Zero's is the session's first file, long open by the time
+// the runtime's device is made, and then it only reads it. Resolved in
+// main (arm): a function-local static here was the plugin's only C++
+// guard, and __cxa_guard_acquire on the worker hung the build and the game.
 extern "C" int lsfg_plugin_game_nvmap_fd(void) {
-    using GetFile = int (*)();
-    static const auto get = reinterpret_cast<GetFile>(SaltySDCore_FindSymbolBuiltin("NvRm_MemmgrGetIoctlFile"));
+    const auto get = lsfg::plugin::nv_session::g_nvmap_file.load(std::memory_order_acquire);
     return get != nullptr ? get() : -1;
 }
 

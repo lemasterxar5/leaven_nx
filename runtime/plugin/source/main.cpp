@@ -178,48 +178,6 @@ void report_import_survey() {
     }
 }
 
-// A module of the game, once, for reading offline: its code and read-only
-// data, from the region holding the symbol on. Written while SaltyNX's
-// core can still reach the SD card.
-void dump_module(const char* const symbol_name, const char* const path) {
-    if (flag_present(path)) {
-        return;
-    }
-    const std::uintptr_t inside = SaltySDCore_FindSymbolBuiltin(symbol_name);
-    if (inside == 0) {
-        SaltySDCore_printf("lsfg switch: no %s to dump\n", symbol_name);
-        return;
-    }
-    MemoryInfo text{};
-    u32 page = 0;
-    if (R_FAILED(svcQueryMemory(&text, &page, inside))) {
-        return;
-    }
-    FILE* const file = SaltySDCore_fopen(path, "wb");
-    if (file == nullptr) {
-        return;
-    }
-    // Header: the symbol's address, then each region's address, size and
-    // permission ahead of its bytes.
-    const std::uint64_t symbol = inside;
-    SaltySDCore_fwrite(&symbol, sizeof(symbol), 1, file);
-    std::uint64_t address = text.addr;
-    for (int region = 0; region < 2; ++region) {
-        MemoryInfo info{};
-        if (R_FAILED(svcQueryMemory(&info, &page, address)) || (info.perm & Perm_R) == 0 ||
-            (info.perm & Perm_W) != 0) {
-            break;
-        }
-        const std::uint64_t header[3] = {info.addr, info.size, info.perm};
-        SaltySDCore_fwrite(header, sizeof(header), 1, file);
-        SaltySDCore_fwrite(reinterpret_cast<const void*>(info.addr), 1, info.size, file);
-        address = info.addr + info.size;
-    }
-    SaltySDCore_fclose(file);
-    SaltySDCore_printf("lsfg switch: module dumped (%s at 0x%lx, code at 0x%lx)\n", symbol_name,
-        static_cast<unsigned long>(inside), static_cast<unsigned long>(text.addr));
-}
-
 void install_hooks() {
     // At nnMain the game's allocator may not be set up yet (Unreal sets its
     // own up inside nnMain): the plugin's allocations go to it only from the
@@ -308,8 +266,6 @@ int main() {
         SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
     }
     register_exit();
-    dump_module("NvMMLiteOpenBlock", "sdmc:/SaltySD/lsfg-multimedia.bin");
-    dump_module("NvRmChannelOpen", "sdmc:/SaltySD/lsfg-nvrm.bin");
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {

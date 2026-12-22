@@ -15,6 +15,8 @@
 
 #include <cstring>
 
+extern "C" void lsfg_plugin_mark(std::uint32_t step);
+
 namespace lsfg::plugin::framegen {
 namespace {
 
@@ -101,6 +103,10 @@ bool Gpu::restore_queue() noexcept {
 }
 
 ErrorCode Gpu::create() noexcept {
+    // Where a start that never ends stopped, for the overlay's dump
+    // ("worker stage"): 30 the device, 31 the queue, 32 the commands, 33 the
+    // code; 40-42 inside the device, the game's nvmap file.
+    lsfg_plugin_mark(30);
     DkDeviceMaker device_maker;
     dkDeviceMakerDefaults(&device_maker);
     device_ = dkDeviceCreate(&device_maker);
@@ -108,9 +114,11 @@ ErrorCode Gpu::create() noexcept {
         return ErrorCode::backend_unavailable;
     }
 
+    lsfg_plugin_mark(31);
     if (!create_queue()) {
         return ErrorCode::backend_unavailable;
     }
+    lsfg_plugin_mark(32);
 
     DkCmdBufMaker buffer_maker;
     dkCmdBufMakerDefaults(&buffer_maker, device_);
@@ -137,6 +145,7 @@ ErrorCode Gpu::create() noexcept {
             code_bytes += (code_size_of(program.bytes) + DK_SHADER_CODE_ALIGNMENT - 1U) & ~(DK_SHADER_CODE_ALIGNMENT - 1U);
         }
     }
+    lsfg_plugin_mark(33);
     if (!code_.create(device_, code_bytes, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code)) {
         return ErrorCode::out_of_memory;
     }

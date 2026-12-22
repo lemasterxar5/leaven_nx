@@ -21,6 +21,7 @@
 
 extern Result lsfg_plugin_borrow_nvdrv_session(Handle *out);
 extern int lsfg_plugin_game_nvmap_fd(void);
+extern void lsfg_plugin_mark(u32 step);
 
 // The game's own /dev/nvmap file, which deko3d uses instead of opening a
 // second one. On a session with two, the service takes only the last one
@@ -76,7 +77,9 @@ Service *nvGetServiceSession(void) { return &g_nv_service; }
 
 Result nvOpen(u32 *fd, const char *devicepath) {
     if (devicepath != NULL && strcmp(devicepath, "/dev/nvmap") == 0) {
+        lsfg_plugin_mark(40);
         const int game = lsfg_plugin_game_nvmap_fd();
+        lsfg_plugin_mark(game >= 0 ? 41 : 42);
         if (game >= 0) {
             g_game_nvmap = (u32)game;
             if (fd != NULL) {
