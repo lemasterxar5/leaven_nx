@@ -133,3 +133,120 @@ Compara con lo de antes:
 Lo que más debería notarse:
 - En Sparking Zero sin Mako: los puntos 1, 2, 3, 7, 8 y 9 de LSFG.
 - Con Mako: los puntos 1 a 3 de Mako.
+
+# Tercera ronda: LSFG, de una partida de Sparking Zero en portátil
+
+## Lo que dio la partida
+
+Volcado del overlay (Dragon Ball Sparking! Zero, portátil):
+- ventana y recorte 1280x720, generador 1280x720, flujo 1/4, red rápida;
+- x2 a 30 reales, 857 frames generados mostrados, sin atascos de GPU;
+- gen time medio 3680 µs, máximo 35912 µs;
+- 86 de 862 frames reales tardaron más de 40 ms, y en 85 de ellos el
+  plugin retuvo el hilo del juego más de 8 ms esperando a la GPU.
+
+La GPU no da abasto con el juego y la cadena juntos, así que cada
+microsegundo que se le quita a la cadena se nota también en esas esperas.
+
+## Dónde se va el tiempo de la cadena
+
+Con el grafo de esa configuración (`lsfg-inspect` y un analizador de las
+olas):
+- 100 dispatches en 42 olas, 5923 grupos en total.
+- Solo dos pases tienen tamaño:
+  - `mipmaps`, la primera ola: lee 3,6 MB.
+  - `generate`, la última: 3600 grupos, lee 7,3 MB y escribe 3,6 MB.
+- Las otras 40 olas mueven de 1 a 60 grupos y unos pocos KB. Se paga la
+  latencia de cada ola, no el ancho de banda.
+
+Al leer deko3d (`_deps/deko3d-src`) salieron tres costes ocultos que
+alargaban esa latencia. Ninguno cambia un dato:
+- **La cola tenía un solo hueco para trabajos de compute**
+  (`maxConcurrentComputeJobs = 1`, desde que se creó `gpu.cpp`).
+  `ComputeQueue::dispatch`, cuando el anillo da la vuelta, espera a que la
+  GPU quede libre (`WaitForIdle` de compute) e invalida la caché de
+  constantes. Con un hueco, pasaba antes de cada dispatch salvo el primero.
+  Las olas, pensadas para que sus dispatches corran a la vez, iban de uno
+  en uno: 99 esperas de más por frame.
+- **La memoria de comandos propia de la cola se quedó en el mínimo**
+  (64 KiB, envío a los 8 KiB). Ahí escribe deko3d el QMD y las constantes
+  de cada dispatch, unos 0,9 KiB, es decir, 88 KiB por frame. Por eso
+  enviaba trabajo a la GPU cada nueve dispatches más o menos: unas 11
+  veces por frame, en mitad de la cadena. Tras cada envío,
+  `Queue::postSubmitFlush` invalida todas las cachés y vacía e invalida la
+  L2, que es compartida con el juego.
+- **Cada 4 KiB de esa memoria (1/16) deko3d emite una valla interna:**
+  unas 22 por frame.
+
+## LSFG: las optimizaciones de esta ronda
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 1 | Anillo de trabajos de compute de 1 a 128 huecos (el valor por defecto de deko3d, 1 KiB cada uno) | 99 esperas de GPU libre y 100 invalidaciones de la caché de constantes por frame pasan a una cada 128 dispatches. Los dispatches de cada ola vuelven a correr a la vez: 42 tramos en serie en vez de 100 |
+| 2 | Memoria de comandos de la cola de 64 a 512 KiB, con el envío a los 256 KiB | Unos 11 envíos por frame dentro de la cadena pasan a ninguno en un frame normal. Cada uno costaba una llamada al kernel e invalidar todas las cachés, además de vaciar e invalidar la L2 |
+| 3 | Con esa misma memoria, una valla interna cada 32 KiB en vez de cada 4 KiB | De unas 22 vallas por frame a unas 3 |
+| 4 | Caché de texturas invalidada entre olas solo si una imagen se muestrea, después se escribe y luego se vuelve a muestrear. Ningún shader de la cadena lee una imagen de escritura: 0 `OpImageRead` en los 50 módulos, de las dos redes | De 41 invalidaciones por frame a 7, igual con las dos redes y con todos los modos y flujos. Lo que la cadena relee de olas anteriores (las salidas del prepass, la imagen constante de 4x4) sigue en la caché |
+| 5 | Sin invalidar la caché de texturas al empezar la cadena (tras la copia 2D, Mako o el dibujo de la entrada): deko3d la invalida al empezar cada envío, y lo anterior a la cadena solo muestrea la captura, que la cadena no lee | 1 invalidación por frame |
+| 6 | Sin invalidar la caché de texturas antes de dibujar el generado: nada lo muestreó desde el inicio del envío, porque la comprobación lo lee por copia y no muestreándolo | 1 invalidación por frame mostrado |
+| 7 | En cada ola, primero el dispatch que cubre más píxeles (el más largo primero) | Los dispatches pequeños rellenan la cola del grande en vez de retrasar su arranque; ahora que corren a la vez, sí importa |
+
+## Cómo se comprobó que son idénticas
+
+- **1 a 3** solo cambian cuándo deko3d mete sus propias esperas y envíos, y
+  en qué hueco de memoria va cada trabajo. El contenido de cada trabajo es
+  el mismo. Las dependencias entre dispatches ya las cubren las barreras
+  de las olas, comprobadas para cada fase con `order::same_result` contra
+  el orden del grafo. Cada dispatch lee exactamente lo mismo que antes.
+- **4 a 6**: la caché de texturas solo guarda líneas de imágenes
+  muestreadas. Solo puede tener una línea vieja si la imagen se escribe
+  después de haberse muestreado. Por eso:
+  - `same_result` sigue ahora ese modelo;
+  - una prueba nueva quita una a una las 7 invalidaciones que quedan y
+    comprueba que se detecta la falta de cada una;
+  - otra prueba comprueba que ningún pase muestrea un frame generado ni
+    escribe en una imagen de historial (las que escribe la copia antes de
+    la cadena), en todas las fases;
+  - las imágenes no comparten líneas de caché ni memoria: el bloque de la
+    cadena las coloca una tras otra, cada una alineada al menos a 512 bytes
+    y ocupando GOBs enteros, y el historial y los generados tienen bloque
+    propio;
+  - los uniforms de la cadena se escriben una vez al crearla y cada
+    dispatch lleva su propia copia del trabajo, así que quitar las esperas
+    de 1 no deja a dos dispatches compartiendo datos que cambien. Las
+    barreras de las olas son `DkBarrier_Primitives`, que según deko3d
+    «completa todas las primitivas y trabajos de compute anteriores».
+- **7**: dentro de una ola ningún dispatch toca una imagen en la que escriba
+  otro. Una prueba comprueba, en cada fase, red, modo y flujo y a 1280x720,
+  1920x1080, 960x540 y 1366x768, que el orden nuevo pasa `same_result` con
+  las mismas barreras e invalidaciones. El plugin lo vuelve a comprobar al
+  crear el generador y se queda con el orden anterior si no pasa.
+- Pruebas del PC: 11/11.
+
+## Estudiadas y descartadas
+
+| Idea | Por qué no |
+|---|---|
+| Menos barreras entre olas | Las 41 son dependencias reales: cada ola lee o reescribe algo de la anterior. Es el camino crítico del grafo (prepass, 7 niveles de la pirámide gamma con 5 pases cada uno, `generate`) |
+| Usar las capturas como historial y saltarse la copia 2D (7,4 MB por frame) | Solo sería idéntico con el recorte igual a la ventana y el generador a su tamaño. Si la resolución cambia, pasar de un camino a otro reinicia la cadena, y durante el calentamiento se ven frames reales donde ahora se ven generados. Necesita una transición que copie el historial. Además, muestrear una imagen pitch-linear podría costar en `mipmaps` y `generate` parte de lo ahorrado; sin medida |
+| Escribir el generado directo en la salida del puente, sin el dibujo (7,4 MB por frame) | Solo es idéntico si el dibujo actual es una copia exacta, y eso depende de cómo redondea el muestreador la posición (8 bits de fracción). Hace falta comprobarlo en la consola comparando las dos imágenes |
+| Final de la lista sin invalidar texturas | NVN lee las salidas desde otro canal; sin prueba |
+| `DkBarrier_Primitives` en lugar de `Full` tras la copia 2D | `Full` espera con el `SetReference` del host; no está probado que el `WaitForIdle` del 3D espere al motor 2D |
+| Volver a la prioridad media de la cola | Cambia quién usa antes la GPU, no cuánto gasta |
+| Copiar solo la parte usada de cada trabajo de compute (parche de deko3d) | Las texturas y las imágenes van al final de la estructura: se copiaría casi todo igual |
+| Unir los dispatches del mismo shader de una ola | Hay que cambiar el shader |
+| Poner las constantes como inmediatos en los shaders | El compilador pliega operaciones entre constantes; sin prueba de que dé los mismos bits |
+| Bajar los registros para tener más ocupación | Con dispatches de 1 a 60 grupos la ocupación no es lo que frena |
+| Valla final sin vaciar la L2 | El CPU lee las marcas de tiempo a través de ella |
+
+## Coste en memoria
+
+La cola usa 575 KiB más: 448 KiB de memoria de comandos y 127 KiB de
+trabajos. La estimación de la construcción pasa de 2 a 2,5 MiB para el
+dispositivo y la cola. Si un juego se queda corto, «Plugin asks for» del
+overlay ya lo cuenta.
+
+## Cómo medirlo
+
+Hay que comparar con la partida anterior, en el volcado del overlay:
+- «gen time», que era de 3680 µs de media;
+- «real frames over 40 ms» y «plugin held over 8 ms», que eran 86 y 85.

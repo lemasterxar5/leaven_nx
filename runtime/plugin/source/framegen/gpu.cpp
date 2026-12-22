@@ -97,7 +97,19 @@ bool Gpu::create_queue() noexcept {
     dkQueueMakerDefaults(&queue_maker, device_);
     queue_maker.flags = DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull;
     queue_maker.perWarpScratchMemorySize = queue_scratch_per_warp;
-    queue_maker.maxConcurrentComputeJobs = 1;
+    // One job slot made deko3d wait for the GPU to be idle and invalidate
+    // the constant cache before every dispatch after the first
+    // (ComputeQueue::dispatch, when the ring wraps): the waves' dispatches
+    // ran one at a time, 99 extra waits a frame. With 128, one every 128
+    // dispatches.
+    queue_maker.maxConcurrentComputeJobs = compute_job_slots;
+    // deko3d's 64 KiB, flushed at 8 KiB, kicked the GPU off about every nine
+    // dispatches inside the chain, each kick followed by invalidating every
+    // cache and flushing and invalidating the L2 (Queue::postSubmitFlush),
+    // and signalled a fence every 4 KiB. With 512 KiB flushed at 256, a
+    // frame's jobs go out with its own flush and a fence every 32 KiB.
+    queue_maker.commandMemorySize = queue_command_memory;
+    queue_maker.flushThreshold = queue_flush_threshold;
     queue_ = dkQueueCreate(&queue_maker);
     return queue_ != nullptr;
 }

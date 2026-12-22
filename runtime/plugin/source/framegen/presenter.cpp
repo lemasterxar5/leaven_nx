@@ -338,9 +338,10 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     };
     std::size_t bytes = frame_margin;
     if (!g_gpu.valid()) {
-        // deko3d's device, the queue (512 KiB of scratch), the command
-        // slices (512 KiB), the present and Mako code, descriptors.
-        bytes += 2U << 20U;
+        // deko3d's device, the queue (512 KiB of scratch, 512 KiB of its own
+        // command memory, 128 KiB of compute jobs), the command slices
+        // (512 KiB), the present and Mako code, descriptors.
+        bytes += 5U << 19U;
     }
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {

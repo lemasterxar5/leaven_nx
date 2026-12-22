@@ -34,6 +34,15 @@ public:
     // renut's four, and 512 KiB less.
     static constexpr std::uint32_t slices = 2;
     static constexpr std::uint32_t slice_size = 256U * 1024U;
+    // The queue's ring of compute jobs (QMD and constants, 1 KiB each):
+    // deko3d waits for the GPU to be idle and invalidates the constant cache
+    // each time it wraps. deko3d's default.
+    static constexpr std::uint32_t compute_job_slots = 128;
+    // The queue's own command memory, where deko3d writes each job (about
+    // 0.9 KiB a dispatch, 88 KiB a frame), signalling a fence every
+    // sixteenth and kicking the GPU off past the threshold.
+    static constexpr std::uint32_t queue_command_memory = 512U * 1024U;
+    static constexpr std::uint32_t queue_flush_threshold = queue_command_memory / 2U;
 
     Gpu() noexcept = default;
     ~Gpu();

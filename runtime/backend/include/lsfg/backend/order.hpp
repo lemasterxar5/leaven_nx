@@ -29,7 +29,10 @@ struct Step {
     // A barrier before this dispatch: it opens a wave.
     bool wait{};
     // That barrier also invalidates the texture cache, because the wave
-    // samples an image written since the last invalidation.
+    // samples an image stored into after it was sampled, since the last
+    // invalidation: only then can the cache hold a stale line of it (the
+    // chain's shaders only store into their storage images, and stores go
+    // to the L2).
     bool invalidate{};
 };
 
@@ -60,11 +63,20 @@ inline constexpr int all_stages = -1;
 
 [[nodiscard]] std::uint32_t waits(const std::vector<Step>& steps) noexcept;
 
+// The steps' invalidations of the texture cache.
+[[nodiscard]] std::uint32_t invalidations(const std::vector<Step>& steps) noexcept;
+
+// Each wave's dispatches, the most pixels first, its barrier on the first:
+// the GPU runs a wave's dispatches side by side and the largest no longer
+// starts behind the small ones. Within a wave no dispatch touches an image
+// another stores into, so any order gives the same texels.
+void largest_first(const graph::Graph& graph, graph::Extent output, std::vector<Step>& steps);
+
 // Whether the steps give every dispatch the texels the graph's order gives it:
 // every dispatch once, no two dispatches between two barriers touching an
-// image one of them stores into, a sampled image stored into since the last
-// invalidation invalidated first, and every input and final writer the graph
-// order's. check_cache false leaves the texture cache rule out (the graph
+// image one of them stores into, a sampled image stored into after it was
+// sampled since the last invalidation invalidated first, and every input and
+// final writer the graph order's. check_cache false leaves the texture cache rule out (the graph
 // order's own barriers are looser there).
 // With a stage, the steps are that stage's dispatches and the graph's order
 // they are checked against is that stage's alone.

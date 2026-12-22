@@ -393,6 +393,25 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     if (waves_.empty() || !backend::order::build_prepass(cache_.graph, schedule_.cycle, prepass_waves_)) {
         prepass_waves_.clear();
     }
+    // Each wave's largest dispatch first, checked again against the graph's
+    // order; a phase that would not pass keeps its waves as they were.
+    {
+        const graph::Extent output{config.width, config.height};
+        for (std::uint32_t phase = 0; phase < waves_.size(); ++phase) {
+            std::vector<backend::order::Step> sorted = waves_[phase];
+            backend::order::largest_first(cache_.graph, output, sorted);
+            if (backend::order::same_result(cache_.graph, phase, sorted)) {
+                waves_[phase] = std::move(sorted);
+            }
+        }
+        for (std::uint32_t phase = 0; phase < prepass_waves_.size(); ++phase) {
+            std::vector<backend::order::Step> sorted = prepass_waves_[phase];
+            backend::order::largest_first(cache_.graph, output, sorted);
+            if (backend::order::same_result(cache_.graph, phase, sorted, true, graph::prepass_stage)) {
+                prepass_waves_[phase] = std::move(sorted);
+            }
+        }
+    }
     return ErrorCode::ok;
 }
 
@@ -466,18 +485,22 @@ void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
     // when each submission starts (Queue::postSubmitFlush), after everything
     // the CPU wrote and NVN copied for it, and what the GPU wrote since sits
     // in the same L2 the chain reads through.
+    // No texture cache invalidation either: the submission's start
+    // invalidated it, and nothing before the chain in this list samples an
+    // image the chain samples (the blit, Mako and the input draw write the
+    // input and sample the capture, which the chain never reads), so no line
+    // of one can be stale.
     switch (before) {
     case Before::nothing:
         // Nothing in flight and every cache invalidated by deko3d at the
-        // submission's start: the texture cache only, at no wait.
-        dkCmdBufBarrier(commands, DkBarrier_None, DkInvalidateFlags_Image);
+        // submission's start: nothing to wait for or invalidate.
         break;
     case Before::copy:
         // The 2D engine binds no descriptor tables.
-        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        dkCmdBufBarrier(commands, DkBarrier_Full, 0);
         break;
     case Before::tables:
-        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Descriptors);
         break;
     case Before::check:
         dkCmdBufBarrier(commands, DkBarrier_Full,
@@ -647,11 +670,13 @@ void FrameGen::end(const DkCmdBuf commands) noexcept {
 }
 
 void FrameGen::end_for_present(const DkCmdBuf commands) noexcept {
-    // renut_lsfg_present_light_barrier (646): the chain's dispatches done
-    // and the texture cache invalidated, as between two waves; no drain of
-    // the command processor (DkBarrier_Full) and no descriptor invalidation:
-    // the draws sample from these same tables.
-    dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image);
+    // renut_lsfg_present_light_barrier (646): the chain's dispatches done,
+    // as between two waves; no drain of the command processor
+    // (DkBarrier_Full) and no descriptor invalidation: the draws sample from
+    // these same tables. Nor of the texture cache: the draws sample only the
+    // generated frames, which nothing sampled since the submission's start
+    // invalidated it (the check reads them back by copy, not by sampling).
+    dkCmdBufBarrier(commands, DkBarrier_Primitives, 0);
 }
 
 bool FrameGen::advance() noexcept {

@@ -169,6 +169,74 @@ void check_chain(const bool performance, const std::uint32_t generated, const st
             }
         }
     }
+    // A needed invalidation of the texture cache left out must be caught: a
+    // wave sampling an image stored into after it was sampled.
+    {
+        std::uint32_t needed = 0;
+        for (std::size_t i = 0; i < waves.size(); ++i) {
+            if (!waves[i].invalidate) {
+                continue;
+            }
+            ++needed;
+            std::vector<order::Step> broken = waves;
+            broken[i].invalidate = false;
+            if (order::same_result(g, 0, broken)) {
+                fail(name + ": an invalidation that was needed went unnoticed");
+            }
+        }
+        // 7 of 41 for both networks: the rest invalidated before sampling
+        // images the cache had never held.
+        if (needed == 0 || needed > 7) {
+            fail(name + ": " + std::to_string(needed) + " invalidations in waves, expected 1 to 7");
+        }
+        // The old rule (every image stored into since the last
+        // invalidation) passes the new check: it only invalidates more.
+        std::printf("%-26s %u texture cache invalidations of %u barriers\n", name.c_str(), needed, order::waits(waves));
+    }
+    // The present draw samples the generated frames with no invalidation of
+    // the texture cache before it: no pass may sample one, nor sample a
+    // history image (the blit before the chain writes one).
+    for (std::uint32_t phase = 0; phase < schedule.cycle; ++phase) {
+        for (const graph::DispatchEntry& entry : g.dispatches) {
+            if (entry.variant_count == 0) {
+                continue;
+            }
+            const graph::VariantEntry& v = g.variants[entry.variant_first + phase % entry.variant_count];
+            for (std::uint32_t t = 0; t < v.texture_count; ++t) {
+                const std::uint32_t image = g.bindings[v.binding_first + t];
+                if (static_cast<graph::ImageRole>(g.images[image].role) == graph::ImageRole::generated) {
+                    fail(name + ": a pass samples a generated frame");
+                }
+            }
+            for (std::uint32_t w = 0; w < v.storage_count; ++w) {
+                const std::uint32_t image = g.bindings[v.binding_first + v.texture_count + w];
+                if (static_cast<graph::ImageRole>(g.images[image].role) == graph::ImageRole::history) {
+                    fail(name + ": a pass stores into a history image");
+                }
+            }
+        }
+    }
+    // The largest dispatch of each wave first gives the same texels, for
+    // every phase and size.
+    for (std::uint32_t phase = 0; phase < schedule.cycle; ++phase) {
+        for (const graph::Extent output : {graph::Extent{1280, 720}, graph::Extent{1920, 1080}, graph::Extent{960, 540},
+                 graph::Extent{1366, 768}}) {
+            std::vector<order::Step> sorted;
+            static_cast<void>(order::waves(g, phase, sorted));
+            const std::uint32_t barriers = order::waits(sorted);
+            const std::uint32_t invalidations = order::invalidations(sorted);
+            order::largest_first(g, output, sorted);
+            if (!order::same_result(g, phase, sorted) || order::waits(sorted) != barriers
+                || order::invalidations(sorted) != invalidations) {
+                fail(name + ": largest first changed what the waves give");
+            }
+            for (std::size_t i = 1; i < sorted.size(); ++i) {
+                if (sorted[i].invalidate && !sorted[i].wait) {
+                    fail(name + ": an invalidation without its barrier");
+                }
+            }
+        }
+    }
     // So must two dependent dispatches swapped.
     {
         std::vector<order::Step> broken;

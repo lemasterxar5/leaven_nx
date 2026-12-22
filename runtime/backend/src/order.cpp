@@ -103,8 +103,17 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
         return false;
     }
 
-    // The frame begins with an invalidation, so the first wave never needs one.
-    std::vector<std::uint8_t> dirty(graph.images.size(), 0);
+    // The frame begins with the texture cache invalidated (deko3d does it at
+    // each submission's start), so the first wave never needs it. After
+    // that the cache holds lines only of images sampled since the last
+    // invalidation: the chain's shaders never read a storage image (no
+    // OpImageRead in any of its modules), and stores go to the L2. A line
+    // goes stale only when an image is stored into after being sampled, and
+    // only sampling such an image again needs the cache invalidated: 7
+    // invalidations of 41 barriers, where invalidating before every wave
+    // that samples an image stored into since was 41.
+    std::vector<std::uint8_t> cached(graph.images.size(), 0);
+    std::vector<std::uint8_t> stale(graph.images.size(), 0);
     out.reserve(kept);
     for (std::uint32_t at = 0; at < kept;) {
         std::uint32_t end = at;
@@ -116,17 +125,27 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
             Access access;
             static_cast<void>(access_of(graph, sorted[i], phase, access));
             for (std::uint32_t r = 0; r < access.read_count; ++r) {
-                invalidate = invalidate || dirty[access.reads[r]] != 0;
+                invalidate = invalidate || stale[access.reads[r]] != 0;
             }
         }
         if (invalidate) {
-            std::fill(dirty.begin(), dirty.end(), std::uint8_t{0});
+            std::fill(cached.begin(), cached.end(), std::uint8_t{0});
+            std::fill(stale.begin(), stale.end(), std::uint8_t{0});
+        }
+        for (std::uint32_t i = at; i < end; ++i) {
+            Access access;
+            static_cast<void>(access_of(graph, sorted[i], phase, access));
+            for (std::uint32_t r = 0; r < access.read_count; ++r) {
+                cached[access.reads[r]] = 1;
+            }
         }
         for (std::uint32_t i = at; i < end; ++i) {
             Access access;
             static_cast<void>(access_of(graph, sorted[i], phase, access));
             for (std::uint32_t s = 0; s < access.write_count; ++s) {
-                dirty[access.writes[s]] = 1;
+                if (cached[access.writes[s]] != 0) {
+                    stale[access.writes[s]] = 1;
+                }
             }
             const bool opens = i == at && at != 0;
             out.push_back(Step{sorted[i], opens, opens && invalidate});
@@ -134,6 +153,39 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
         at = end;
     }
     return true;
+}
+
+void largest_first(const graph::Graph& graph, const graph::Extent output, std::vector<Step>& steps) {
+    const graph::Extent flow = graph::flow_extent(graph.config, output);
+    const auto work = [&](const std::uint32_t dispatch) {
+        if (dispatch >= graph.dispatches.size()) {
+            return std::uint64_t{0};
+        }
+        const graph::DispatchEntry& entry = graph.dispatches[dispatch];
+        if (entry.grid_image >= graph.images.size()) {
+            return std::uint64_t{0};
+        }
+        const graph::Extent grid = graph::evaluate(graph.images[entry.grid_image], output, flow);
+        const std::uint32_t tile = 1U << entry.grid_shift;
+        return std::uint64_t{(grid.width + tile - 1U) / tile} * ((grid.height + tile - 1U) / tile)
+            * (std::uint64_t{tile} * tile);
+    };
+    for (std::size_t at = 0; at < steps.size();) {
+        std::size_t end = at + 1U;
+        while (end < steps.size() && !steps[end].wait) {
+            ++end;
+        }
+        const bool wait = steps[at].wait;
+        const bool invalidate = steps[at].invalidate;
+        std::stable_sort(steps.begin() + static_cast<std::ptrdiff_t>(at), steps.begin() + static_cast<std::ptrdiff_t>(end),
+            [&](const Step& a, const Step& b) { return work(a.dispatch) > work(b.dispatch); });
+        // The barrier stays where the wave opens.
+        for (std::size_t i = at; i < end; ++i) {
+            steps[i].wait = i == at && wait;
+            steps[i].invalidate = i == at && invalidate;
+        }
+        at = end;
+    }
 }
 
 bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out) {
@@ -187,6 +239,14 @@ std::uint32_t waits(const std::vector<Step>& steps) noexcept {
     return total;
 }
 
+std::uint32_t invalidations(const std::vector<Step>& steps) noexcept {
+    std::uint32_t total = 0;
+    for (const Step& step : steps) {
+        total += step.invalidate ? 1U : 0U;
+    }
+    return total;
+}
+
 bool same_result(
     const graph::Graph& graph,
     const std::uint32_t phase,
@@ -227,7 +287,10 @@ bool same_result(
     std::vector<std::uint8_t> seen(count, 0);
     std::vector<std::uint8_t> read_now(graph.images.size(), 0);
     std::vector<std::uint8_t> written_now(graph.images.size(), 0);
-    std::vector<std::uint8_t> dirty(graph.images.size(), 0);
+    // The texture cache: images sampled since the last invalidation, and
+    // those of them stored into since (their lines stale).
+    std::vector<std::uint8_t> cached(graph.images.size(), 0);
+    std::vector<std::uint8_t> stale(graph.images.size(), 0);
     for (const Step& step : steps) {
         if (step.dispatch >= count || seen[step.dispatch] != 0 || !in_stage(graph, step.dispatch, stage)) {
             return false;
@@ -237,7 +300,8 @@ bool same_result(
             std::fill(read_now.begin(), read_now.end(), std::uint8_t{0});
             std::fill(written_now.begin(), written_now.end(), std::uint8_t{0});
             if (step.invalidate) {
-                std::fill(dirty.begin(), dirty.end(), std::uint8_t{0});
+                std::fill(cached.begin(), cached.end(), std::uint8_t{0});
+                std::fill(stale.begin(), stale.end(), std::uint8_t{0});
             }
         }
         Access access;
@@ -246,7 +310,7 @@ bool same_result(
         }
         for (std::uint32_t i = 0; i < access.read_count; ++i) {
             const std::uint32_t image = access.reads[i];
-            if (written_now[image] != 0 || (check_cache && dirty[image] != 0)) {
+            if (written_now[image] != 0 || (check_cache && stale[image] != 0)) {
                 return false;
             }
             if (writer[image] != want[step.dispatch][i]) {
@@ -261,10 +325,13 @@ bool same_result(
         }
         for (std::uint32_t i = 0; i < access.read_count; ++i) {
             read_now[access.reads[i]] = 1;
+            cached[access.reads[i]] = 1;
         }
         for (std::uint32_t i = 0; i < access.write_count; ++i) {
             written_now[access.writes[i]] = 1;
-            dirty[access.writes[i]] = 1;
+            if (cached[access.writes[i]] != 0) {
+                stale[access.writes[i]] = 1;
+            }
             writer[access.writes[i]] = step.dispatch;
         }
     }

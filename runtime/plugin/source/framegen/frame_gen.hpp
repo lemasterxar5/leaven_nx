@@ -115,9 +115,9 @@ inline void describe_present_sampler(DkSampler& sampler) noexcept {
 // What ran in the command list before the chain's begin().
 enum class Before : std::uint8_t {
     nothing,  // the chain is the list's first work: deko3d invalidated every cache at the submission
-    copy,     // the 2D engine wrote the input: wait, texture cache
-    tables,   // the runtime's own descriptor tables were bound (Mako, a draw): wait, texture and descriptor caches
-    check,    // renut_lsfg_check's second run: everything, the L2 too
+    copy,     // the 2D engine wrote the input: wait
+    tables,   // the runtime's own descriptor tables were bound (Mako, a draw): wait, descriptor caches
+    check,    // renut_lsfg_check's second run: everything, the texture cache and the L2 too
 };
 
 class FrameGen {
