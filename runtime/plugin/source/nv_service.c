@@ -329,3 +329,63 @@ Result nvConvertError(int result) {
     }
     return MAKERESULT(Module_LibnxNvidia, description);
 }
+
+// The service's own error codes, not libnx's, for the diagnosis of a
+// refused open (nv_channel.cpp). Each returns the nvdrv error, or
+// 0x80000000 | the IPC result's low bits when the request itself failed.
+u32 lsfg_plugin_nv_open_raw(const char *devicepath, u32 *fd) {
+    struct {
+        u32 fd;
+        u32 error;
+    } out = {0, 0};
+    const SfDispatchParams dispatch = {
+        .buffer_attrs = {SfBufferAttr_In | SfBufferAttr_HipcMapAlias},
+        .buffers = {{devicepath, strlen(devicepath)}},
+    };
+    const Result result = serviceDispatchImpl(&g_nv_service, 0, NULL, 0, &out, sizeof(out), dispatch);
+    if (R_FAILED(result)) {
+        return 0x80000000U | (result & 0x3FFFFFU);
+    }
+    *fd = out.fd;
+    return out.error;
+}
+
+u32 lsfg_plugin_nv_ioctl_raw(u32 fd, u32 request, void *argp) {
+    const size_t buffer_size = _NV_IOC_SIZE(request);
+    const u32 direction = _NV_IOC_DIR(request);
+    const struct {
+        u32 fd;
+        u32 request;
+    } in = {fd, request};
+    u32 error = 0;
+    const SfDispatchParams dispatch = {
+        .buffer_attrs =
+            {
+                SfBufferAttr_HipcAutoSelect | SfBufferAttr_In,
+                SfBufferAttr_HipcAutoSelect | SfBufferAttr_Out,
+            },
+        .buffers =
+            {
+                {(direction & _NV_IOC_WRITE) != 0 ? argp : NULL, (direction & _NV_IOC_WRITE) != 0 ? buffer_size : 0},
+                {(direction & _NV_IOC_READ) != 0 ? argp : NULL, (direction & _NV_IOC_READ) != 0 ? buffer_size : 0},
+            },
+    };
+    const Result result = serviceDispatchImpl(&g_nv_service, 1, &in, sizeof(in), &error, sizeof(error), dispatch);
+    if (R_FAILED(result)) {
+        return 0x80000000U | (result & 0x3FFFFFU);
+    }
+    return error;
+}
+
+u32 lsfg_plugin_nv_close_raw(u32 fd) {
+    u32 error = 0;
+    const Result result = serviceDispatchImpl(&g_nv_service, 2, &fd, sizeof(fd), &error, sizeof(error), (SfDispatchParams){0});
+    if (R_FAILED(result)) {
+        return 0x80000000U | (result & 0x3FFFFFU);
+    }
+    return error;
+}
+
+bool lsfg_plugin_nv_ready(void) {
+    return g_nv_references != 0;
+}
