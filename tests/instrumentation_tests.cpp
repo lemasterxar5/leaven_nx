@@ -146,6 +146,7 @@ title_id = 0100ECD018EBE000
 
 [presentation]
 window_textures = 4
+reserve_mb = 34
 
 [lsfg]
 enabled = true
@@ -187,6 +188,7 @@ handheld = off
     require(settings.upscale_docked.fp16 == 0, "docked precision");
     require(settings.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off, "handheld upscale");
     require(profile.presentation.window_textures == 4, "window textures");
+    require(profile.presentation.reserve_mb == 34, "reserved memory");
     {
         lsfg::profile::Profile plain;
         require(lsfg::succeeded(lsfg::profile::parse("[title]\ntitle_id = 0100ECD018EBE000\n", plain)), "plain");
@@ -242,6 +244,7 @@ handheld = off
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[upscale]\ndocked = sometimes\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 2\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 6\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_mb = 65\n"},
          }) {
         lsfg::profile::Profile refused;
         require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");

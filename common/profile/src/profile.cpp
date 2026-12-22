@@ -206,6 +206,14 @@ struct Seen {
         return ErrorCode::ok;
     }
 
+    if (key == "reserve_mb") {
+        if (!parse_number(value, Presentation::max_reserve_mb, number)) {
+            return ErrorCode::invalid_argument;
+        }
+        out.reserve_mb = static_cast<std::uint8_t>(number);
+        return ErrorCode::ok;
+    }
+
     if (key == "window_textures") {
         if (value == "auto") {
             out.window_textures = Presentation::window_textures_auto;

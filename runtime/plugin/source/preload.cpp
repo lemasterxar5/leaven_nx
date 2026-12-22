@@ -6,7 +6,9 @@
 #include <switch.h>
 
 #include <saltysd_core.h>
+#include <useful.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
@@ -46,6 +48,9 @@ std::size_t g_dir_count = 0;
 std::uint8_t* g_data = nullptr;
 std::size_t g_capacity = 0;
 std::size_t g_used = 0;
+std::size_t g_extra_wanted = 0;
+std::uint8_t* g_extra = nullptr;
+std::size_t g_extra_size = 0;
 
 const char* strip(const char* path) noexcept {
     const char* const colon = std::strchr(path, ':');
@@ -237,13 +242,25 @@ unsigned load() noexcept {
     if (g_data == nullptr) {
         // Memory of the process's heap set aside before the game sizes its
         // own; NX-FPS's triple buffering takes it too when that is on.
-        if (SaltySDCore_ReserveMemory == nullptr || SaltySDCore_GetReservedMemory == nullptr
-            || !SaltySDCore_ReserveMemory(reserve_bytes)) {
+        if (SaltySDCore_ReserveMemory == nullptr || SaltySDCore_GetReservedMemory == nullptr) {
+            return 0;
+        }
+        // The caches' part first, then the window's: one reservation, as
+        // SaltyNX allows only one. Without room for both, the caches alone.
+        const bool both = g_extra_wanted != 0 && SaltySDCore_ReserveMemory(reserve_bytes + g_extra_wanted);
+        if (!both && !SaltySDCore_ReserveMemory(reserve_bytes)) {
             return 0;
         }
         std::size_t size = 0;
         g_data = reinterpret_cast<std::uint8_t*>(SaltySDCore_GetReservedMemory(&size));
-        g_capacity = g_data != nullptr ? size : 0;
+        g_capacity = g_data != nullptr ? std::min(size, reserve_bytes) : 0;
+        if (both && g_data != nullptr && size > reserve_bytes) {
+            g_extra = g_data + reserve_bytes;
+            g_extra_size = size - reserve_bytes;
+        }
+        SaltySDCore_printf("lsfg switch: reserved %lu KiB (window textures %lu KiB of %lu wanted)\n",
+            static_cast<unsigned long>(size >> 10), static_cast<unsigned long>(g_extra_size >> 10),
+            static_cast<unsigned long>(g_extra_wanted >> 10));
     }
     if (g_data == nullptr) {
         return 0;
@@ -264,6 +281,18 @@ unsigned load() noexcept {
 
 std::size_t bytes() noexcept {
     return g_used;
+}
+
+void set_extra(const std::size_t bytes) noexcept {
+    g_extra_wanted = bytes;
+}
+
+void* take_extra(std::size_t& size) noexcept {
+    size = g_extra_size;
+    void* const extra = g_extra;
+    g_extra = nullptr;
+    g_extra_size = 0;
+    return extra;
 }
 
 bool loaded() noexcept {

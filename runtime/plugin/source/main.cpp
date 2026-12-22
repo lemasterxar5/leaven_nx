@@ -260,6 +260,8 @@ int main() {
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {
+        lsfg::plugin::preload::set_extra(
+            profiled ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U);
         const unsigned files = lsfg::plugin::preload::load();
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,
