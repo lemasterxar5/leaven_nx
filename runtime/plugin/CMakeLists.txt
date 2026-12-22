@@ -86,6 +86,7 @@ add_executable(
     source/link.cpp
     source/main.cpp
     source/nv_service.c
+    source/nv_fence.cpp
     source/nv_memory.cpp
     source/nv_session.cpp
     source/nv_session_thunk.s
@@ -129,6 +130,8 @@ target_link_options(
         # game_heap.cpp: the plugin's allocations go to the game's allocator.
         -Wl,--wrap=_malloc_r,--wrap=_free_r,--wrap=_realloc_r,--wrap=_calloc_r,--wrap=_memalign_r
         -Wl,--wrap=mutexLock,--wrap=mutexTryLock,--wrap=mutexUnlock,--wrap=mutexIsLockedByCurrentThread,--wrap=condvarWaitTimeout
+        # nv_fence.cpp: deko3d's fence waits hold no event of the game's session.
+        -Wl,--wrap=nvFenceWait,--wrap=nvMultiFenceWait
         "-Wl,--dynamic-list=${CMAKE_CURRENT_SOURCE_DIR}/dynamic_symbols.txt"
 )
 
