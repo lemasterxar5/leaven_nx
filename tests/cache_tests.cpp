@@ -6,6 +6,7 @@
 #include <lsfg/common/shader_set.hpp>
 
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -140,6 +141,9 @@ void test_round_trip() {
     require(loaded.graph.dispatches.size() == 100, "the graph comes back whole");
     require(loaded.graph.config.generated_frames == 1, "the configuration comes back");
     require(lsfg::cache::same_modules(loaded, contents), "the modules come back byte for byte");
+    lsfg::cache::ManifestHeader header;
+    require(lsfg::succeeded(lsfg::cache::read_header(directory, header)), "the header is read alone");
+    require(std::memcmp(&header, &loaded.header, sizeof(header)) == 0, "the header alone is the whole read's");
 
     // What a second preparation run on the same DLL has to conclude.
     std::vector<std::vector<std::uint8_t>> second_storage;

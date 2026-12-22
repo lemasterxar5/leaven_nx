@@ -159,6 +159,12 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         };
         for (const bool exact_flow : {true, false}) {
             for (const std::string& directory : candidates) {
+                // Its header first: the modules of a cache for another
+                // network or flow (up to 25 files) are not read.
+                cache::ManifestHeader header;
+                if (!succeeded(cache::read_header(directory, header)) || !matches(header, exact_flow)) {
+                    continue;
+                }
                 cache::Loaded loaded;
                 if (succeeded(cache::read(directory, loaded)) && matches(loaded.header, exact_flow)) {
                     cache_ = std::move(loaded);
@@ -435,6 +441,12 @@ void FrameGen::begin(const DkCmdBuf commands, const bool invalidate_l2) noexcept
         hazards_[image] = 0;
     }
     hazard_images_.clear();
+    // Whatever was bound before (Mako, another frame), the first dispatch
+    // binds all it uses.
+    bound_shader_ = nullptr;
+    bound_texture_slots_ = 0;
+    bound_storage_slots_ = 0;
+    bound_uniform_slot_ = ~0U;
 }
 
 bool FrameGen::emit_dispatch(
@@ -444,7 +456,10 @@ bool FrameGen::emit_dispatch(
         return false;
     }
     const DkShader* const shader = &shaders_[binding.pass];
-    dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
+    if (shader != bound_shader_) {
+        dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
+        bound_shader_ = shader;
+    }
     std::array<DkResHandle, backend::max_texture_slots> textures{};
     std::uint32_t texture_slots = 0;
     for (std::uint32_t index = 0; index < binding.texture_count; ++index) {
@@ -452,9 +467,22 @@ bool FrameGen::emit_dispatch(
         textures[texture.slot] = dkMakeTextureHandle(texture.descriptor, texture.sampler);
         texture_slots = std::max(texture_slots, texture.slot + 1U);
     }
-    if (texture_slots != 0) {
-        dkCmdBufBindTextures(commands, DkStage_Compute, 0, textures.data(), texture_slots);
+    // Only the slots that change; slots past the last bound keep what they had,
+    // as when every slot was bound again.
+    for (std::uint32_t slot = 0; slot < texture_slots; ++slot) {
+        if (slot >= bound_texture_slots_ || bound_textures_[slot] != textures[slot]) {
+            std::uint32_t end = slot + 1U;
+            while (end < texture_slots && (end >= bound_texture_slots_ || bound_textures_[end] != textures[end])) {
+                ++end;
+            }
+            dkCmdBufBindTextures(commands, DkStage_Compute, slot, textures.data() + slot, end - slot);
+            for (std::uint32_t changed = slot; changed < end; ++changed) {
+                bound_textures_[changed] = textures[changed];
+            }
+            slot = end - 1U;
+        }
     }
+    bound_texture_slots_ = std::max(bound_texture_slots_, texture_slots);
     std::array<DkResHandle, backend::max_storage_slots> storages{};
     std::uint32_t storage_slots = 0;
     for (std::uint32_t index = 0; index < binding.storage_count; ++index) {
@@ -469,12 +497,28 @@ bool FrameGen::emit_dispatch(
         storages[storage.slot] = dkMakeImageHandle(descriptor);
         storage_slots = std::max(storage_slots, storage.slot + 1U);
     }
-    if (storage_slots != 0) {
-        dkCmdBufBindImages(commands, DkStage_Compute, 0, storages.data(), storage_slots);
+    for (std::uint32_t slot = 0; slot < storage_slots; ++slot) {
+        if (slot >= bound_storage_slots_ || bound_storages_[slot] != storages[slot]) {
+            std::uint32_t end = slot + 1U;
+            while (end < storage_slots && (end >= bound_storage_slots_ || bound_storages_[end] != storages[end])) {
+                ++end;
+            }
+            dkCmdBufBindImages(commands, DkStage_Compute, slot, storages.data() + slot, end - slot);
+            for (std::uint32_t changed = slot; changed < end; ++changed) {
+                bound_storages_[changed] = storages[changed];
+            }
+            slot = end - 1U;
+        }
     }
+    bound_storage_slots_ = std::max(bound_storage_slots_, storage_slots);
     if (binding.uniform_slot != backend::no_slot) {
-        dkCmdBufBindUniformBuffer(commands, DkStage_Compute, binding.uniform_slot,
-            uniforms_.gpu() + binding.uniform_buffer * backend::uniform_buffer_stride, backend::uniform_buffer_stride);
+        const DkGpuAddr address = uniforms_.gpu() + binding.uniform_buffer * backend::uniform_buffer_stride;
+        if (binding.uniform_slot != bound_uniform_slot_ || address != bound_uniform_) {
+            dkCmdBufBindUniformBuffer(commands, DkStage_Compute, binding.uniform_slot, address,
+                backend::uniform_buffer_stride);
+            bound_uniform_slot_ = binding.uniform_slot;
+            bound_uniform_ = address;
+        }
     }
     dkCmdBufDispatchCompute(commands, binding.groups_x, binding.groups_y, 1);
     return true;

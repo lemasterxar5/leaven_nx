@@ -94,7 +94,8 @@ public:
     // Shared images at the window's size, and the copies between them and
     // each window texture, recorded once.
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
-        const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0) noexcept;
+        const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0,
+        std::uint32_t outputs = max_outputs) noexcept;
     void destroy() noexcept;
 
     [[nodiscard]] bool valid() const noexcept {
@@ -105,6 +106,10 @@ public:
     }
     [[nodiscard]] std::uint32_t height() const noexcept {
         return height_;
+    }
+    // Outputs made: the generated frame's, and the real one's with Mako.
+    [[nodiscard]] std::uint32_t output_count() const noexcept {
+        return output_count_;
     }
     [[nodiscard]] const CropRect& crop() const noexcept {
         return crop_;
@@ -194,7 +199,13 @@ private:
     std::uint32_t width_{};
     std::uint32_t height_{};
     std::uint32_t stride_{};
+    std::uint32_t output_count_{};
     CropRect crop_{};
+    // What the copies cover: the crop and a margin, so a game drawing at a
+    // lower resolution copies less (rounded, so they are not recorded again
+    // at every crop).
+    std::uint32_t copy_width_{};
+    std::uint32_t copy_height_{};
     bool valid_{};
 };
 

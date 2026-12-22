@@ -29,7 +29,10 @@ struct Rect {
 
 class Gpu {
 public:
-    static constexpr std::uint32_t slices = 4;  // renut's kSlices
+    // One frame's commands are recorded while at most the one before runs
+    // (the next is recorded once its presents are done): two slices, not
+    // renut's four, and 512 KiB less.
+    static constexpr std::uint32_t slices = 2;
     static constexpr std::uint32_t slice_size = 256U * 1024U;
 
     Gpu() noexcept = default;

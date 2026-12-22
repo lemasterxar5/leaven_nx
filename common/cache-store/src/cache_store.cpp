@@ -243,6 +243,19 @@ ErrorCode write(const std::string_view directory, Contents& contents) {
     return ErrorCode::ok;
 }
 
+ErrorCode read_header(const std::string_view directory, ManifestHeader& out) {
+    out = ManifestHeader{};
+    std::vector<std::uint8_t> manifest;
+    if (const ErrorCode result = read_file(join(directory, manifest_name), manifest); !succeeded(result)) {
+        return result;
+    }
+    if (manifest.size() < sizeof(ManifestHeader)) {
+        return ErrorCode::cache_integrity_failure;
+    }
+    std::memcpy(&out, manifest.data(), sizeof(ManifestHeader));
+    return validate(out);
+}
+
 ErrorCode read(const std::string_view directory, Loaded& out) {
     out = Loaded{};
 

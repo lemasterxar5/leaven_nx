@@ -203,6 +203,15 @@ private:
     std::vector<std::unique_ptr<OwnImage>> generated_;
     std::vector<std::uint8_t> hazards_;
     std::vector<std::uint32_t> hazard_images_;
+    // What the last dispatch since begin() bound: a bind of the same is a
+    // control command (16 bytes, read at submit) that changes nothing.
+    const DkShader* bound_shader_{};
+    std::array<DkResHandle, backend::max_texture_slots> bound_textures_{};
+    std::array<DkResHandle, backend::max_storage_slots> bound_storages_{};
+    std::uint32_t bound_texture_slots_{};
+    std::uint32_t bound_storage_slots_{};
+    std::uint32_t bound_uniform_slot_{~0U};
+    DkGpuAddr bound_uniform_{};
     std::vector<std::vector<backend::order::Step>> waves_;
     std::uint32_t graph_waits_{};
     std::uint32_t wave_waits_{};

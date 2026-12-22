@@ -55,6 +55,10 @@ struct Loaded {
 // Reads a cache back and checks it against itself.
 [[nodiscard]] ErrorCode read(std::string_view directory, Loaded& out);
 
+// The manifest's header alone, checked: what a cache was prepared for,
+// without reading its modules.
+[[nodiscard]] ErrorCode read_header(std::string_view directory, ManifestHeader& out);
+
 struct Comparison {
     std::uint32_t modules{};
     std::uint32_t differing_modules{};

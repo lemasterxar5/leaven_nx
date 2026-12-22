@@ -13,30 +13,49 @@ puente NVN/deko3d, la cola de deko3d y reservas que no se usaban.
 Criterio: ningún cambio altera un solo píxel de lo que se presenta. Lo que
 cambia la imagen (resolución, formato, flujo, fp16) queda fuera.
 
-## Aplicadas (20)
+## Aplicadas: 20 optimizaciones
 
-| # | Cambio | Ahorro a 720p |
+Memoria:
+
+| # | Optimización | Ahorro a 720p |
 |---|---|---|
-| 1 | Scratch de la cola de deko3d de 64 KiB a 4 KiB por warp: los 200 shaders de LSFG preparados y los del plugin piden 2 KiB como mucho | 7,5 MB |
-| 2 | Cada shader del plugin se comprueba contra ese scratch al cargar (falla en vez de corromper) | seguridad de 1 |
-| 3 | El límite de scratch del generador es el de la cola | seguridad de 1 |
-| 4 | Salidas del puente de 4 a 2 (x2: una generada y la real de Mako); x3/x4 nunca se usan | 7,5 MB |
-| 5 | Una construcción con más frames generados que salidas se rechaza | seguridad de 4 |
-| 6 | La imagen de Mako solo existe mientras Mako está activo | 4,2 MB sin Mako |
-| 7 | La imagen de Mako se suelta al desactivarlo | 4,2 MB |
-| 8 | Cambiar Mako no reconstruye el generador | sin pico doble |
-| 9 | La imagen de Mako solo se crea si cabe (deko3d aborta si no) | seguridad |
-| 10 | Un frame sin imagen de Mako se presenta tal cual, sin leer memoria nula | seguridad |
-| 11 | Las imágenes de la comprobación se sueltan en cada construcción | hasta 18 MB |
-| 12 | Las imágenes de la comprobación solo se crean si caben | seguridad |
-| 13 | Las copias de los shaders leídas de la caché se sueltan tras subirlas a la GPU | ~0,4 MB |
-| 14 | Lo que la caché no usa de sus 4 MiB reservados pasa al pool | ~2 MB |
-| 15 | Margen tras construir de 4 a 1 MiB (los trozos de control de deko3d son de 1 KiB y se reutilizan) | 3 MB de reserva |
-| 16 | Estimación previa realista: pedía 60 MB a 720p para lo que ocupa ~40 | 20 MB de reserva |
-| 17 | La estimación no cuenta lo ya construido (una reconstrucción no se rechaza en falso) | — |
-| 18 | El pool crece del juego de 2 en 2 MiB, no de 8 en 8 (otros juegos pierden hasta 6 MB menos) | hasta 6 MB |
-| 19 | El volcado da la memoria libre del pool en cada momento | diagnóstico |
-| 20 | Perfil de Sparking Zero: generador de nuevo a 720p y reserva de 84 a 62 MB | 22 MB al juego |
+| 1 | Scratch de la cola de deko3d de 64 a 4 KiB por warp (los 200 shaders de LSFG y los del plugin piden 2 KiB como mucho) | 7,5 MB |
+| 2 | Sin las salidas del puente para x3/x4 (4 a 2) | 7,5 MB |
+| 3 | La salida del frame real solo con Mako; sin él, el real vuelve desde la captura | 3,7 MB sin Mako |
+| 4 | Mako escribe directamente en la entrada del generador cuando tienen el mismo tamaño (era una copia exacta) | 4,2 MB con Mako |
+| 5 | La imagen propia de Mako solo existe si Mako no puede escribir en la entrada | 4,2 MB |
+| 6 | Esa imagen se suelta al desactivar Mako | 4,2 MB |
+| 7 | Precarga sin duplicados: 51 ficheros distintos de 200 (510 KiB de 1,9 MiB) | 1,4 MB |
+| 8 | Lo que la caché no usa de sus 4 MiB pasa al pool | ~2 MB |
+| 9 | Copias de los shaders liberadas tras subirlos a la GPU | ~0,4 MB |
+| 10 | Trozos de comandos de deko3d de 4 a 2 (solo hay un frame en vuelo) | 0,5 MB |
+| 11 | Margen tras construir de 4 a 1 MiB | 3 MB de reserva |
+| 12 | Estimación previa realista (pedía 60 MB a 720p para ~37) | 23 MB de reserva |
+| 13 | La estimación no cuenta lo ya construido | — |
+| 14 | El pool crece del juego de 2 en 2 MiB, no de 8 en 8 | hasta 6 MB en otros juegos |
+| 15 | Perfil de Sparking Zero: generador a 720p y reserva de 84 a 54 MB | 30 MB al juego |
+
+Tiempo de GPU:
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 16 | Con Mako, sin el dibujo a pantalla completa de su imagen a la entrada del generador | un pase de 1280x720 por frame |
+| 17 | Con Mako, una sola barrera completa (drenado de la GPU) donde había dos seguidas | una espera de GPU por frame |
+| 18 | Las tres copias del puente (captura, restauración, salida) cubren el recorte del juego y un margen de 16 píxeles, no la textura entera | proporcional a la resolución dinámica |
+
+Tiempo de CPU y memoria de control:
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 19 | Sin binds repetidos entre dispatches de LSFG (shader, texturas, imágenes, uniformes) | menos comandos de control (16 B cada uno) y menos trabajo al enviar |
+| 20 | El caché se elige por la cabecera antes de leer sus 25 módulos; el muestreo de diagnóstico pasa de cada 4 a cada 30 frames | construcciones más rápidas; ~800 lecturas sin caché menos en el hilo del juego |
+
+## Protecciones (aparte, no cuentan como optimización)
+
+Si algo no cabe, la generación se desactiva con un mensaje en vez de que deko3d
+aborte el juego: margen tras construir, imagen de Mako y de comprobación solo
+si caben, scratch de cada shader comprobado, x2 comprobado, frame sin imagen de
+Mako presentado tal cual, memoria libre en el volcado.
 
 ## Descartadas (40)
 
@@ -50,7 +69,7 @@ Idénticas pero no viables ahora, o no idénticas:
 | 24 | Solapar imágenes intermedias de vida corta (−~1 MB) | el orden por olas mueve los pases; riesgo de leer datos pisados |
 | 25 | Las salidas del puente como texturas de la ventana (sin copia) | distinta disposición (lineal frente a bloques) |
 | 26 | Leer la textura del juego sin capturarla (−7,4 MB) | mapear el pool del juego en deko3d; sin probar |
-| 27 | Trozos de comandos de 4 a 2 (−0,5 MB) | menos frames en vuelo, posibles esperas |
+| 27 | Trozos de comandos de 256 a 64 KiB (−0,4 MB) | tamaño de un frame sin medir; desbordar aborta deko3d |
 | 28 | Trozos de comandos de 256 a 128 KiB (−0,5 MB) | sin medir; desbordar aborta deko3d |
 | 29 | Alineación de texturas del puente según NVN en vez de 64 KiB (−0,2 MB) | poco ahorro |
 | 30 | Reutilizar el hueco de alineación en el pool (−0,15 MB) | riesgo en el asignador central |

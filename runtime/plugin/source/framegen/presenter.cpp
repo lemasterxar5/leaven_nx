@@ -64,6 +64,13 @@ struct Build {
     friend bool operator==(const Build&, const Build&) = default;
 };
 
+// Mako's output straight into the generator's input when they are the same
+// size: the draw between them was a copy (same texels, as the check showed
+// for the draw and the blit), so a full-window image and a draw go.
+[[nodiscard]] bool mako_into_input(const Build& wanted, const std::uint32_t width, const std::uint32_t height) noexcept {
+    return wanted.upscale && wanted.generate && wanted.width == width && wanted.height == height;
+}
+
 // The generator's part of a build: Mako's image changes nothing in it.
 [[nodiscard]] bool same_generator(const Build& a, const Build& b) noexcept {
     return a.width == b.width && a.height == b.height && a.generated == b.generated && a.flow == b.flow
@@ -256,10 +263,11 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         // slices (1 MiB), the present and Mako code, descriptors.
         bytes += 3U << 20U;
     }
-    if (!g_bridge.valid()) {
-        bytes += (NvnBridge::captures + NvnBridge::max_outputs) * image(window_pixels);
+    const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
+    if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
+        bytes += (NvnBridge::captures + outputs) * image(window_pixels);
     }
-    if (wanted.upscale && !g_upscaled) {
+    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, g_map.textures[0].width, g_map.textures[0].height)) {
         bytes += image(window_pixels);
     }
     if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
@@ -302,7 +310,10 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         return;
     }
     g_gpu.idle();
-    if (map_generation != g_bridge_generation || !g_bridge.valid()) {
+    // The real frame's output only with Mako: without it the real frame goes
+    // back from the capture (3.5 MiB at 720p).
+    const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
+    if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
         std::uint32_t count = 0;
         for (; count < map.texture_count && count < textures.size(); ++count) {
@@ -318,7 +329,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const char* why = nullptr;
         link::set(protocol::diag_window_format, map.textures[0].format);
         if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
-                count, crop, why, map.textures[0].format)) {
+                count, crop, why, map.textures[0].format, outputs)) {
             g_failure = why;
             return;
         }
@@ -333,12 +344,13 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     g_check_block.reset();
     g_check_input.reset();
     g_check_bytes = 0;
-    if (wanted.generate && wanted.generated + 1U > NvnBridge::max_outputs) {
+    if (wanted.generate && wanted.generated > 1U) {
         g_failure = "x2 only: more generated frames than the bridge has outputs";
         return;
     }
-    // Mako's image only while Mako runs (3.5 MiB at 720p otherwise idle).
-    if (!wanted.upscale) {
+    // Mako's image only while Mako runs and writes somewhere else than the
+    // generator's input (3.5 MiB at 720p otherwise idle).
+    if (!wanted.upscale || mako_into_input(wanted, g_bridge.width(), g_bridge.height())) {
         g_upscaled.reset();
     } else if (!g_upscaled) {
         const std::size_t pixels = std::size_t{g_bridge.width()} * g_bridge.height();
@@ -561,13 +573,15 @@ void run_frame(const Frame& frame) noexcept {
 }
 
 void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
-    if (frame.upscale && !g_upscaled) {
+    const std::uint32_t opts = frame.optimizations;
+    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
+    const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
+        && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
+    if (frame.upscale && !into_input && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
         present_texture(frame.queue, frame.window, frame.texture);
         return;
     }
-    const std::uint32_t opts = frame.optimizations;
-    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     stage(12);
 
     const CropRect crop = frame.crop;
@@ -580,13 +594,19 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     Rect real_rect = real_crop;
     std::uint32_t real_width = width;
     std::uint32_t real_height = height;
+    const DkImage* mako = nullptr;
     if (frame.upscale) {
+        mako = into_input ? &gen->input() : &g_upscaled->image();
         g_gpu.timestamp(commands, 0);
-        g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, g_upscaled->image(), width,
-            height, frame.sharpness, frame.flat);
-        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
+            frame.sharpness, frame.flat);
+        // Into the generator's input, its begin() barrier follows at once
+        // (a full one, images invalidated): two drains of the GPU were one.
+        if (!into_input) {
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        }
         g_gpu.timestamp(commands, 1);
-        real = &g_upscaled->image();
+        real = mako;
         real_rect = Rect{0, 0, width, height};
     }
 
@@ -596,7 +616,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
         g_gpu.timestamp(commands, 2);
-        if (g_draw_into_history == 0) {
+        if (g_draw_into_history == 0 && !into_input) {
             if (has(opts, protocol::opt_blit_copies)) {
                 g_gpu.blit(commands, *real, real_rect, gen->input(), Rect{0, 0, config.width, config.height});
             } else {
@@ -669,8 +689,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
         g_gpu.timestamp(commands, 3);
     }
     if (frame.upscale) {
-        g_gpu.blit(commands, g_upscaled->image(), Rect{0, 0, width, height}, g_bridge.output(real_output),
-            Rect{0, 0, width, height});
+        g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(real_output), Rect{0, 0, width, height});
     }
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
     // Not waited for here: the game goes on drawing while the GPU generates,
@@ -830,11 +849,13 @@ void finish_frame_body() noexcept {
             }
         }
         {
-            // By thirds: the generated frame against the real one.
+            // By thirds: the generated frame against the real one. Every 30th
+            // shown frame, not every 4th: some 800 uncached reads on the
+            // game's thread each time, for a figure the overlay shows.
             static std::uint32_t every = 0;
             static std::uint64_t sums[3] = {};
             static std::uint32_t samples = 0;
-            if (every++ % 4 == 0) {
+            if (every++ % 30 == 0) {
                 const auto cw = static_cast<std::uint32_t>(crop.width);
                 const auto ch = static_cast<std::uint32_t>(crop.height);
                 for (std::uint32_t gy = 1; gy < 18; ++gy) {
@@ -867,7 +888,9 @@ void finish_frame_body() noexcept {
             const std::uint32_t x = static_cast<std::uint32_t>(crop.width) / 2U;
             const std::uint32_t y = static_cast<std::uint32_t>(crop.height) / 2U;
             link::set(protocol::diag_texel_capture, g_bridge.capture_texel(capture, x, y));
-            link::set(protocol::diag_texel_real, g_bridge.output_texel(real_output, x, y));
+            if (g_bridge.output_count() > real_output) {
+                link::set(protocol::diag_texel_real, g_bridge.output_texel(real_output, x, y));
+            }
             link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, x, y));
             link::set(protocol::diag_texel_capture_left, g_bridge.capture_texel(capture, x / 2U, y));
             link::set(protocol::diag_texel_capture_right, g_bridge.capture_texel(capture, x + x / 2U, y));

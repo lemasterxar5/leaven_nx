@@ -91,6 +91,18 @@ bool read_file(const char* const directory, const char* const name) noexcept {
     std::memcpy(file.path, stripped, std::strlen(stripped) + 1);
     file.offset = static_cast<std::uint32_t>(g_used);
     file.size = static_cast<std::uint32_t>(size);
+    // The caches share most modules (one network at every flow and in both
+    // the shared and lsfg switch's folders: 51 different files of 200, 510
+    // KiB of 1.9 MiB): a file read before with the same bytes is served from
+    // there, and what it took goes back to the pool.
+    for (std::size_t index = 0; index < g_file_count; ++index) {
+        const File& before = g_files[index];
+        if (before.size == size && std::memcmp(g_data + before.offset, g_data + g_used, size) == 0) {
+            file.offset = before.offset;
+            ++g_file_count;
+            return true;
+        }
+    }
     g_used = (g_used + size + 15U) & ~std::size_t{15};
     if (g_used > g_capacity) {
         g_used = g_capacity;
