@@ -90,6 +90,13 @@ void drain() noexcept;
 
 // The queue lock every queue call takes.
 void lock_queue() noexcept;
+
+// The runtime's GPU channel for the game's video decoder: from the
+// decoder's thread, asks the present thread to give it back and waits
+// (bounded) until it has; true when it is given back. reclaim_channel lets
+// the present thread take it again.
+[[nodiscard]] bool yield_channel(std::uint64_t timeout_ns) noexcept;
+void reclaim_channel() noexcept;
 void unlock_queue() noexcept;
 
 } // namespace lsfg::plugin::framegen

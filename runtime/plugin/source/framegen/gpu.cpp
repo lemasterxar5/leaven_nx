@@ -68,6 +68,38 @@ Gpu::~Gpu() {
     }
 }
 
+bool Gpu::create_queue() noexcept {
+    DkQueueMaker queue_maker;
+    dkQueueMakerDefaults(&queue_maker, device_);
+    queue_maker.flags = DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull;
+    queue_maker.perWarpScratchMemorySize = queue_scratch_per_warp;
+    queue_maker.maxConcurrentComputeJobs = 1;
+    queue_ = dkQueueCreate(&queue_maker);
+    return queue_ != nullptr;
+}
+
+void Gpu::release_queue() noexcept {
+    if (queue_ == nullptr) {
+        return;
+    }
+    dkQueueWaitIdle(queue_);
+    dkQueueDestroy(queue_);
+    queue_ = nullptr;
+    released_ = true;
+    fence_used_.fill(false);
+}
+
+bool Gpu::restore_queue() noexcept {
+    if (queue_ != nullptr) {
+        return true;
+    }
+    if (!create_queue()) {
+        return false;
+    }
+    released_ = false;
+    return true;
+}
+
 ErrorCode Gpu::create() noexcept {
     DkDeviceMaker device_maker;
     dkDeviceMakerDefaults(&device_maker);
@@ -76,13 +108,7 @@ ErrorCode Gpu::create() noexcept {
         return ErrorCode::backend_unavailable;
     }
 
-    DkQueueMaker queue_maker;
-    dkQueueMakerDefaults(&queue_maker, device_);
-    queue_maker.flags = DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull;
-    queue_maker.perWarpScratchMemorySize = queue_scratch_per_warp;
-    queue_maker.maxConcurrentComputeJobs = 1;
-    queue_ = dkQueueCreate(&queue_maker);
-    if (queue_ == nullptr) {
+    if (!create_queue()) {
         return ErrorCode::backend_unavailable;
     }
 
@@ -180,6 +206,9 @@ DkCmdBuf Gpu::begin() noexcept {
 
 void Gpu::submit(const bool wait) noexcept {
     const DkCmdList list = dkCmdBufFinishList(commands_);
+    if (queue_ == nullptr) {
+        return;
+    }
     dkQueueSubmitCommands(queue_, list);
     dkQueueSignalFence(queue_, &fences_[current_], true);
     fence_used_[current_] = true;

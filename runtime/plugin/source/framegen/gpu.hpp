@@ -42,7 +42,15 @@ public:
 
     [[nodiscard]] ErrorCode create() noexcept;
     [[nodiscard]] bool valid() const noexcept {
-        return device_ != nullptr && queue_ != nullptr;
+        return device_ != nullptr && (queue_ != nullptr || released_);
+    }
+    // The queue's GPU channel, given back to the game (its video decoder
+    // could not open NVDEC's while it existed) and taken again: the device
+    // and every block stay. Submits do nothing while it is given back.
+    void release_queue() noexcept;
+    [[nodiscard]] bool restore_queue() noexcept;
+    [[nodiscard]] bool queue_released() const noexcept {
+        return released_;
     }
     [[nodiscard]] DkDevice device() const noexcept {
         return device_;
@@ -99,8 +107,10 @@ private:
     [[nodiscard]] std::uint32_t next_descriptor() noexcept;
     void bind_tables(DkCmdBuf commands) noexcept;
 
+    [[nodiscard]] bool create_queue() noexcept;
     DkDevice device_{};
     DkQueue queue_{};
+    bool released_{};
     DkCmdBuf commands_{};
     Block command_memory_;
     std::array<DkFence, slices> fences_{};

@@ -1121,7 +1121,15 @@ void wait_all() noexcept {
     mutexUnlock(&g_state_lock);
 }
 
+// The channel given to the game's video decoder: 0 kept, 1 asked for,
+// 2 given back, 3 to be taken again.
+std::atomic<std::uint32_t> g_yield{};
+
 void request_build(const Build& wanted) noexcept {
+    // None while the channel is given back: the build would need it.
+    if (g_yield.load(std::memory_order_acquire) != 0) {
+        return;
+    }
     mutexLock(&g_state_lock);
     // No frame runs on the old build while the new one is made.
     g_build_ok = false;
@@ -1777,6 +1785,30 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
+    // The game's video decoder asked for the channel: given back between
+    // frames, nothing in flight; the game's frames are shown as they are
+    // until it is taken again.
+    std::uint32_t yield = g_yield.load(std::memory_order_acquire);
+    if (yield == 1 && !building && g_gpu.valid()) {
+        g_gpu.idle();
+        g_gpu.release_queue();
+        g_yield.store(2, std::memory_order_release);
+        yield = 2;
+    } else if (yield == 3) {
+        if (g_gpu.restore_queue()) {
+            g_yield.store(0, std::memory_order_release);
+            yield = 0;
+        } else {
+            g_failure = "the GPU channel could not be taken back after a video";
+            g_yield.store(2, std::memory_order_release);
+            yield = 2;
+        }
+    }
+    if (yield != 0) {
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
     if (building || !g_build_ok || g_abandoned.load()) {
         g_owns_window = false;
         present_game(frame);
@@ -1873,6 +1905,27 @@ void drain() noexcept {
 
 bool docked() noexcept {
     return docked_now();
+}
+
+bool yield_channel(const std::uint64_t timeout_ns) noexcept {
+    if (g_gpu.queue_released()) {
+        return true;
+    }
+    if (!g_gpu.valid()) {
+        return false;
+    }
+    std::uint32_t expected = 0;
+    static_cast<void>(g_yield.compare_exchange_strong(expected, 1, std::memory_order_acq_rel));
+    const std::uint64_t until = now_ns() + timeout_ns;
+    while (g_yield.load(std::memory_order_acquire) != 2 && now_ns() < until) {
+        svcSleepThread(2'000'000);
+    }
+    return g_yield.load(std::memory_order_acquire) == 2;
+}
+
+void reclaim_channel() noexcept {
+    std::uint32_t expected = 2;
+    static_cast<void>(g_yield.compare_exchange_strong(expected, 3, std::memory_order_acq_rel));
 }
 
 void lock_queue() noexcept {
