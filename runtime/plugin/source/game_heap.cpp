@@ -71,8 +71,11 @@ extern "C" char* fake_heap_end;
 // ---- the pool --------------------------------------------------------------
 
 constexpr std::size_t granule = 16;
-constexpr std::size_t min_chunk = 8U << 20;
-constexpr std::size_t max_chunks = 32;
+// Grown by at least this from the game's allocator: 8 MiB took up to 6 MiB
+// more of a game's memory than the plugin asked for; 2 MiB chunks (more of
+// them allowed) take what is asked within 2 MiB.
+constexpr std::size_t min_chunk = 2U << 20;
+constexpr std::size_t max_chunks = 128;
 constexpr std::uint64_t used_magic = 0x6c73666775736564ULL;
 
 // A block: its header, then what it serves. Free blocks link in address order.

@@ -14,6 +14,7 @@
 #include "gpu.hpp"
 #include "virtual_window.hpp"
 
+#include <lsfg/common/image_graph.hpp>
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/version.hpp>
@@ -39,6 +40,8 @@ using protocol::Optimization;
 constexpr std::size_t worker_stack_size = 96U * 1024U;
 constexpr std::size_t newlib_reent_tls_offset = 0x1f0;
 constexpr std::uint32_t real_output = NvnBridge::max_outputs - 1U;
+// Left free in the pool after a build, for each frame's command chunks.
+constexpr std::size_t frame_margin = 1U << 20U;
 constexpr std::uint32_t status_period = 15;  // real frames between status writes
 constexpr int focus_in_focus = 1;
 constexpr int operation_mode_console = 1;
@@ -57,8 +60,15 @@ struct Build {
     bool performance{true};
     bool base_level{};
     bool generate{};
+    bool upscale{};  // Mako's image is made only when Mako runs
     friend bool operator==(const Build&, const Build&) = default;
 };
+
+// The generator's part of a build: Mako's image changes nothing in it.
+[[nodiscard]] bool same_generator(const Build& a, const Build& b) noexcept {
+    return a.width == b.width && a.height == b.height && a.generated == b.generated && a.flow == b.flow
+        && a.performance == b.performance && a.base_level == b.base_level && a.generate == b.generate;
+}
 
 // What one real frame does.
 struct Frame {
@@ -231,6 +241,45 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 
 // ---- the worker ---------------------------------------------------------
 
+// What a build takes from the pool, from what it makes: an image as deko3d
+// or NVN lays it out (block-linear rows padded, 64 KiB aligned) at most
+// 9/8 of its texels. What is made already and kept is not counted. The old
+// estimate (16 MiB, ten images at the generator's size and two at the
+// window's) asked 60 MiB at 720p for what takes about 40.
+[[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::size_t window_pixels) noexcept {
+    const auto image = [](const std::size_t pixels) noexcept {
+        return pixels * 4U * 9U / 8U + (64U << 10U);
+    };
+    std::size_t bytes = frame_margin;
+    if (!g_gpu.valid()) {
+        // deko3d's device, the queue (512 KiB of scratch), the command
+        // slices (1 MiB), the present and Mako code, descriptors.
+        bytes += 3U << 20U;
+    }
+    if (!g_bridge.valid()) {
+        bytes += (NvnBridge::captures + NvnBridge::max_outputs) * image(window_pixels);
+    }
+    if (wanted.upscale && !g_upscaled) {
+        bytes += image(window_pixels);
+    }
+    if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
+        const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
+        bytes += (graph::history_image_count + wanted.generated) * image(pixels);
+        graph::Config config;
+        config.performance = wanted.performance;
+        config.generated_frames = std::max(wanted.generated, 1U);
+        config.flow_numerator = 1;
+        config.flow_denominator = wanted.flow >= 3 ? 4U : wanted.flow >= 2 ? 2U : 1U;
+        graph::Graph chain;
+        bytes += succeeded(graph::build(config, chain))
+            ? graph::owned_memory_bytes(chain, graph::Extent{wanted.width, wanted.height}) * 9U / 8U
+            : pixels * 4U * 4U;
+        // The shader cache read (its code block, its copies until loaded).
+        bytes += 2U << 20U;
+    }
+    return bytes;
+}
+
 [[nodiscard]] bool ensure_gpu() noexcept {
     if (g_gpu.valid()) {
         return true;
@@ -280,7 +329,23 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
-    if (!g_upscaled) {
+    // The check's images were the last check's: made again when one runs.
+    g_check_block.reset();
+    g_check_input.reset();
+    g_check_bytes = 0;
+    if (wanted.generate && wanted.generated + 1U > NvnBridge::max_outputs) {
+        g_failure = "x2 only: more generated frames than the bridge has outputs";
+        return;
+    }
+    // Mako's image only while Mako runs (3.5 MiB at 720p otherwise idle).
+    if (!wanted.upscale) {
+        g_upscaled.reset();
+    } else if (!g_upscaled) {
+        const std::size_t pixels = std::size_t{g_bridge.width()} * g_bridge.height();
+        if (game_heap::ready() && game_heap::free_bytes() < pixels * 4U * 9U / 8U + (2U << 20U)) {
+            g_failure = "not enough memory for Mako's image: raise reserve_mb in the profile";
+            return;
+        }
         g_upscaled = std::make_unique<OwnImage>();
         if (!g_upscaled->create(g_gpu.device(), g_bridge.width(), g_bridge.height())) {
             g_upscaled.reset();
@@ -288,7 +353,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             return;
         }
     }
-    if (wanted.generate && (!g_gen || wanted != g_built)) {
+    if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
         g_gen.reset();
         auto gen = std::make_unique<FrameGen>();
         GenConfig config;
@@ -320,8 +385,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         stage(5);
     }
     // deko3d aborts when an allocation fails, and each frame's commands may
-    // need a little more: without a margin left, no generation.
-    constexpr std::size_t frame_margin = 4U << 20;
+    // need a little more (1 KiB control chunks, kept from frame to frame):
+    // without a margin left, no generation.
     const std::size_t left = game_heap::free_bytes();
     link::set(protocol::diag_heap_free_kib, static_cast<std::uint32_t>(left >> 10));
     if (game_heap::ready() && left < frame_margin) {
@@ -377,6 +442,11 @@ void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t widt
     // the generator's input through the blit and through a draw.
     const std::uint32_t texels = config.width * config.height * 4U;
     const std::uint32_t bytes = 4U * texels;
+    // deko3d aborts on a failed allocation: no check without the memory.
+    if ((!g_check_block || !g_check_input) && game_heap::ready()
+        && game_heap::free_bytes() < std::size_t{bytes} + texels * 2U + frame_margin) {
+        return false;
+    }
     if (!g_check_block || g_check_bytes != bytes) {
         g_check_block = std::make_unique<Block>();
         if (!g_check_block->create(g_gpu.device(), bytes, DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached)) {
@@ -491,6 +561,11 @@ void run_frame(const Frame& frame) noexcept {
 }
 
 void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
+    if (frame.upscale && !g_upscaled) {
+        // Mako's image went with a rebuild: the frame as it is.
+        present_texture(frame.queue, frame.window, frame.texture);
+        return;
+    }
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     stage(12);
@@ -1105,6 +1180,7 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
 }
 
 void publish(const GenerationMode mode, const Build& build, const bool upscale) noexcept {
+    link::set(protocol::diag_heap_free_now_kib, static_cast<std::uint32_t>(game_heap::free_bytes() >> 10));
     protocol::StatusBlock status;
     status.abi_version = protocol::abi_version;
     status.struct_size = sizeof(protocol::StatusBlock);
@@ -1425,6 +1501,7 @@ bool planned(const nvn::Window* const window) noexcept {
 
     Build wanted;
     wanted.generate = mode != GenerationMode::off;
+    wanted.upscale = upscale;
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
@@ -1467,12 +1544,10 @@ bool planned(const nvn::Window* const window) noexcept {
                 deactivate();
             }
             // The worker cannot take the game's memory itself: the present
-            // thread sets enough aside first (deko3d's device and the
-            // shader cache, then the generator's and Mako's images).
+            // thread sets enough aside first. reserve() takes nothing when
+            // the pool already has it free.
             const std::size_t pixels = std::size_t{g_map.textures[0].width} * g_map.textures[0].height;
-            const std::size_t images = wanted.generate ? std::size_t{wanted.width} * wanted.height * 4U * 10U : 0U;
-            // reserve() takes nothing when the pool already has it free.
-            const bool enough = game_heap::reserve((16U << 20) + images + pixels * 4U * 2U);
+            const bool enough = game_heap::reserve(build_bytes(wanted, pixels));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
             if (!enough) {
                 // deko3d aborts the process when an allocation fails: no

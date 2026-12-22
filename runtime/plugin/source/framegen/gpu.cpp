@@ -79,7 +79,7 @@ ErrorCode Gpu::create() noexcept {
     DkQueueMaker queue_maker;
     dkQueueMakerDefaults(&queue_maker, device_);
     queue_maker.flags = DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull;
-    queue_maker.perWarpScratchMemorySize = 64U << 10U;
+    queue_maker.perWarpScratchMemorySize = queue_scratch_per_warp;
     queue_maker.maxConcurrentComputeJobs = 1;
     queue_ = dkQueueCreate(&queue_maker);
     if (queue_ == nullptr) {
@@ -121,6 +121,15 @@ ErrorCode Gpu::create() noexcept {
         }
         dksh::FileHeader header;
         std::memcpy(&header, program.bytes, sizeof(header));
+        // Each program within the queue's scratch.
+        for (std::uint32_t index = 0; index < header.program_count; ++index) {
+            std::uint32_t scratch = 0;
+            std::memcpy(&scratch, program.bytes + header.programs_offset + index * dksh::program_header_size + 20U,
+                sizeof(scratch));
+            if (scratch > queue_scratch_per_warp) {
+                return ErrorCode::unsupported;
+            }
+        }
         std::memcpy(static_cast<std::uint8_t*>(code_.cpu()) + offset, program.bytes + header.control_size, header.code_size);
         DkShaderMaker maker;
         dkShaderMakerDefaults(&maker, code_.handle(), offset);

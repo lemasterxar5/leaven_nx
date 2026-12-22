@@ -25,7 +25,8 @@ unsigned load() noexcept;
 // plugin's pool (the profile's reserve_mb). If the whole reservation is
 // refused, load() reserves only the caches' part.
 void set_extra(std::size_t bytes) noexcept;
-// The extra part, taken once whole (aligned to 2 MiB); null without it.
+// What the reservation has past the caches (their unused part and the
+// profile's), taken once whole for the pool; null without it.
 [[nodiscard]] void* take_extra(std::size_t& size) noexcept;
 
 [[nodiscard]] bool loaded() noexcept;

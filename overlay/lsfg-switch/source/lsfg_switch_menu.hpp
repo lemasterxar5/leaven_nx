@@ -497,9 +497,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
             "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
             "builds_ok", "builds_failed", "generated_presents", "publishes"};
-        std::fprintf(file, "heap: pool %u KiB, free after build %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
+        std::fprintf(file,
+            "heap: pool %u KiB, free after build %u KiB, free now %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_free_kib]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_heap_free_now_kib]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_worker_kind]));
         const auto& counters = block->diag.counters;

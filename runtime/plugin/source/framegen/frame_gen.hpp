@@ -30,6 +30,12 @@
 
 namespace lsfg::plugin::framegen {
 
+// Scratch (local memory) each warp gets on the queue. The LSFG shaders the
+// prepare app makes and the plugin's own ask for 2 KiB at most; deko3d sets
+// aside this times every warp of the GPU (128), so 64 KiB took 8 MiB of the
+// game's memory where 512 KiB does. A shader that needs more is refused.
+inline constexpr std::uint32_t queue_scratch_per_warp = 4U << 10U;
+
 // A deko3d memory block that frees itself.
 class Block {
 public:

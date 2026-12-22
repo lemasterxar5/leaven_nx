@@ -77,7 +77,9 @@ struct alignas(16) NvnObject {
 
 class NvnBridge {
 public:
-    static constexpr std::uint32_t max_outputs = 4;  // three generated frames and the real one
+    // One generated frame (x2 only) and the real one when Mako scales it: x3
+    // and x4's two more full-window images were 7 MiB at 720p never used.
+    static constexpr std::uint32_t max_outputs = 2;
     static constexpr std::uint32_t captures = 2;     // two, so they can be the chain's history
     static constexpr std::uint32_t max_window_textures = 10;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;

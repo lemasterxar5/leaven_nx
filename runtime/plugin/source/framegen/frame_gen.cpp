@@ -27,7 +27,7 @@ static_assert(backend::max_storage_slots <= DK_NUM_IMAGE_BINDINGS);
 
 // Cemu-nx's budget, as renut's.
 constexpr std::uint64_t memory_budget = 128ULL * 1024U * 1024U;
-constexpr std::uint32_t max_scratch_per_warp = 64U << 10U;
+constexpr std::uint32_t max_scratch_per_warp = queue_scratch_per_warp;
 constexpr std::uint8_t hazard_read = 1;
 constexpr std::uint8_t hazard_written = 2;
 constexpr std::uint32_t outputs_per_slot = graph::max_generated_frames;
@@ -345,6 +345,11 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
             const graph::ConstantBuffer contents = graph::constant_buffer(index, graph_config_);
             std::memcpy(uniform + index * backend::uniform_buffer_stride, &contents, sizeof(contents));
         }
+    }
+    // The shaders' code is in the code block and deko3d keeps what it needs
+    // of their headers: the copies read from the cache go back to the pool.
+    for (cache::LoadedPass& pass : cache_.passes) {
+        std::vector<std::uint8_t>{}.swap(pass.dksh);
     }
     hazards_.assign(cache_.graph.images.size(), 0);
     hazard_images_.reserve(cache_.graph.images.size());

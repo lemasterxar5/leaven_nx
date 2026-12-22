@@ -51,6 +51,7 @@ std::size_t g_used = 0;
 std::size_t g_extra_wanted = 0;
 std::uint8_t* g_extra = nullptr;
 std::size_t g_extra_size = 0;
+std::size_t g_reserved = 0;
 
 const char* strip(const char* path) noexcept {
     const char* const colon = std::strchr(path, ':');
@@ -254,13 +255,9 @@ unsigned load() noexcept {
         std::size_t size = 0;
         g_data = reinterpret_cast<std::uint8_t*>(SaltySDCore_GetReservedMemory(&size));
         g_capacity = g_data != nullptr ? std::min(size, reserve_bytes) : 0;
-        if (both && g_data != nullptr && size > reserve_bytes) {
-            g_extra = g_data + reserve_bytes;
-            g_extra_size = size - reserve_bytes;
-        }
-        SaltySDCore_printf("lsfg switch: reserved %lu KiB (window textures %lu KiB of %lu wanted)\n",
-            static_cast<unsigned long>(size >> 10), static_cast<unsigned long>(g_extra_size >> 10),
-            static_cast<unsigned long>(g_extra_wanted >> 10));
+        g_reserved = g_data != nullptr ? size : 0;
+        SaltySDCore_printf("lsfg switch: reserved %lu KiB (%lu KiB asked for the plugin's pool)\n",
+            static_cast<unsigned long>(size >> 10), static_cast<unsigned long>(both ? g_extra_wanted >> 10 : 0U));
     }
     if (g_data == nullptr) {
         return 0;
@@ -276,6 +273,14 @@ unsigned load() noexcept {
     }
     read_root("sdmc:/switch/lsfg-switch/cache");
     read_root("sdmc:/switch/lsfg-nx/cache");
+    // What the caches left of their 4 MiB (half of it, with one network
+    // prepared) and the profile's part go to the plugin's pool together.
+    const std::size_t end = (g_used + 0xFFFU) & ~std::size_t{0xFFF};
+    if (g_reserved > end) {
+        g_extra = g_data + end;
+        g_extra_size = g_reserved - end;
+        g_capacity = g_used;
+    }
     return static_cast<unsigned>(g_file_count);
 }
 
