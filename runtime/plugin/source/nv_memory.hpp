@@ -22,7 +22,8 @@ void set_region(void* region, std::size_t size) noexcept;
 // At the deferred install (nninitStartup at the latest, before nnMain where
 // games initialise graphics), not in main: resolving the symbol before rtld
 // has relocated the game aborts rtld. False when the game does not import
-// nv::InitializeGraphics or no region was set.
+// nv::InitializeGraphics. Always armed: the hook also tells nv_session which
+// nvdrv session is the graphics one.
 bool arm() noexcept;
 
 } // namespace lsfg::plugin::nv_memory

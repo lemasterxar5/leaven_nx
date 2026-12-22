@@ -3,6 +3,10 @@
 
 #include "nv_session.hpp"
 
+#include "link.hpp"
+
+#include <lsfg/common/protocol.hpp>
+
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
 #include <saltysd_ipc.h>
@@ -36,7 +40,34 @@ constexpr const char *connect_symbol =
     "_ZN2nn2sf4hipc20ConnectToHipcServiceEPNS_3svc6HandleEPKc";
 constexpr const char *application_service = "nvdrv";
 
+// The first nvdrv session connected, and the one connected by the thread in
+// nv::InitializeGraphics.
 std::atomic<Handle> g_session{INVALID_HANDLE};
+std::atomic<Handle> g_graphics{INVALID_HANDLE};
+std::atomic<std::uint64_t> g_graphics_thread{};
+std::atomic<std::uint32_t> g_connects{};
+std::atomic<std::uint32_t> g_graphics_ordinal{};
+std::atomic<std::uint32_t> g_graphics_inits{};
+std::atomic<std::uint32_t> g_lent_ordinal{};
+
+[[nodiscard]] std::uint64_t current_thread() noexcept {
+    std::uint64_t id = 0;
+    if (R_FAILED(svcGetThreadId(&id, CUR_THREAD_HANDLE))) {
+        return 0;
+    }
+    return id;
+}
+
+// Bits 0-7: nvdrv sessions connected; 8-15: which one (from 1) the graphics
+// init connected; 16-23: which one lent; 24-31: nv::InitializeGraphics calls.
+void publish() noexcept {
+    const auto byte = [](const std::uint32_t value) noexcept { return value > 0xFFU ? 0xFFU : value; };
+    lsfg::plugin::link::set(lsfg::protocol::diag_nv_sessions,
+        byte(g_connects.load(std::memory_order_acquire)) |
+            (byte(g_graphics_ordinal.load(std::memory_order_acquire)) << 8U) |
+            (byte(g_lent_ordinal.load(std::memory_order_acquire)) << 16U) |
+            (byte(g_graphics_inits.load(std::memory_order_acquire)) << 24U));
+}
 std::atomic<::Result> g_capture_result{
     MAKERESULT(Module_Libnx, LibnxError_NotInitialized)};
 std::atomic<bool> g_armed{false};
@@ -130,6 +161,16 @@ bool captured() noexcept {
     return g_session.load(std::memory_order_acquire) != INVALID_HANDLE;
 }
 
+void begin_graphics_init() noexcept {
+    g_graphics_inits.fetch_add(1, std::memory_order_acq_rel);
+    g_graphics_thread.store(current_thread(), std::memory_order_release);
+    publish();
+}
+
+void end_graphics_init() noexcept {
+    g_graphics_thread.store(0, std::memory_order_release);
+}
+
 ::Result capture_result() noexcept {
     return g_capture_result.load(std::memory_order_acquire);
 }
@@ -144,13 +185,20 @@ extern "C" Result lsfg_plugin_nv_connect_hook(LsfgSdkHandle *const out,
         return result;
     }
 
-    Handle expected = INVALID_HANDLE;
-    if (!lsfg::plugin::nv_session::g_session.compare_exchange_strong(
-            expected, out->value, std::memory_order_acq_rel)) {
-        return result;
+    namespace session = lsfg::plugin::nv_session;
+    const std::uint32_t ordinal = session::g_connects.fetch_add(1, std::memory_order_acq_rel) + 1U;
+    const std::uint64_t graphics_thread = session::g_graphics_thread.load(std::memory_order_acquire);
+    if (graphics_thread != 0 && graphics_thread == session::current_thread()) {
+        Handle none = INVALID_HANDLE;
+        if (session::g_graphics.compare_exchange_strong(none, out->value, std::memory_order_acq_rel)) {
+            session::g_graphics_ordinal.store(ordinal, std::memory_order_release);
+        }
     }
-    lsfg::plugin::nv_session::g_capture_result.store(0,
-                                                     std::memory_order_release);
+    Handle expected = INVALID_HANDLE;
+    if (session::g_session.compare_exchange_strong(expected, out->value, std::memory_order_acq_rel)) {
+        session::g_capture_result.store(0, std::memory_order_release);
+    }
+    session::publish();
     return result;
 }
 
@@ -160,12 +208,16 @@ extern "C" Result lsfg_plugin_borrow_nvdrv_session(Handle *const out) {
     }
     *out = INVALID_HANDLE;
 
-    const Handle session =
-        lsfg::plugin::nv_session::g_session.load(std::memory_order_acquire);
+    namespace nv = lsfg::plugin::nv_session;
+    // NVN's session when known, else the first (as before).
+    const Handle graphics = nv::g_graphics.load(std::memory_order_acquire);
+    const Handle session = graphics != INVALID_HANDLE ? graphics : nv::g_session.load(std::memory_order_acquire);
     if (session == INVALID_HANDLE) {
-        return lsfg::plugin::nv_session::g_capture_result.load(
-            std::memory_order_acquire);
+        return nv::g_capture_result.load(std::memory_order_acquire);
     }
+    nv::g_lent_ordinal.store(graphics != INVALID_HANDLE ? nv::g_graphics_ordinal.load(std::memory_order_acquire) : 1U,
+        std::memory_order_release);
+    nv::publish();
     *out = session;
     return 0;
 }

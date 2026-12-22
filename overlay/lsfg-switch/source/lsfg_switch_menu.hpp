@@ -504,9 +504,12 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id) {
             static_cast<unsigned>((block->diag.counters[protocol::diag_heap_free] & 0xFFFFU) * 64U),
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_short]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_worker_kind]));
-        std::fprintf(file, "nvdrv memory: game %u KiB, given %u KiB\n",
-            static_cast<unsigned>((block->diag.counters[protocol::diag_nv_memory] & 0xFFFFU) * 64U),
-            static_cast<unsigned>((block->diag.counters[protocol::diag_nv_memory] >> 16U) * 64U));
+        {
+            const std::uint32_t sessions = block->diag.counters[protocol::diag_nv_sessions];
+            std::fprintf(file, "nvdrv sessions: %u connected, graphics init #%u (%u calls), runtime on #%u\n",
+                static_cast<unsigned>(sessions & 0xFFU), static_cast<unsigned>((sessions >> 8U) & 0xFFU),
+                static_cast<unsigned>(sessions >> 24U), static_cast<unsigned>((sessions >> 16U) & 0xFFU));
+        }
         const auto& counters = block->diag.counters;
         std::fprintf(file,
             "sd: connects %u, refused %u (last 0x%x), device failures %u, opens %u, refused %u (last 0x%x), spare %u (0x%x)\n",
