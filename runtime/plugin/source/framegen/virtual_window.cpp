@@ -3,6 +3,8 @@
 
 #include "virtual_window.hpp"
 
+#include "../game_heap.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -81,9 +83,11 @@ struct State {
     std::array<nvn::Texture*, max_textures> own_pointers{};
     std::uint32_t count{};
 
-    void* storage{};
-    NvnObject pool;
-    bool pool_ready{};
+    // Each texture in a pool of its own: five 1080p textures were one block
+    // of 44 MiB the plugin's pool could not have in one piece.
+    std::array<void*, max_textures> storage{};
+    std::array<NvnObject, max_textures> pools{};
+    std::array<bool, max_textures> pool_ready{};
     void* command_storage{};
     NvnObject command_pool;
     bool command_pool_ready{};
@@ -111,18 +115,20 @@ void destroy() noexcept {
             s.own_ready[index] = false;
         }
     }
-    if (s.pool_ready) {
-        fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.pool.bytes.data());
-        s.pool_ready = false;
+    for (std::uint32_t index = 0; index < max_textures; ++index) {
+        if (s.pool_ready[index]) {
+            fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.pools[index].bytes.data());
+            s.pool_ready[index] = false;
+        }
+        std::free(s.storage[index]);
+        s.storage[index] = nullptr;
     }
     if (s.command_pool_ready) {
         fn<PoolFinalize>(s.procs.memory_pool_finalize)(s.command_pool.bytes.data());
         s.command_pool_ready = false;
     }
-    std::free(s.storage);
     std::free(s.command_storage);
     std::free(s.control);
-    s.storage = nullptr;
     s.command_storage = nullptr;
     s.control = nullptr;
     s.count = 0;
@@ -146,12 +152,11 @@ void destroy() noexcept {
     const instrument::TextureRecord& layout = s.layout;
     const std::size_t alignment = std::max<std::size_t>(page, layout.storage_alignment);
     const std::size_t slot = align_up(layout.storage_size, alignment);
-    const std::size_t size = align_up(slot * wanted, page);
-    s.storage = std::aligned_alloc(std::max(alignment, pool_alignment), size);
+    const std::size_t size = align_up(slot, page);
 
     s.command_storage = std::aligned_alloc(page, command_memory);
     s.control = std::aligned_alloc(16, control_memory);
-    if (s.storage == nullptr || s.command_storage == nullptr || s.control == nullptr) {
+    if (s.command_storage == nullptr || s.control == nullptr) {
         g_failure = Failure::memory;
         return false;
     }
@@ -163,15 +168,26 @@ void destroy() noexcept {
         flags = pool_cpu_no_access | pool_gpu_cached
             | ((layout.flags & texture_flags_compressible) != 0 ? pool_compressible : 0);
     }
-    s.pool_ready = make_pool(s.pool, s.storage, size, flags);
     s.command_pool_ready
         = make_pool(s.command_pool, s.command_storage, command_memory, pool_cpu_uncached | pool_gpu_cached);
-    if (!s.pool_ready || !s.command_pool_ready) {
+    if (!s.command_pool_ready) {
         g_failure = Failure::pool;
         return false;
     }
 
     for (std::uint32_t index = 0; index < wanted; ++index) {
+        // The layout and flags one shared pool gave them, each at the start
+        // of its own.
+        s.storage[index] = std::aligned_alloc(std::max(alignment, pool_alignment), size);
+        if (s.storage[index] == nullptr) {
+            g_failure = Failure::memory;
+            return false;
+        }
+        s.pool_ready[index] = make_pool(s.pools[index], s.storage[index], size, flags);
+        if (!s.pool_ready[index]) {
+            g_failure = Failure::pool;
+            return false;
+        }
         NvnObject texture_builder;
         void* const tb = texture_builder.bytes.data();
         fn<TexBuilderDefaults>(s.procs.texture_builder_set_defaults)(tb);
@@ -184,8 +200,7 @@ void destroy() noexcept {
         if ((layout.flags & texture_flags_linear) != 0 && layout.stride != 0) {
             fn<TexBuilderStride>(s.procs.texture_builder_set_stride)(tb, static_cast<std::ptrdiff_t>(layout.stride));
         }
-        fn<TexBuilderStorage>(s.procs.texture_builder_set_storage)(
-            tb, s.pool.bytes.data(), static_cast<std::ptrdiff_t>(slot * index));
+        fn<TexBuilderStorage>(s.procs.texture_builder_set_storage)(tb, s.pools[index].bytes.data(), 0);
         s.own_ready[index] = fn<TexInitialize>(s.procs.texture_initialize)(s.own[index].bytes.data(), tb) != 0;
         if (!s.own_ready[index]) {
             g_failure = Failure::texture;
@@ -239,7 +254,7 @@ Failure last_failure() noexcept {
 
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
-    nvn::Texture* const*& textures, std::uint32_t& count) noexcept {
+    nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave) noexcept {
     State& s = g_state;
     g_failure = Failure::none;
     wanted = std::min(wanted, max_textures);
@@ -261,12 +276,30 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     // down to what x2 needs (three plus one generated).
     if (s.count == 0 || s.count > wanted || !same_layout(s.layout, layout)) {
         const std::uint32_t fewest = std::max(game_count + 1U, min_textures);
+        // The most that leave the build its memory; failing that, the fewest
+        // that could be made (the estimate is on the safe side, and the build
+        // then says memory is short, not that the window has too few
+        // textures).
+        std::uint32_t least = 0;
         bool made = false;
         for (std::uint32_t trying = wanted; trying >= fewest && !made; --trying) {
             destroy();
             s.procs = procs;
             s.layout = layout;
-            made = create(trying);
+            if (!create(trying)) {
+                continue;
+            }
+            least = trying;
+            made = !game_heap::ready() || game_heap::free_bytes() >= leave;
+        }
+        if (!made && least != 0) {
+            made = s.count == least;
+            if (!made) {
+                destroy();
+                s.procs = procs;
+                s.layout = layout;
+                made = create(least);
+            }
         }
         if (!made) {
             destroy();

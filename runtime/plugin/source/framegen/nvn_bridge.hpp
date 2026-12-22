@@ -80,7 +80,10 @@ public:
     // One generated frame (x2 only) and the real one when Mako scales it: x3
     // and x4's two more full-window images were 7 MiB at 720p never used.
     static constexpr std::uint32_t max_outputs = 2;
-    static constexpr std::uint32_t captures = 2;     // two, so they can be the chain's history
+    // One: the chain's history from the captures stays off (they are the
+    // whole window texture, wrong under a crop), so a second was never
+    // written or read: 8.3 MB at 1080p, 3.7 at 720p.
+    static constexpr std::uint32_t captures = 1;
     static constexpr std::uint32_t max_window_textures = 10;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
     static constexpr std::uint32_t nvn_format_bgrx8 = 154;

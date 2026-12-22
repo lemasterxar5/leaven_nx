@@ -76,11 +76,6 @@ struct Build {
 }
 
 // The generator's part of a build: Mako's image changes nothing in it.
-[[nodiscard]] bool same_generator(const Build& a, const Build& b) noexcept {
-    return a.width == b.width && a.height == b.height && a.generated == b.generated && a.flow == b.flow
-        && a.performance == b.performance && a.base_level == b.base_level && a.generate == b.generate;
-}
-
 // What one real frame does.
 struct Frame {
     nvn::Queue* queue{};
@@ -252,18 +247,30 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 
 // ---- the worker ---------------------------------------------------------
 
+// Whether the generator made serves this build: its size and settings, not
+// the last build's (a new window resets that, and a generator of the same
+// size was made again while the old one still held its 14 MB).
+[[nodiscard]] bool generator_serves(const Build& wanted) noexcept {
+    if (!g_gen) {
+        return false;
+    }
+    const GenConfig& config = g_gen->config();
+    return config.width == wanted.width && config.height == wanted.height
+        && config.generated_frames == wanted.generated && config.flow_denominator == wanted.flow
+        && config.performance == wanted.performance && config.sampler_base_level == wanted.base_level;
+}
+
 // What a build takes from the pool, from what it makes: an image as deko3d
 // lays it out, rows padded to its 128-row tiles and 64 KiB aligned (NVN's
 // pitch-linear ones are smaller). What is made already and kept is not
 // counted. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
-[[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::size_t window_pixels) noexcept {
-    const std::uint32_t window_width = g_map.textures[0].width;
+[[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height) noexcept {
     const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
         return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
     };
-    const auto image = [&](const std::size_t pixels) noexcept {
-        const std::size_t width = window_width != 0 ? window_width : 1U;
-        return image_of(width, (pixels + width - 1U) / width);
+    const auto image = [&]() noexcept {
+        return image_of(window_width, window_height);
     };
     std::size_t bytes = frame_margin;
     if (!g_gpu.valid()) {
@@ -273,12 +280,12 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     }
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
-        bytes += (NvnBridge::captures + outputs) * image(window_pixels);
+        bytes += (NvnBridge::captures + outputs) * image();
     }
-    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, g_map.textures[0].width, g_map.textures[0].height)) {
-        bytes += image(window_pixels);
+    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)) {
+        bytes += image();
     }
-    if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
+    if (wanted.generate && !generator_serves(wanted)) {
         const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
         bytes += (graph::history_image_count + wanted.generated) * image_of(wanted.width, wanted.height);
         graph::Config config;
@@ -294,6 +301,37 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         bytes += 1U << 20U;
     }
     return bytes;
+}
+
+// Whether the game draws into less than its window: Mako runs then only.
+[[nodiscard]] bool game_cropped() noexcept {
+    return g_game_crop.width > 0 && g_game_crop.height > 0
+        && (static_cast<std::uint32_t>(g_game_crop.width) < g_map.textures[0].width
+            || static_cast<std::uint32_t>(g_game_crop.height) < g_map.textures[0].height);
+}
+
+// The build a window of this size will want, as plan() makes it, for the
+// memory to leave it when the window's textures are made. The new window's
+// crop is not known yet: Mako is counted when the game drew into less than
+// the window it replaces (Sparking Zero draws all of both).
+[[nodiscard]] Build expected_build(const std::uint32_t width, const std::uint32_t height) noexcept {
+    Build wanted;
+    const bool docked = docked_now();
+    const protocol::UpscaleSettings& upscale = docked ? g_control.upscale_docked : g_control.upscale_handheld;
+    wanted.generate = g_control.enabled != 0;
+    wanted.upscale = g_control.enabled != 0 && game_cropped() && upscale.mode != protocol::UpscaleMode::off;
+    if (wanted.generate) {
+        const std::uint32_t max_height = policy::generator_max_height(
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
+        const policy::Extent extent = policy::generator_extent(policy::Extent{width, height}, max_height);
+        wanted.width = extent.width;
+        wanted.height = extent.height;
+        wanted.generated = 1;
+        wanted.flow = g_control.flow_denominator;
+        wanted.performance = g_control.preset == protocol::QualityPreset::performance;
+        wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+    }
+    return wanted;
 }
 
 [[nodiscard]] bool ensure_gpu() noexcept {
@@ -373,7 +411,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             return;
         }
     }
-    if (wanted.generate && (!g_gen || !same_generator(wanted, g_built))) {
+    if (wanted.generate && !generator_serves(wanted)) {
         g_gen.reset();
         auto gen = std::make_unique<FrameGen>();
         GenConfig config;
@@ -1430,7 +1468,38 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         link::set(protocol::diag_window_extend, 4U | (game_count << 8U));
         return false;
     }
-    const bool added = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count);
+    // The game's window made again at another size (docked, undocked): the
+    // bridge, Mako's image and the check's are the old window's size and
+    // serve the new one no more, and holding them while its textures were
+    // made left no room for those (Sparking Zero docked: 1080p textures,
+    // 27 MB of the 720p build still held, "too few window textures"). The
+    // generator stays when the new window gives it the same size. The GPU is
+    // done with them as with the window's own textures virtual_window frees
+    // here: the frames' fences covered the captures, and the game made the
+    // old window's textures go before it gave these.
+    const Build expected = expected_build(layout.width, layout.height);
+    const bool resized = g_bridge.valid() && (g_bridge.width() != layout.width || g_bridge.height() != layout.height);
+    const bool regenerate = g_gen != nullptr && !generator_serves(expected);
+    if (resized || regenerate) {
+        drain();
+        g_gpu.idle();
+        g_build_ok = false;
+        g_built = Build{};
+        g_check_block.reset();
+        g_check_input.reset();
+        g_check_bytes = 0;
+        g_upscaled.reset();
+        if (resized) {
+            g_bridge.destroy();
+        }
+        if (regenerate) {
+            g_gen.reset();
+        }
+    }
+    // As many textures as leave the build that follows its memory.
+    const std::size_t leave = build_bytes(expected, layout.width, layout.height);
+    const bool added
+        = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave);
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
             | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
@@ -1580,10 +1649,8 @@ bool planned(const nvn::Window* const window) noexcept {
     }
 
     const protocol::UpscaleSettings& upscale_settings = docked ? g_control.upscale_docked : g_control.upscale_handheld;
-    const bool cropped = g_game_crop.width > 0 && g_game_crop.height > 0
-        && (static_cast<std::uint32_t>(g_game_crop.width) < g_map.textures[0].width
-            || static_cast<std::uint32_t>(g_game_crop.height) < g_map.textures[0].height);
-    const bool upscale = g_control.enabled != 0 && cropped && upscale_settings.mode != protocol::UpscaleMode::off;
+    const bool upscale
+        = g_control.enabled != 0 && game_cropped() && upscale_settings.mode != protocol::UpscaleMode::off;
 
     // A change of dock, of mode or of focus drains first.
     if (g_active && (dock_changed || mode != g_mode || !in_focus())) {
@@ -1647,8 +1714,8 @@ bool planned(const nvn::Window* const window) noexcept {
             // The worker cannot take the game's memory itself: the present
             // thread sets enough aside first. reserve() takes nothing when
             // the pool already has it free.
-            const std::size_t pixels = std::size_t{g_map.textures[0].width} * g_map.textures[0].height;
-            const bool enough = game_heap::reserve(build_bytes(wanted, pixels));
+            const bool enough
+                = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
             if (!enough) {
                 // deko3d aborts the process when an allocation fails: no
@@ -1676,27 +1743,10 @@ bool planned(const nvn::Window* const window) noexcept {
         return false;
     }
 
-    // renut_lsfg_draw_into_history: NVN's capture copy writes straight into
-    // the history image when nothing scales or upscales in between.
-    // draw_into_history is left off: its history images are the captures,
-    // the whole window texture, right only while the crop is all of it, and
-    // a dynamic resolution changes the crop under a history already set.
-    constexpr bool history_from_captures = false;
-    if (history_from_captures && g_gen && !upscale && has(g_control.optimizations, protocol::opt_draw_into_history)
-        && g_draw_into_history == 0 && wanted.width == static_cast<std::uint32_t>(g_game_crop.width)
-        && wanted.height == static_cast<std::uint32_t>(g_game_crop.height) && g_game_crop.x == 0 && g_game_crop.y == 0
-        // The captures are the window's size (Batman: 1920x1080, the game in
-        // its 1280x720 corner, black around). As LSFG's history its passes
-        // sampled the whole image: the pyramid and the flow saw the picture
-        // at two thirds with black right and below (ghosting, doubled HUD,
-        // the dark band at the right edge). Only when they are the crop.
-        && g_bridge.width() == static_cast<std::uint32_t>(g_game_crop.width)
-        && g_bridge.height() == static_cast<std::uint32_t>(g_game_crop.height)) {
-        wait_idle();
-        if (g_gen->set_history(&g_bridge.capture(0), &g_bridge.capture(1))) {
-            g_draw_into_history = 1;
-        }
-    }
+    // renut_lsfg_draw_into_history stays off: its history images were the
+    // captures, the whole window texture, right only while the crop is all
+    // of it, and a dynamic resolution changes the crop under a history
+    // already set (the bridge keeps one capture since).
 
     if (!g_active && dock_settling) {
         return false;

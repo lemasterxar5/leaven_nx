@@ -20,6 +20,7 @@
 
 #include <lsfg/instrument/presentation.hpp>
 
+#include <cstddef>
 #include <cstdint>
 
 namespace lsfg::plugin::framegen::virtual_window {
@@ -47,10 +48,12 @@ enum class Failure : std::uint8_t {
 
 // From nvnWindowBuilderSetTextures. When the game gave fewer textures than
 // wanted, textures and count are set to the window's own, laid out as
-// layout, and true is returned; the builder then gets those.
+// layout, and true is returned; the builder then gets those. leave: what
+// the plugin's pool must keep free after them (the build that follows):
+// the most textures that leave it, else the most that could be made.
 [[nodiscard]] bool extend(const NvnProcs& procs, const nvn::WindowBuilder* builder, nvn::Texture* const* game,
     std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
-    nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
+    nvn::Texture* const*& textures, std::uint32_t& count, std::size_t leave = 0) noexcept;
 
 // From nvnWindowInitialize, once it returned.
 void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, bool initialized) noexcept;
