@@ -294,10 +294,6 @@ constexpr std::uint64_t steady_low_leave_ns = 32'800'000ULL;
 std::uint64_t g_present_lead_ns{4'000'000ULL};
 // The thread the game presents on: the frames run there.
 const void* g_present_thread{};
-// The game acquired from another thread: frames no longer wait in its
-// textures (can_defer), as a texture it is about to get could not have its
-// frame copied out first there.
-bool g_acquires_off_thread{};
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
 bool g_crop_owned{};
@@ -914,9 +910,8 @@ void present_captured(const Frame& frame, const std::uint32_t slot, const Shown 
 // Only the head moves on, and its presents go out before the next frame's
 // generation is submitted: the window shows the frames in order, and each
 // generation writes its own slot's outputs, so it never overwrites what the
-// presents before it still read. With one slot the next one waits uncopied
-// in the game's own texture (deferred) and is captured once it heads them.
-enum class Phase : std::uint8_t { captured, generating, deferred };
+// presents before it still read.
+enum class Phase : std::uint8_t { captured, generating };
 struct Pending {
     Phase phase{};
     Frame frame;
@@ -944,9 +939,8 @@ nvn::Queue* g_game_queue{};
     return (g_pending_valid ? 1U : 0U) + (g_queued_valid ? 1U : 0U);
 }
 
-// The frame's capture, into the slot after the last one used (free: make_room
-// or the head shown before it saw to that).
-[[nodiscard]] std::uint32_t capture_frame(const Frame& frame) noexcept {
+// The capture goes into the slot make_room() left free.
+void run_frame(const Frame& frame) noexcept {
     const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
     const std::uint32_t slot = g_next_slot % slots;
     g_next_slot = (slot + 1U) % slots;
@@ -963,45 +957,21 @@ nvn::Queue* g_game_queue{};
         g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(true, std::memory_order_release);
     }
     stage(11);
-    return slot;
-}
-
-// A frame that waited in the game's texture heads the frames in flight: the
-// frame before is shown, its slot free (its last reads, the real frame's
-// copy, are ahead on the same queue, and its generation is done).
-void capture_deferred_head() noexcept {
-    if (g_pending_valid && g_pending.phase == Phase::deferred) {
-        g_pending.capture = capture_frame(g_pending.frame);
-        g_pending.captured_ns = now_ns();
-        g_pending.phase = Phase::captured;
-    }
-}
-
-// The capture goes into the slot make_room() left free. Not waited for: the
-// copy is queued behind the game's whole frame, and waiting held the game's
-// thread up to 30 ms (all of the real frames over 40 ms). The generation goes
-// to the GPU once the copy is done, seen from the game's next NVN calls
-// (poll) or at its next present. With one slot and it taken, the frame waits
-// in the game's own texture instead (make_room let it through only where
-// that texture keeps it): copying it would have waited for the frame before
-// to be generated and shown, the game's present held meanwhile (Sifu docked
-// at 1080p, where a second slot does not fit: 21 ms of every 33).
-void run_frame(const Frame& frame) noexcept {
+    // Not waited for: the copy is queued behind the game's whole frame, and
+    // waiting held the game's thread up to 30 ms (all of the real frames
+    // over 40 ms). The generation goes to the GPU once the copy is done,
+    // seen from the game's next NVN calls (poll) or at its next present.
+    const Pending captured{Phase::captured, frame, false, false, false, slot, now_ns(), 0};
     if (!g_pending_valid && g_queued_valid) {
         g_pending = g_queued;
         g_queued_valid = false;
         g_pending_valid = true;
-        capture_deferred_head();
     }
-    const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
-    const Pending entry = in_flight() < slots
-        ? Pending{Phase::captured, frame, false, false, false, capture_frame(frame), now_ns(), 0}
-        : Pending{Phase::deferred, frame, false, false, false, 0, 0, 0};
     if (!g_pending_valid) {
-        g_pending = entry;
+        g_pending = captured;
         g_pending_valid = true;
     } else {
-        g_queued = entry;
+        g_queued = captured;
         g_queued_valid = true;
     }
 }
@@ -1229,7 +1199,6 @@ enum class Wait : std::uint8_t { none, head, all };
 bool g_advancing{};
 
 void advance_head(const bool block) noexcept {
-    capture_deferred_head();
     if (g_pending.phase == Phase::captured) {
         nvn::Sync* const sync = g_bridge.sync(g_pending.capture);
         const int state = g_chain.sync_wait(sync, 0);
@@ -1298,46 +1267,19 @@ void finish_frame() noexcept {
     advance(Wait::all);
 }
 
-// A frame may wait uncopied in the game's own texture (one slot, taken): a
-// virtual window's texture, which the game gets back only after two more
-// acquires (three textures at least, its acquires on the present thread, so
-// that one that would get it first can have it copied out: release_deferred).
-[[nodiscard]] bool can_defer(const Frame& frame) noexcept {
-    return frame.game >= 0 && g_texture_free_ready && virtual_window::game_texture_count() >= 3U
-        && !g_acquires_off_thread;
-}
-
 // Before a frame is captured: a slot free for it, the oldest frame shown
 // first when every slot is taken. With two slots the game's present waits
-// only when the frame before last is not shown yet; with one, the same with
-// the frame waiting in its texture (can_defer), else when any frame is.
-[[nodiscard]] bool make_room(const Frame& frame) noexcept {
+// only when the frame before last is not shown yet.
+[[nodiscard]] bool make_room() noexcept {
     advance(Wait::none);
     const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
-    const std::uint32_t room = slots == 1U && can_defer(frame) ? 2U : slots;
-    while (in_flight() >= room) {
+    while (in_flight() >= slots) {
         if (g_advancing) {
             return false;
         }
         advance(Wait::head);
     }
     return true;
-}
-
-// The game's acquire is about to get its texture: a frame waiting in it is
-// copied out first, the frame before it shown for the slot (on the present
-// thread, as presents must be). Each advance shows the head, so this ends.
-void release_deferred(const int texture) noexcept {
-    if (texture < 0) {
-        return;
-    }
-    const auto waiting = [texture]() noexcept {
-        return (g_pending_valid && g_pending.phase == Phase::deferred && g_pending.frame.game == texture)
-            || (g_queued_valid && g_queued.phase == Phase::deferred && g_queued.frame.game == texture);
-    };
-    while (waiting() && !g_advancing) {
-        advance(Wait::head);
-    }
 }
 
 void finish_frame_body() noexcept {
@@ -2560,8 +2502,6 @@ void note_arrival() noexcept {
         bump(g_timing.heads[0]);
     } else if (g_pending.phase == Phase::generating) {
         bump(g_gpu.current_done() ? g_timing.heads[2] : g_timing.heads[1]);
-    } else if (g_pending.phase == Phase::deferred) {
-        bump(g_timing.captures[1]);
     } else {
         const int state = g_chain.sync_wait(g_bridge.sync(g_pending.capture), 0);
         bump(state == 0 || state == 1 ? g_timing.captures[0] : g_timing.captures[1]);
@@ -2734,7 +2674,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     }
     // A slot for this frame: with two, the last frame's generation may stay
     // on the GPU while the game goes on to its next frame.
-    if (!make_room(frame)) {
+    if (!make_room()) {
         g_owns_window = false;
         present_game(frame);
         return;
@@ -2753,11 +2693,6 @@ bool owns_acquire(const nvn::Window* const window) noexcept {
 
 int acquire_for_game(nvn::Sync* const sync) noexcept {
     poll();
-    if (armGetTls() != g_present_thread) {
-        g_acquires_off_thread = true;
-    } else {
-        release_deferred(virtual_window::next_virtual());
-    }
     const int game = virtual_window::acquire_virtual();
     if (game < 0) {
         return -1;
