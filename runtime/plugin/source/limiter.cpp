@@ -229,6 +229,12 @@ void report_presented(const std::uint32_t fps_millis) noexcept {
     write(offset_plugin_active, 1);
 }
 
+void mark_active() noexcept {
+    if (g_block != nullptr) {
+        write(offset_plugin_active, 1);
+    }
+}
+
 std::uint32_t presented_fps() noexcept {
     static_cast<void>(attach());
     return g_block != nullptr ? read(offset_fps) : 0U;

@@ -56,6 +56,8 @@ AlignedAlloc g_aligned{};
 std::atomic<bool> g_ready{false};
 // The game's aligned_alloc ends the game when it has nothing to give.
 bool g_aligned_aborts{};
+// It is the game's own, not nnSdk's.
+bool g_aligned_own{};
 
 // Pokemon Sword's aligned_alloc, its own in main.nss, asserts when it cannot
 // give what is asked (OnAssertionFailure from aligned_alloc+0x38, under
@@ -74,18 +76,11 @@ constexpr std::array<const char*, 6> abort_symbols{
 };
 
 [[nodiscard]] bool aborts_when_empty(const std::uintptr_t aligned) noexcept {
-    std::uintptr_t sdk = 0;
-    std::size_t sdk_size = 0;
-    const auto inside = reinterpret_cast<std::uintptr_t>(
-        symbols::function("_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mii"));
-    if (!symbols::executable(inside, &sdk, &sdk_size) || (aligned >= sdk && aligned < sdk + sdk_size)) {
-        return false;
-    }
     std::array<std::uintptr_t, abort_symbols.size()> targets{};
     for (std::size_t index = 0; index < abort_symbols.size(); ++index) {
         targets[index] = reinterpret_cast<std::uintptr_t>(symbols::function(abort_symbols[index]));
     }
-    return symbols::calls_any(aligned, aborts_window, targets.data(), targets.size());
+    return symbols::calls_any(aligned, aborts_window, targets.data(), abort_symbols.data(), targets.size());
 }
 
 // What the arena handed out before the pool took over: freeing or growing
@@ -296,7 +291,8 @@ bool resolve() noexcept {
     g_malloc = reinterpret_cast<Malloc>(symbols::function("malloc"));
     g_free = reinterpret_cast<Free>(symbols::function("free"));
     g_aligned = reinterpret_cast<AlignedAlloc>(symbols::function("aligned_alloc"));
-    g_aligned_aborts = g_aligned != nullptr && aborts_when_empty(reinterpret_cast<std::uintptr_t>(g_aligned));
+    g_aligned_own = g_aligned != nullptr && !symbols::in_module(reinterpret_cast<std::uintptr_t>(g_aligned), "nnSdk");
+    g_aligned_aborts = g_aligned_own && aborts_when_empty(reinterpret_cast<std::uintptr_t>(g_aligned));
     return g_malloc != nullptr && g_free != nullptr && g_aligned != nullptr;
 }
 
@@ -342,6 +338,10 @@ void donate(void* const memory, const std::size_t size) noexcept {
     if (g_chunks == max_chunks) {
         return;
     }
+    // With memory set aside, a game's own allocator is not asked for more,
+    // seen to abort or not: Pokemon Sword's was missed twice, and ended the
+    // game when the generator went to 900 lines.
+    g_aligned_aborts = g_aligned_aborts || g_aligned_own;
     ++g_chunks;
     g_total_bytes += size & ~(granule - 1);
     auto* const block = static_cast<Block*>(memory);

@@ -133,6 +133,9 @@ void test_generator() {
     require(policy::generator_max_height(false, 0, 540, 720) == 540, "handheld height applies");
     require(policy::generator_max_height(true, 200, 0, 720) == 720, "out-of-range height is ignored");
     require(policy::generator_max_height(true, 1080, 0, 720) == 1080, "docked 1080 applies");
+    require(policy::generator_max_height(true, 480, 0, 720, 4) == 512, "480 lines are too few for a flow of 1/4");
+    require(policy::generator_max_height(true, 540, 0, 720, 4) == 540, "540 lines do for a flow of 1/4");
+    require(policy::generator_max_height(true, 360, 0, 720, 2) == 360, "360 lines do for a flow of 1/2");
 
     const policy::Extent docked = policy::generator_extent({1920, 1080}, 720);
     require(docked == policy::Extent{1280, 720}, "docked 1080p generates at 1280x720");
@@ -290,6 +293,28 @@ void test_x2_pace() {
     }
 }
 
+// A game that could do 30 again, held at 50 ms a frame by a pair of 2 + 1,
+// with a late frame now and then: the display's hold is not its own time.
+void test_pace_after_a_slow_moment() {
+    policy::Pacing whole;
+    policy::Pacing own;
+    std::uint64_t at = 1'000'000ULL;
+    for (int frame = 0; frame < 120; ++frame) {
+        const std::uint64_t held = 24'000'000ULL;
+        at += frame % 8 == 7 ? 66'667'000ULL : 50'000'000ULL;
+        static_cast<void>(whole.on_real(at));
+        static_cast<void>(own.on_real(at, held));
+    }
+    require(policy::x2_pace(static_cast<std::uint64_t>(whole.average_ns()), 60, 0) == policy::X2Pace{2, 1},
+        "the whole period keeps the pace that made it");
+    require(policy::x2_pace(static_cast<std::uint64_t>(own.average_ns()), 60, 0) == policy::X2Pace{1, 1},
+        "the game's own time gives the pace back");
+    policy::Pacing none;
+    static_cast<void>(none.on_real(1'000'000ULL));
+    static_cast<void>(none.on_real(2'000'000ULL, 5'000'000ULL));
+    require(none.average_ns() == 0.0, "held longer than the gap: nothing left, not a huge time");
+}
+
 void test_cache_directories() {
     const auto dirs = policy::cache_directories(true);
     require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
@@ -300,7 +325,13 @@ void test_cache_directories() {
 void test_protocol_v3() {
     lsfg::protocol::ControlBlock control{};
     lsfg::protocol::initialize(control);
-    require(lsfg::protocol::abi_version == 4, "protocol bumped to 4");
+    require(lsfg::protocol::abi_version == 5, "protocol bumped to 5");
+    const auto second = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({30, 29, 2, 50, 68}));
+    require(second.reals == 30 && second.generated == 29 && second.late == 2 && second.longest_ms == 50
+            && second.delay_ms == 68, "a second's word gives back what went in");
+    const auto most = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({900, 900, 900, 900, 900}));
+    require(most.reals == 63 && most.generated == 63 && most.late == 31 && most.longest_ms == 254
+            && most.delay_ms == 255, "a value too large stays in its own bits");
     require(lsfg::succeeded(lsfg::protocol::validate(control)), "defaults are valid");
     require(control.optimizations == lsfg::protocol::default_optimizations, "renut's optimisations on by default");
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
@@ -336,6 +367,7 @@ int main() {
     test_generator();
     test_pacing();
     test_x2_pace();
+    test_pace_after_a_slow_moment();
     test_steady_pace();
     test_cache_directories();
     test_protocol_v3();

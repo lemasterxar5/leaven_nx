@@ -19,7 +19,7 @@ namespace lsfg::protocol {
 // and Display Sync.
 // 4: the diagnostic block grows by 16 counters (where a real frame's time
 // goes, diag_t_*).
-inline constexpr std::uint32_t abi_version = 4;
+inline constexpr std::uint32_t abi_version = 5;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -422,9 +422,32 @@ enum DiagCounter : std::uint32_t {
     diag_t_layout,
     diag_t_steady,
     diag_t_steady_pairs,
-    diag_count_ = 84,
+    // The last seconds of generation, a word each (pack_second), written
+    // round: a drop is over by the time the overlay is open. history_seconds
+    // counts all those written, so the last is at (it - 1) % history_length.
+    diag_history_seconds,
+    diag_history,
+    diag_count_ = diag_history + 61,  // even: the blocks are 8 bytes aligned
 };
-static_assert(diag_t_steady_pairs < diag_count_);
+inline constexpr std::uint32_t history_length = 60;
+static_assert(diag_history + history_length <= diag_count_);
+
+struct Second {
+    std::uint32_t reals{};       // the game's presents
+    std::uint32_t generated{};   // generated frames shown
+    std::uint32_t late{};        // pairs that missed their refresh
+    std::uint32_t longest_ms{};  // the longest between two real frames
+    std::uint32_t delay_ms{};    // the longest from the game's present to its pair's
+};
+// 6, 6 and 5 bits, the longest in 2 ms units in 7, the delay in 8.
+[[nodiscard]] constexpr std::uint32_t pack_second(const Second& second) noexcept {
+    const auto most = [](const std::uint32_t value, const std::uint32_t limit) { return value < limit ? value : limit; };
+    return most(second.reals, 63) | (most(second.generated, 63) << 6U) | (most(second.late, 31) << 12U)
+        | (most(second.longest_ms / 2U, 127) << 17U) | (most(second.delay_ms, 255) << 24U);
+}
+[[nodiscard]] constexpr Second unpack_second(const std::uint32_t word) noexcept {
+    return {word & 63U, (word >> 6U) & 63U, (word >> 12U) & 31U, ((word >> 17U) & 127U) * 2U, word >> 24U};
+}
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};
@@ -441,7 +464,8 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 664);
+static_assert(diag_count_ % 2 == 0);
+static_assert(sizeof(LinkBlock) == 328 + diag_count_ * 4);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

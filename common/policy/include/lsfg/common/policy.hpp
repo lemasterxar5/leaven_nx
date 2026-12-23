@@ -123,12 +123,15 @@ struct Extent {
 };
 
 // renut's GeneratorMaxHeight: the console mode's own height when it holds one
-// (360-1080), else max_height; always within 360-1080.
+// (360-1080), else max_height; always within 360-1080, and no less than the
+// chain can run at: it halves the flow's image seven times, so below 128
+// lines of flow (512 at 1/4) an image comes out empty.
 [[nodiscard]] std::uint32_t generator_max_height(
     bool docked,
     std::uint32_t height_docked,
     std::uint32_t height_handheld,
-    std::uint32_t max_height) noexcept;
+    std::uint32_t max_height,
+    std::uint32_t flow_denominator = 1) noexcept;
 
 // The generator works at the output up to max_height lines; above, at that
 // height with an even width in proportion (docked 1080p: 1280x720).
@@ -139,7 +142,8 @@ struct Extent {
 class Pacing {
 public:
     // Returns true when the gap since the last real frame restarts history.
-    bool on_real(std::uint64_t now_ns) noexcept;
+    // held_ns: of that gap, what the display held the game (0: count it all).
+    bool on_real(std::uint64_t now_ns, std::uint64_t held_ns = 0) noexcept;
 
     // The time each image stays on screen: the real interval (or the base's
     // interval when the limiter holds it longer) over generated + 1.

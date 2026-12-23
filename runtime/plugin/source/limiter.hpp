@@ -45,6 +45,8 @@ void release(bool docked) noexcept;
 // The real frames per second, into NX-FPS's block (FPS, FPSavg, pluginActive)
 // while NX-FPS cannot count it.
 void report_presented(std::uint32_t fps_millis) noexcept;
+// Only the mark that says frames are being counted (pluginActive).
+void mark_active() noexcept;
 
 // NX-FPS's own count of the frames reaching the display.
 [[nodiscard]] std::uint32_t presented_fps() noexcept;

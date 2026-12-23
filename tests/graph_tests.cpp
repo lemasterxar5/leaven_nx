@@ -4,6 +4,7 @@
 #include <lsfg/common/image_graph.hpp>
 #include <lsfg/common/shader_set.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -199,9 +200,32 @@ void test_constant_buffer_places_the_frame_midway() {
     require(second.timestamp == 0.5F, "the middle of three generated frames sits at the midpoint");
 }
 
+// policy::generator_max_height's floors: the least lines each flow runs at.
+void test_no_image_comes_out_empty() {
+    const auto smallest = [](const std::uint32_t flow, const std::uint32_t width, const std::uint32_t height) {
+        lsfg::graph::Config config{};
+        config.performance = true;
+        config.flow_denominator = flow;
+        lsfg::graph::Graph graph;
+        require(lsfg::succeeded(lsfg::graph::build(config, graph)), "the graph builds");
+        const lsfg::graph::Extent output{width, height};
+        const lsfg::graph::Extent reduced = lsfg::graph::flow_extent(config, output);
+        std::uint32_t least = height;
+        for (const auto& image : graph.images) {
+            const lsfg::graph::Extent extent = lsfg::graph::evaluate(image, output, reduced);
+            least = std::min({least, extent.width, extent.height});
+        }
+        return least;
+    };
+    require(smallest(4, 852, 480) == 0, "480 lines at 1/4 leave an image empty");
+    require(smallest(4, 910, 512) > 0, "512 lines at 1/4 leave none");
+    require(smallest(2, 640, 360) > 0, "360 lines at 1/2 leave none");
+}
+
 } // namespace
 
 int main() {
+    test_no_image_comes_out_empty();
     test_configuration_is_checked();
     test_dispatch_count();
     test_performance_preset_is_smaller();
