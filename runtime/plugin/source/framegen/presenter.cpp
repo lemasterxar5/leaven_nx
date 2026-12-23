@@ -284,6 +284,11 @@ std::uint64_t g_pair_due_ns{};
 std::uint64_t g_present_content_ns{};
 std::uint64_t g_last_real_ns{};
 bool g_steady_holding{};
+// The game under 30 real (x2 under 60), what the steady pace is for: from
+// 29 down, back off from 30.5 up, so a game at 30 does not flap.
+bool g_steady_low{};
+constexpr std::uint64_t steady_low_enter_ns = 34'500'000ULL;
+constexpr std::uint64_t steady_low_leave_ns = 32'800'000ULL;
 // From a generation's submit to its pair's presents (an average): where the
 // generated frame's timestamp expects them.
 std::uint64_t g_present_lead_ns{4'000'000ULL};
@@ -971,10 +976,10 @@ void run_frame(const Frame& frame) noexcept {
     }
 }
 
-// Whether a frame runs the steady pace: generated and shown, with the pace
-// not set as ready.
+// Whether a frame runs the steady pace: generated and shown, the game under
+// 30 real, with the pace not set as ready.
 [[nodiscard]] bool steady_pace(const Frame& frame) noexcept {
-    return g_control.pace_as_ready == 0 && frame.generate && frame.show_generated;
+    return g_control.pace_as_ready == 0 && frame.generate && frame.show_generated && g_steady_low;
 }
 
 // The generated frame's timestamp under the steady pace: where its middle on
@@ -1467,6 +1472,11 @@ void finish_frame_body() noexcept {
                 g_present_lead_ns = (g_present_lead_ns * 7U + (at - generating_ns)) / 8U;
             }
             const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
+            if (period > steady_low_enter_ns) {
+                g_steady_low = true;
+            } else if (period < steady_low_leave_ns) {
+                g_steady_low = false;
+            }
             g_steady_holding = steady_pace(frame) && game_ns != 0
                 && policy::SteadyPace::has_room(period, static_cast<std::uint32_t>(std::max(g_pace_generated, 1)),
                     static_cast<std::uint32_t>(std::max(g_pace_real, 1)), g_refresh_ns);
