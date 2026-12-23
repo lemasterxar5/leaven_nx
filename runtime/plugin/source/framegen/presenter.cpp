@@ -92,9 +92,21 @@ struct Build {
 // one frame showed the two the same bytes on the console (generate_frame's
 // check); before that, and if they ever differ, the copy stays.
 enum class MakoStore : std::uint8_t { copy, rgba, bgr };
-enum class MakoDirect : std::uint8_t { unknown, same, differs };
-std::atomic<MakoDirect> g_mako_direct[2]{};  // by way: rgba, bgr
-[[nodiscard]] std::atomic<MakoDirect>& mako_direct(const MakoStore store) noexcept {
+// How a store's check against the copy or draw it replaces went: not run
+// yet, the same bytes (used since), or not (never used).
+enum class DirectCheck : std::uint8_t { unknown, same, differs };
+std::atomic<DirectCheck> g_mako_direct[2]{};  // by way: rgba, bgr
+// renut_lsfg_direct_out under the bridge (opt_direct_out): LSFG's generate
+// pass stores the generated frame into its output itself when the draw
+// after the chain is a copy: an RGBA8 window (the pass packs R, G, B, A in
+// that order; a BGRX8 or BGRA8 output reads them in another), the generator
+// at the window's size and the frame showing all of it. The draw read and
+// wrote every texel at the same place (7 MB a generated frame at 720p).
+// Once one frame showed the two the same bytes on the console
+// (generate_frame's check); before that, and if they ever differ, the draw
+// stays.
+std::atomic<DirectCheck> g_lsfg_direct{};
+[[nodiscard]] std::atomic<DirectCheck>& mako_direct(const MakoStore store) noexcept {
     return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
 }
 // GPU timestamps around the whole list (0 to 3: Mako and the chain).
@@ -111,7 +123,7 @@ constexpr std::uint32_t mako_check_row_step = 8;
 // window's output takes the store in another order than the image's).
 [[nodiscard]] bool mako_alone_direct(const Build& wanted, const std::uint32_t format) noexcept {
     return wanted.upscale && !wanted.generate && wanted.mako_direct && NvnBridge::rgba8_format(format)
-        && mako_direct(MakoStore::rgba).load(std::memory_order_relaxed) == MakoDirect::same;
+        && mako_direct(MakoStore::rgba).load(std::memory_order_relaxed) == DirectCheck::same;
 }
 
 // The generator's part of a build: Mako's image changes nothing in it.
@@ -360,6 +372,8 @@ std::atomic<std::uint32_t> g_gen_time_max_us{};
 std::atomic<std::uint32_t> g_upscale_time_us{};
 // Whether the last frame's Mako stored the real frame's output itself.
 std::atomic<bool> g_mako_output{};
+// Whether LSFG stored the last generated frame shown itself (no draw).
+std::atomic<bool> g_lsfg_output{};
 std::atomic<std::uint64_t> g_missed{};
 // Generated frames presented, and the game thread's last look at the count.
 std::atomic<std::uint64_t> g_generated_presents{};
@@ -370,6 +384,16 @@ std::uint32_t g_generated_milli{};
 std::unique_ptr<Block> g_check_block;
 std::uint32_t g_check_bytes{};
 std::unique_ptr<OwnImage> g_check_input;
+// LSFG's check (g_lsfg_direct): the draw its store replaces goes into an
+// image laid out as the generated frame's output (init_like_output), in
+// memory of its own, CPU uncached as the pool is (3.5 MiB at 720p): made
+// for the check, dropped once it ran.
+struct LsfgTwin {
+    Block memory;
+    DkImageLayout layout{};
+    DkImage image{};
+};
+std::unique_ptr<LsfgTwin> g_lsfg_twin;
 std::atomic<std::uint32_t> g_checks{};
 std::atomic<std::uint32_t> g_check_failures{};
 std::uint64_t g_next_check_ns{};
@@ -643,10 +667,11 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
-    // The check's images were the last check's: made again when one runs.
+    // The checks' images were the last checks': made again when one runs.
     g_check_block.reset();
     g_check_input.reset();
     g_check_bytes = 0;
+    g_lsfg_twin.reset();
     if (wanted.generate && wanted.generated > 1U) {
         g_failure = "x2 only: more generated frames than the bridge has outputs";
         return;
@@ -692,6 +717,21 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     }
     if (!wanted.generate) {
         g_gen.reset();
+    }
+    // renut_lsfg_direct_out: where LSFG's generate pass may store, each
+    // slot's generated-frame output (generate_frame decides each frame):
+    // an RGBA8 window's at the generator's size only, and none otherwise, so
+    // no descriptor of the chain points into a bridge made before this one.
+    if (g_gen) {
+        std::array<std::array<const DkImage*, 3>, FrameGen::slots> outputs{};
+        if (g_bridge.outputs_rgba8() && g_gen->config().width == g_bridge.width()
+            && g_gen->config().height == g_bridge.height()) {
+            for (std::uint32_t slot = 0; slot < FrameGen::slots; ++slot) {
+                // A one-slot bridge's for both: only slot 0 is used then.
+                outputs[slot][0] = &g_bridge.output(std::min(slot, g_bridge.slots() - 1U), 0);
+            }
+        }
+        static_cast<void>(g_gen->set_outputs(outputs));
     }
     g_built = wanted;
     // The sync for acquiring window textures, made here, on the worker, not
@@ -903,6 +943,25 @@ void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t widt
     return true;
 }
 
+[[nodiscard]] bool prepare_lsfg_check() noexcept {
+    if (g_lsfg_twin) {
+        return true;
+    }
+    const std::uint32_t bytes = g_bridge.output_bytes();
+    // deko3d aborts on a failed allocation: no check without the memory.
+    if (bytes == 0 || (game_heap::ready() && game_heap::free_bytes() < std::size_t{bytes} + frame_margin)) {
+        return false;
+    }
+    auto twin = std::make_unique<LsfgTwin>();
+    if (!twin->memory.create(g_gpu.device(), bytes,
+            DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image)
+        || !g_bridge.init_like_output(twin->layout, twin->image, twin->memory.handle())) {
+        return false;
+    }
+    g_lsfg_twin = std::move(twin);
+    return true;
+}
+
 [[nodiscard]] bool same_bytes(const std::uint8_t* const a, const std::uint8_t* const b, const std::size_t size) noexcept {
     return std::memcmp(a, b, size) == 0;
 }
@@ -1004,6 +1063,7 @@ struct Pending {
     std::uint64_t generating_ns{};
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
     MakoStore mako_check{};       // Mako's own store against the copy (generate_frame), by way
+    bool lsfg_check{};            // LSFG's own store against the draw (generate_frame)
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1122,17 +1182,17 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // stores only there (mako_alone_direct).
     const MakoStore store = frame.upscale ? mako_store(opts) : MakoStore::copy;
     // (The copy as if it differed: neither checked nor used.)
-    const MakoDirect direct
-        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : MakoDirect::differs;
+    const DirectCheck direct
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : DirectCheck::differs;
     // Until one frame showed it, the first frame whose generated frame is not
     // drawn (the history not ready yet, or Mako alone) checks it: Mako stores
     // into the real frame's output, the copy of its image goes as before into
     // the generated output, free in this list, that copy is shown, and the
     // CPU compares the two once the GPU is done (finish_frame_body).
-    const bool mako_check = direct == MakoDirect::unknown && !frame.check
+    const bool mako_check = direct == DirectCheck::unknown && !frame.check
         && (gen == nullptr || !(gen->ready_after_advance() && frame.show_generated)) && (into_input || g_upscaled);
     const DkImage* const mako_output
-        = direct == MakoDirect::same || mako_check ? &g_bridge.output_store(capture, real_output) : nullptr;
+        = direct == DirectCheck::same || mako_check ? &g_bridge.output_store(capture, real_output) : nullptr;
     const bool mako_alone = mako_output != nullptr && gen == nullptr && store == MakoStore::rgba && !mako_check;
     g_mako_output.store(mako_output != nullptr && !mako_check, std::memory_order_relaxed);
     if (frame.upscale && !into_input && !mako_alone && !g_upscaled) {
@@ -1184,9 +1244,15 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         before = Before::tables;
     }
 
+    // The generated frame's size in its output: the window's with Mako, the
+    // game's crop without (the window shows only that rectangle).
+    const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
+    const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
     bool shown = false;
     bool checking = false;
     bool checked_input = false;
+    bool lsfg_direct = false;
+    bool lsfg_check = false;
     float timestamp = 0.5F;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
@@ -1215,6 +1281,22 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // prepass only, in its own waves, when the graph shows the next
         // frames get from it what they would from the whole chain.
         record.prepass_only = !will_show && !frame.check && gen->has_prepass_order();
+        // renut_lsfg_direct_out (g_lsfg_direct): the generate pass stores the
+        // frame to be drawn into its output itself, and the draw goes. Until
+        // one frame showed it, the first such frame checks it: the pass
+        // stores into the output, runs once more into the chain's own image,
+        // and that is drawn as every frame before into an image laid out as
+        // the output; the CPU compares the two once the GPU is done
+        // (finish_frame_body). Not in Mako's check (the generated output
+        // holds its copy) nor in renut_lsfg_check (it reads the chain's image).
+        const DirectCheck lsfg_state = g_lsfg_direct.load(std::memory_order_relaxed);
+        const bool lsfg_fits = will_show && !mako_check && !frame.check && lsfg_state != DirectCheck::differs
+            && has(opts, protocol::opt_direct_out) && gen->direct_outputs() && g_bridge.outputs_rgba8()
+            && config.width == width && config.height == height && out_width == width && out_height == height;
+        lsfg_check = lsfg_fits && lsfg_state == DirectCheck::unknown && gen->generate_last() && prepare_lsfg_check();
+        lsfg_direct = lsfg_fits && (lsfg_state == DirectCheck::same || lsfg_check);
+        record.direct_slot = lsfg_direct ? static_cast<int>(capture) : -1;
+        const std::uint32_t phase = gen->phase();
         gen->begin(commands, before);
         // The steady pace's timestamp, pushed before the chain reads it; the
         // pace as ready puts the chain's own back.
@@ -1223,7 +1305,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
             gen->push_timestamp(commands, 0, timestamp);
         }
         g_gpu.tables_replaced();
-        gen->dispatches(commands, gen->phase(), record);
+        gen->dispatches(commands, phase, record);
         // renut_lsfg_check: the phase once more as the graph's order gives it,
         // with every barrier and flush. The chain's only state from frame to
         // frame is in images this run rewrites with the same texels, so the two
@@ -1254,20 +1336,29 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         g_history_valid.store(valid, std::memory_order_relaxed);
         if (valid && frame.show_generated && !record.prepass_only && !mako_check) {
             // renut_lsfg_present_light_barrier (646): the chain done and the
-            // texture cache invalidated, the tables left as they are.
+            // texture cache invalidated, the tables left as they are. With
+            // LSFG's own store nothing is drawn: the chain's last timestamp
+            // waits behind this barrier.
             gen->end_for_present(commands);
             // The check's input draw bound the runtime's tables again.
             const bool chain_tables = !checked_input;
-            for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
+            const Rect from{0, 0, config.width, config.height};
+            if (lsfg_check) {
+                // LSFG's check: the generate pass once more, into the chain's
+                // own image (the output holds its store), then that drawn as
+                // every frame before, into the image laid out as the output.
+                static_cast<void>(gen->generate_again(commands, phase, -1));
+                gen->end_for_present(commands);
+                g_gpu.draw_bound(commands, gen->present_texture(0), from, config.width, config.height,
+                    g_lsfg_twin->image, out_width, out_height);
+            }
+            for (std::uint32_t index = 0; index < gen->generated_count() && !lsfg_direct; ++index) {
                 // Into the game's crop, as the real frame is: the window
                 // shows only that rectangle.
                 // Drawn, not blitted: the 2D engine's writes into the
                 // pitch-linear outputs never showed (the real one read the
                 // same texel in every scene). Sampled from the chain's own
                 // tables: the same view and sampler the runtime's held.
-                const Rect from{0, 0, config.width, config.height};
-                const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
-                const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
                 if (chain_tables) {
                     g_gpu.draw_bound(commands, gen->present_texture(index), from, config.width, config.height,
                         g_bridge.output(capture, index), out_width, out_height);
@@ -1276,6 +1367,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                         g_bridge.output(capture, index), out_width, out_height);
                 }
             }
+            g_lsfg_output.store(lsfg_direct && !lsfg_check, std::memory_order_relaxed);
             shown = true;
         } else if (!checking && frame.upscale && into_input && mako_output == nullptr) {
             // Mako's image is the chain's input, and the blit below reads it.
@@ -1303,7 +1395,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     g_gpu.submit(false);
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
-            mako_check ? store : MakoStore::copy};
+            mako_check ? store : MakoStore::copy, lsfg_check};
     g_pending_valid = true;
 }
 
@@ -1441,6 +1533,7 @@ void finish_frame_body() noexcept {
     const std::uint64_t generating_ns = g_pending.generating_ns;
     const float timestamp = g_pending.timestamp;
     const MakoStore mako_check = g_pending.mako_check;
+    const bool lsfg_check = g_pending.lsfg_check;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1499,6 +1592,20 @@ void finish_frame_body() noexcept {
         g_checks.fetch_add(1, std::memory_order_relaxed);
         if (!same) {
             g_check_failures.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    // LSFG's check (generate_frame): its store into the generated frame's
+    // output against the draw into the image laid out as it. The same: used
+    // from now on, and this frame shows it. Not: never used, and this frame
+    // shows the real one alone (the output holds the store). A frame the GPU
+    // did not finish checks nothing and keeps the image: a later one checks.
+    if (lsfg_check && !late && g_lsfg_twin) {
+        const bool same = g_bridge.output_same_as(
+            capture, 0, g_lsfg_twin->memory.cpu(), mako_check_row_step, g_bridge.shown_bytes());
+        g_lsfg_direct.store(same ? DirectCheck::same : DirectCheck::differs, std::memory_order_relaxed);
+        g_lsfg_twin.reset();
+        if (!same) {
+            shown = false;
         }
     }
     if (frame.upscale && !late) {
@@ -1716,7 +1823,7 @@ void finish_frame_body() noexcept {
             if (!late) {
                 const bool same
                     = g_bridge.outputs_same(capture, 0, real_output, mako_check_row_step, g_bridge.shown_bytes());
-                mako_direct(mako_check).store(same ? MakoDirect::same : MakoDirect::differs, std::memory_order_relaxed);
+                mako_direct(mako_check).store(same ? DirectCheck::same : DirectCheck::differs, std::memory_order_relaxed);
             }
         }
         int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
@@ -2073,14 +2180,19 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
     // The way Mako's store takes with this window, and how its check went.
     const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
-    const MakoDirect checked
-        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : MakoDirect::unknown;
+    const DirectCheck checked
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : DirectCheck::unknown;
+    const DirectCheck lsfg_checked = g_lsfg_direct.load(std::memory_order_relaxed);
+    const bool lsfg_output = mode != GenerationMode::off && g_lsfg_output.load(std::memory_order_relaxed);
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
         | (upscale && g_mako_output.load(std::memory_order_relaxed) ? protocol::status_mako_output : 0U)
         | (store == MakoStore::bgr ? protocol::status_mako_bgr : 0U)
-        | (checked == MakoDirect::same ? protocol::status_mako_checked : 0U)
-        | (checked == MakoDirect::differs ? protocol::status_mako_check_failed : 0U)
+        | (checked == DirectCheck::same ? protocol::status_mako_checked : 0U)
+        | (checked == DirectCheck::differs ? protocol::status_mako_check_failed : 0U)
+        | (lsfg_output ? protocol::status_lsfg_output : 0U)
+        | (lsfg_checked == DirectCheck::same ? protocol::status_lsfg_checked : 0U)
+        | (lsfg_checked == DirectCheck::differs ? protocol::status_lsfg_check_failed : 0U)
         | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
                   && (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).fp16 != 0 && g_gpu.fp16_available()
               ? protocol::status_mako_fp16
@@ -2096,13 +2208,17 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.reserve_needed_mb = static_cast<std::uint16_t>(g_reserve_needed_mb.load(std::memory_order_relaxed));
     status.barriers_per_frame = g_gen ? static_cast<std::uint16_t>(g_gen->barriers_per_frame(has(g_control.optimizations, protocol::opt_waves))) : 0;
     status.upscale_time_us = g_upscale_time_us.load();
-    // Under the NVN bridge the real frame is presented in place, so direct
-    // out, real from history and draw into slot have nothing to remove.
-    constexpr std::uint32_t inherent = protocol::opt_direct_out | protocol::opt_real_from_history
+    // Under the NVN bridge the real frame is presented in place, so real
+    // from history and draw into slot have nothing to remove; direct out
+    // counts while LSFG's own store is used.
+    constexpr std::uint32_t inherent = protocol::opt_real_from_history
         | protocol::opt_scale_at_present | protocol::opt_draw_into_slot | protocol::opt_one_flush
         | protocol::opt_skip_l2_flush | protocol::opt_one_closing_barrier | protocol::opt_present_light_barrier
         | protocol::opt_skip_unshown;
     status.active_optimizations = g_control.optimizations & ~inherent;
+    if (!lsfg_output) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_direct_out);
+    }
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
     }

@@ -254,9 +254,62 @@ void check_chain(const bool performance, const std::uint32_t generated, const st
     }
 }
 
+// renut_lsfg_direct_out's check runs the generate passes again after the
+// chain: every x2 chain must end with them, and they alone store the
+// generated frame.
+void check_generate_tail(const bool performance, const std::uint32_t flow) {
+    graph::Config config;
+    config.performance = performance;
+    config.generated_frames = 1;
+    config.flow_denominator = flow;
+    const std::string name = std::string(performance ? "performance" : "quality") + " x2 flow 1/" + std::to_string(flow);
+    graph::Graph g;
+    lsfg::backend::Schedule schedule;
+    if (!lsfg::succeeded(graph::build(config, g)) || !lsfg::succeeded(lsfg::backend::schedule(g, schedule))
+        || schedule.cycle == 0) {
+        fail(name + ": no graph");
+        return;
+    }
+    for (std::uint32_t phase = 0; phase < schedule.cycle; ++phase) {
+        std::uint32_t first = 0;
+        if (!order::generate_tail(g, phase, first)) {
+            fail(name + ": phase " + std::to_string(phase) + " does not end with the generate passes");
+            continue;
+        }
+        // The one generate pass of x2, the graph's last dispatch.
+        if (first + 1U != g.dispatches.size()) {
+            fail(name + ": phase " + std::to_string(phase) + " generate passes from " + std::to_string(first));
+        }
+        order::Access access;
+        if (!order::access_of(g, first, phase, access) || access.write_count != 1
+            || access.writes[0] != graph::history_image_count) {
+            fail(name + ": phase " + std::to_string(phase) + " generate pass stores elsewhere");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
+    for (const bool performance : {true, false}) {
+        for (const std::uint32_t flow : {1U, 2U, 4U}) {
+            check_generate_tail(performance, flow);
+        }
+    }
+    // A graph with a dispatch after its generate pass is refused: the pass
+    // run again could sample what that dispatch changed.
+    {
+        graph::Config config;
+        config.performance = true;
+        graph::Graph g;
+        static_cast<void>(graph::build(config, g));
+        g.dispatches.push_back(g.dispatches.front());
+        std::uint32_t first = 0;
+        if (order::generate_tail(g, 0, first)) {
+            fail("a graph with a dispatch after its generate pass passed");
+        }
+    }
+
     for (const bool performance : {true, false}) {
         for (const std::uint32_t generated : {1U, 2U, 3U}) {
             for (const std::uint32_t flow : {1U, 2U, 4U}) {

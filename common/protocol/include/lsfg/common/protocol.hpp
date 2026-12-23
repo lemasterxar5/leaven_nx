@@ -48,7 +48,11 @@ enum class GenerationMode : std::uint8_t {
 // on. The defaults are default_optimizations.
 enum Optimization : std::uint32_t {
     opt_waves = 1U << 0U,                // renut_lsfg_waves, A/B 640
-    opt_direct_out = 1U << 1U,           // renut_lsfg_direct_out, 641
+    // renut_lsfg_direct_out, 641. Under the NVN bridge: LSFG's generate pass
+    // stores the generated frame into its output, with no draw after the
+    // chain (an RGBA8 window, the generator at its size), checked once a
+    // game on the console against the draw.
+    opt_direct_out = 1U << 1U,
     opt_real_from_history = 1U << 2U,    // renut_lsfg_real_from_history, 642
     opt_scale_at_present = 1U << 3U,     // renut_lsfg_scale_at_present, 649
     opt_draw_into_history = 1U << 4U,    // renut_lsfg_draw_into_history, 650
@@ -207,6 +211,14 @@ enum StatusFlag : std::uint32_t {
     status_mako_check_failed = 1U << 8U,
     // The window is BGRX8 or BGRA8: Mako's store goes through the RGBA8 view.
     status_mako_bgr = 1U << 9U,
+    // renut_lsfg_direct_out (opt_direct_out): LSFG's generate pass stored the
+    // last generated frame shown into its output itself, with no draw after
+    // the chain. Its store against the draw, every byte of one row in eight
+    // of one frame: the same (used since) or not (the draw kept). Neither:
+    // not checked yet.
+    status_lsfg_output = 1U << 10U,
+    status_lsfg_checked = 1U << 11U,
+    status_lsfg_check_failed = 1U << 12U,
 };
 
 // Written by the runtime, read by the overlay.

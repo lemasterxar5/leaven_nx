@@ -189,6 +189,17 @@ public:
     // uncached: aligned 8-byte loads).
     [[nodiscard]] bool outputs_same(std::uint32_t slot, std::uint32_t a, std::uint32_t b,
         std::uint32_t row_step, std::uint32_t mask) const noexcept;
+    // An RGBA8 window's: an RGBA8 image laid out as its outputs are
+    // (pitch-linear, their stride), at the start of memory, a block of
+    // output_bytes() of the caller's. A draw into it writes the bytes the
+    // same draw into an output does. False on another window.
+    [[nodiscard]] std::uint32_t output_bytes() const noexcept;
+    [[nodiscard]] bool init_like_output(DkImageLayout& layout, DkImage& image, DkMemBlock memory) const noexcept;
+    // Whether output index of slot holds the bytes such an image at other
+    // (its CPU address, uncached as the pool is) holds, as outputs_same
+    // compares two outputs.
+    [[nodiscard]] bool output_same_as(std::uint32_t slot, std::uint32_t index, const void* other,
+        std::uint32_t row_step, std::uint32_t mask) const noexcept;
 
     // NVN command handles: window texture -> capture (the crop, unscaled, at
     // the capture's origin), output -> window texture (the whole texture).

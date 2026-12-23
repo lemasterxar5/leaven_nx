@@ -430,3 +430,75 @@ de la diferencia es tiempo de reloj. Lo más probable es que sea trabajo
 del juego que entraba en medio de una lista más larga. Mako solo parece
 más caro con la opción activada porque incluye la escritura de la salida;
 lo que cuenta es «all». Queda activada por defecto.
+
+## Quinta ronda: LSFG escribe su frame (direct out bajo el puente)
+
+La prueba de Mako en Burnout confirmó en la consola que las escrituras
+desde shader a las salidas RGBA8 del puente llegan byte a byte. Con eso,
+el `direct_out` de renut (641), que bajo el puente no hacía nada, vuelve
+a tener efecto: el último pase de LSFG («generate») escribe el frame
+generado directamente en su salida, y el dibujo que lo copiaba después de
+la cadena desaparece.
+
+Se aplica cuando se cumple todo esto:
+
+- La opción «RGBA8 games (Direct out 641)» está activada. Está en
+  «Optimisations», bajo «LSFG writes its frame itself (no draw, same
+  size)». Es `opt_direct_out` y viene encendida.
+- La ventana es RGBA8 (formato 37). El pase escribe R, G, B, A en ese
+  orden y una salida BGRX8 o BGRA8 los lee en otro. Ese orden no se puede
+  cambiar dentro de los shaders de Lossless, así que en Batman sigue el
+  dibujo.
+- El generador tiene el tamaño de la ventana y el frame la llena entera:
+  con Mako, o sin Mako cuando el juego dibuja toda la ventana. Entonces el
+  dibujo leía y escribía cada texel en el mismo sitio, sin escalar. Pasa
+  en portátil a 720p (Burnout, Sparking Zero). En dock con el generador a
+  720p y la ventana a 1080p el dibujo escala, así que se queda.
+
+Por qué es idéntico: a tamaño 1:1 el dibujo copia cada texel de la imagen
+del generador a la salida. El pase «generate» es el único que escribe el
+frame generado, y ningún pase lo lee: es una regla del grafo, que
+`graph::validate` exige. Así que escribirlo en la salida en vez de en su
+imagen no cambia nada de lo que leen los demás pases. Además se comprueba
+en la consola, como con Mako.
+
+La comprobación se hace una vez por partida, en el primer frame generado
+que se muestra:
+
+1. La cadena corre con la escritura directa: el frame queda en la salida.
+2. Se repite solo el pase «generate», ahora en la imagen del generador.
+   Cierra la cadena y no escribe nada más, así que lee lo mismo que la
+   primera vez. Lo garantiza `order::generate_tail`, con un test en el PC
+   para todas las cadenas x2 (las dos redes, flujo 1/1, 1/2 y 1/4).
+3. Esa imagen se dibuja como siempre en una imagen gemela de la salida:
+   mismo formato, mismo paso de fila y memoria sin caché de CPU, como la
+   del puente. Son 3,5 MiB a 720p y se liberan al terminar.
+4. La CPU compara la salida con la gemela, todos los bytes de 1 fila de
+   cada 8. Si son iguales, se usa desde entonces y ese frame se muestra.
+   Si no, no se usa nunca y ese frame muestra solo el real, porque la
+   salida tiene la escritura nueva y no el dibujo.
+
+Si no hay memoria para la gemela, no se comprueba y sigue el dibujo.
+
+Ahorro (estimado, no medido): el dibujo leía 3,7 MB y escribía 3,7 MB por
+frame generado a 720p. Son 7,4 MB por frame y, a x2 con 60 generados por
+segundo, unos 440 MB/s menos de memoria. Lo que ahorra en tiempo de GPU
+se verá en «all».
+
+Cómo probarlo:
+
+1. En portátil, un juego RGBA8 con el generador a 720p (Burnout o
+   Sparking Zero).
+2. En el volcado del overlay deben salir dos cosas:
+   - «generated frame's output: stored by LSFG's last pass (no draw)»;
+   - «LSFG's own store against the draw: same bytes, 1 row in 8 of a
+     frame (used)».
+
+   Si dice «drawn (...)», el paréntesis explica por qué no se aplica.
+3. Sin Mako, la última línea del overlay es «All X ms, frame stored by
+   LSFG (no draw)». Con Mako, «all» sigue en la línea de Mako. Para
+   comparar, mira «all», apaga la opción y vuelve a mirar, quieto en el
+   mismo sitio.
+
+La imagen propia del frame generado (3,5 MiB a 720p) sigue reservada. La
+necesitan la comprobación y el dibujo si se apaga la opción.

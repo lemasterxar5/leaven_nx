@@ -206,6 +206,16 @@ public:
     // The present's draws after it: they wait for the chain and sample its
     // images, in the chain's tables still.
     void end_for_present(DkCmdBuf commands) noexcept;
+    // renut_lsfg_direct_out's check: the generate passes of phase once more,
+    // right after that phase's dispatches, into the slot's outputs or, with
+    // -1, the generator's own images. They close the chain and store the
+    // generated frames alone (order::generate_tail), so they sample what
+    // they sampled in it and store the same texels. Only when
+    // generate_last(); false, recording nothing, otherwise.
+    [[nodiscard]] bool generate_again(DkCmdBuf commands, std::uint32_t phase, int direct_slot);
+    [[nodiscard]] bool generate_last() const noexcept {
+        return generate_last_;
+    }
     [[nodiscard]] bool advance() noexcept;
 
     // The generated frame index's timestamp, its place between the two real
@@ -266,6 +276,8 @@ private:
     std::uint32_t phase_{};
     std::uint32_t frames_since_reset_{};
     bool outputs_{};
+    // Every phase ends with the generate passes (generate_again).
+    bool generate_last_{};
     PassMark pass_mark_{};
     void* pass_mark_user_{};
     std::string failure_;

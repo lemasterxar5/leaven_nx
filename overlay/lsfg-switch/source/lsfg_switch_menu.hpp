@@ -330,7 +330,6 @@ public:
         };
         static constexpr Entry entries[] = {
             {"Waves (640)", protocol::opt_waves},
-            {"Direct out (641)", protocol::opt_direct_out},
             {"Real from history (642)", protocol::opt_real_from_history},
             {"Scale at present (649)", protocol::opt_scale_at_present},
             {"Draw into history (650)", protocol::opt_draw_into_history},
@@ -351,6 +350,14 @@ public:
             {"RGBA8 games", protocol::opt_mako_direct},
             {"BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
         };
+        // renut's direct out under the bridge: LSFG's last pass writes the
+        // generated frame's output itself, with no draw after the chain,
+        // when the generator is at the window's size and the game draws all
+        // of it. Checked once a game against the draw, kept if they differ
+        // (the dump's "generated frame's output:" line). Off: always the draw.
+        static constexpr Entry lsfg_entries[] = {
+            {"RGBA8 games (Direct out 641)", protocol::opt_direct_out},
+        };
         const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
             auto* const item = new tsl::elm::ToggleListItem(entry.name, (g_control.optimizations & bit) != 0);
@@ -366,6 +373,10 @@ public:
         }
         list->addItem(new tsl::elm::CategoryHeader("Mako writes the real frame itself (no copy)"));
         for (const Entry& entry : mako_entries) {
+            add(entry);
+        }
+        list->addItem(new tsl::elm::CategoryHeader("LSFG writes its frame itself (no draw, same size)"));
+        for (const Entry& entry : lsfg_entries) {
             add(entry);
         }
         frame->setContent(list);
@@ -592,6 +603,13 @@ public:
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 mako_us / 1000U, (mako_us % 1000U) / 10U, list_us / 1000U, (list_us % 1000U) / 10U,
                 (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
+        } else if (status.message_view().empty() && status.active_mode != protocol::GenerationMode::off) {
+            // Without Mako: the whole list too, and how the generated frame
+            // reached its output.
+            const std::uint32_t list_us = average(protocol::diag_gpu_list_avg_us, 0U);
+            std::snprintf(status_[3], sizeof(status_[3]), "All %u.%02u ms, frame %s", list_us / 1000U,
+                (list_us % 1000U) / 10U,
+                (status.flags & protocol::status_lsfg_output) != 0 ? "stored by LSFG (no draw)" : "drawn");
         } else {
             std::snprintf(status_[3], sizeof(status_[3]), "%.*s", static_cast<int>(status.message_view().size()),
                 status.message_view().data());
@@ -724,6 +742,26 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
                     : "stored by Mako (no copy)",
                 (status.flags & protocol::status_mako_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
                 : (status.flags & protocol::status_mako_check_failed) != 0 ? "DIFFERENT (copy kept)"
+                                                                             : "not checked yet");
+        }
+        {
+            // renut's direct out under the bridge, and why the draw stays
+            // when it does (the option itself: the control line below).
+            const bool generating = status.active_mode != protocol::GenerationMode::off;
+            const bool rgba8 = status.swapchain_format == 0U || status.swapchain_format == 37U;
+            const bool same_size = status.generator_width == status.swapchain_width
+                && status.generator_height == status.swapchain_height;
+            const bool whole = (status.flags & protocol::status_upscale_active) != 0
+                || (status.render_width == status.swapchain_width && status.render_height == status.swapchain_height);
+            std::fprintf(file, "generated frame's output: %s; LSFG's own store against the draw: %s\n",
+                !generating                                          ? "-"
+                : (status.flags & protocol::status_lsfg_output) != 0 ? "stored by LSFG's last pass (no draw)"
+                : !rgba8     ? "drawn (the window is not RGBA8)"
+                : !same_size ? "drawn (the generator is smaller than the window: the draw scales)"
+                : !whole     ? "drawn (the game draws into less than its window: the draw scales)"
+                             : "drawn",
+                (status.flags & protocol::status_lsfg_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
+                : (status.flags & protocol::status_lsfg_check_failed) != 0 ? "DIFFERENT (draw kept)"
                                                                              : "not checked yet");
         }
         std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));
@@ -914,6 +952,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "Mako writes the real frame itself (Optimisations): RGBA8 games %s, BGRX/BGRA games %s\n",
             (control.optimizations & protocol::opt_mako_direct) != 0 ? "on" : "off",
             (control.optimizations & protocol::opt_mako_direct_bgr) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG writes its frame itself (Optimisations, Direct out 641): %s\n",
+            (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
     }
     std::fclose(file);
 }

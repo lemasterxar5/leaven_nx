@@ -99,6 +99,14 @@ void largest_first(const graph::Graph& graph, graph::Extent output, std::vector<
 [[nodiscard]] bool build_prepass(
     const graph::Graph& graph, std::uint32_t cycle, std::vector<std::vector<Step>>& out);
 
+// renut_lsfg_direct_out's check: where the passes that store the generated
+// frames start, when they close the graph's order. Each stores into
+// generated frames alone, no dispatch samples a generated frame, and no
+// dispatch of another kind comes after them: run again after the chain,
+// they sample what they sampled the first time and store the same texels.
+// False when the graph ends otherwise.
+[[nodiscard]] bool generate_tail(const graph::Graph& graph, std::uint32_t phase, std::uint32_t& first) noexcept;
+
 // Waves for every phase of a cycle, each checked against the graph's order. On
 // any failure out is cleared and the caller records in graph order.
 [[nodiscard]] bool build_checked(
