@@ -26,6 +26,11 @@
 // whole output. Sample coordinates are clamped to the crop's texel centres,
 // which with a linear sampler is exactly MAKO's clamp to edge, also when the
 // crop is smaller than the texture.
+//
+// As mako_fast.comp: a pixel whose four texels are one colour stores it at
+// once (the filter gives it back byte for byte: the clamp to the 2x2 range
+// takes the packed sum out of it), and with both every store goes into the
+// real frame's output too.
 
 #version 460
 
@@ -40,10 +45,29 @@ layout(std140, binding = 0) uniform MakoParams {
     ivec2 out_origin;
     float sharpness;    // renut_mako_sharpness, 0 to 1
     float flat_threshold; // renut_mako_flat, 0 disables the early exit
+    vec2 tap_lo;        // src_origin + 0.5
+    vec2 tap_hi;        // src_origin + src_size - 0.5
+    vec2 edge_lo;       // src_origin - 0.5: the tap at -1 is (b - 1) + src_origin + 0.5
+    vec2 edge_hi;       // src_origin + 2.5: the tap at +2
+    ivec2 origin;       // ivec2(src_origin)
+    ivec2 last;         // ivec2(src_size) - 1
+    float sharpen;      // 3.0 * sharpness
+    int both;           // 1: the real frame's output (dst2) takes every store too
 } p;
 
 layout(binding = 0) uniform sampler2D src;
 layout(binding = 0, rgba8) uniform writeonly image2D dst;
+layout(binding = 1, rgba8) uniform writeonly image2D dst2;
+
+// Mako's image, and with both the real frame's output: the copy of the one
+// into the other was this same store again (both RGBA8, so the same bytes).
+void put(ivec2 at, vec4 v)
+{
+    imageStore(dst, at, v);
+    if (p.both != 0) {
+        imageStore(dst2, at, v);
+    }
+}
 
 // dk_h2op(ctl, a, b, c): one HADD2 / HMUL2 / HFMA2 on two packed halves.
 #define H2_ADD 0u
@@ -107,10 +131,14 @@ void main()
     vec4 t11 = texelFetch(src, c1, 0);
     vec4 lmin = min(min(t00, t10), min(t01, t11));
     vec4 lmax = max(max(t00, t10), max(t01, t11));
+    if (all(equal(lmin, lmax))) {
+        put(o + p.out_origin, t00);
+        return;
+    }
     vec4 bilinear = mix(mix(t00, t10, fr.x), mix(t01, t11, fr.x), fr.y);
     vec3 range = lmax.rgb - lmin.rgb;
     if (max(max(range.r, range.g), range.b) < p.flat_threshold) {
-        imageStore(dst, o + p.out_origin, bilinear);
+        put(o + p.out_origin, bilinear);
         return;
     }
 
@@ -159,5 +187,5 @@ void main()
     vec3 sharpened = baseColor + (baseColor - localAverage) * gain;
     float envelope = 3.0 * (0.02 + contrast * 0.08);
     sharpened = clamp(sharpened, lmin.rgb - envelope, lmax.rgb + envelope);
-    imageStore(dst, o + p.out_origin, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
+    put(o + p.out_origin, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
 }

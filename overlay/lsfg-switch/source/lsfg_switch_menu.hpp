@@ -560,9 +560,12 @@ public:
                 static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
         }
         if ((status.flags & protocol::status_upscale_active) != 0) {
-            std::snprintf(status_[3], sizeof(status_[3]), "%s from %ux%u, %u.%02u ms", std::string(protocol::filter_name(status.upscale_filter)).c_str(),
+            std::snprintf(status_[3], sizeof(status_[3]), "%s%s from %ux%u, %u.%02u ms%s",
+                std::string(protocol::filter_name(status.upscale_filter)).c_str(),
+                (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
-                status.upscale_time_us / 1000U, (status.upscale_time_us % 1000U) / 10U);
+                status.upscale_time_us / 1000U, (status.upscale_time_us % 1000U) / 10U,
+                (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
         } else {
             std::snprintf(status_[3], sizeof(status_[3]), "%.*s", static_cast<int>(status.message_view().size()),
                 status.message_view().data());
@@ -677,6 +680,22 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<int>(status.last_error), static_cast<unsigned>(status.checks),
             static_cast<unsigned>(status.check_failures), static_cast<int>(status.message_view().size()),
             status.message_view().data());
+        {
+            const bool active = (status.flags & protocol::status_upscale_active) != 0;
+            const std::string filter(protocol::filter_name(status.upscale_filter));
+            std::fprintf(file,
+                "upscaler: %s, %s%s from %ux%u to %ux%u, last pass %u us (shown while active), real frame's output %s;"
+                " Mako's own store against the copy: %s\n",
+                active ? "active" : "not active", filter.c_str(),
+                (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : " FP32",
+                static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
+                static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
+                static_cast<unsigned>(status.upscale_time_us),
+                !active ? "-" : (status.flags & protocol::status_mako_output) != 0 ? "stored by Mako (no copy)" : "copied from Mako's image",
+                (status.flags & protocol::status_mako_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
+                : (status.flags & protocol::status_mako_check_failed) != 0 ? "DIFFERENT (copy kept)"
+                                                                             : "not checked yet");
+        }
         std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));
     } else {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
@@ -848,6 +867,14 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "control: enabled %u mode %s steady pace %s low latency %s sequence %llu\n",
             static_cast<unsigned>(control.enabled), mode.c_str(), control.pace_as_ready == 0 ? "on" : "off",
             control.low_latency != 0 ? "on" : "off", static_cast<unsigned long long>(control.sequence));
+        const auto upscaler = [file](const char* const where, const protocol::UpscaleSettings& settings) {
+            const std::string filter(protocol::filter_name(settings.filter));
+            std::fprintf(file, "upscaler %s: %s, %s, FP16 %s, sharpness %u, flat %u\n", where,
+                upscale_mode_name(settings.mode), filter.c_str(), settings.fp16 != 0 ? "asked" : "off",
+                static_cast<unsigned>(settings.sharpness_milli), static_cast<unsigned>(settings.flat_milli));
+        };
+        upscaler("docked", control.upscale_docked);
+        upscaler("handheld", control.upscale_handheld);
     }
     std::fclose(file);
 }

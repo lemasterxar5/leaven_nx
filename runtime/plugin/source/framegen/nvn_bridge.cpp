@@ -133,6 +133,31 @@ void NvnBridge::destroy() noexcept {
     restore_commands_ = {};
 }
 
+bool NvnBridge::outputs_same(const std::uint32_t slot, const std::uint32_t a, const std::uint32_t b,
+    const std::uint32_t row_step) const noexcept {
+    if (storage_ == nullptr || slot >= slots_ || a >= output_count_ || b >= output_count_ || row_step == 0) {
+        return false;
+    }
+    // Offsets 64 KiB and rows 256 bytes aligned: whole 8-byte words.
+    const auto* const words = static_cast<const volatile std::uint64_t*>(storage_);
+    const std::size_t row_words = (std::size_t{width_} * 4U) / 8U;
+    const std::size_t tail = (std::size_t{width_} * 4U) % 8U;
+    for (std::uint32_t y = 0; y < height_; y += row_step) {
+        const std::size_t first = (outputs_[slot][a].offset + std::size_t{y} * stride_) / 8U;
+        const std::size_t second = (outputs_[slot][b].offset + std::size_t{y} * stride_) / 8U;
+        for (std::size_t word = 0; word < row_words; ++word) {
+            if (words[first + word] != words[second + word]) {
+                return false;
+            }
+        }
+        // An odd width's last texel.
+        if (tail != 0 && texel(outputs_[slot][a].offset, width_ - 1U, y) != texel(outputs_[slot][b].offset, width_ - 1U, y)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs) noexcept {
     const std::uint32_t stride = align_up(std::uint64_t{width} * 4U, stride_alignment);
     const std::uint32_t image_size = align_up(std::uint64_t{stride} * height, texture_alignment);
@@ -238,7 +263,10 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         }
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
-        maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
+        // RGBA8 outputs take Mako's stores (deko3d only checks the format can
+        // take them: a pitch-linear layout is the same with the flag).
+        maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+            | (format_ == nvn_format_rgba8 ? static_cast<std::uint32_t>(DkImageFlags_UsageLoadStore) : 0U);
         // deko3d reads the same bytes in the window's channel order: NVN's
         // 154 is BGRX8 (Batman), 155 BGRA8. Read as RGBA8, red and blue
         // reached LSFG swapped, and its motion estimate suffered; renut

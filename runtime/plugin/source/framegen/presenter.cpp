@@ -83,6 +83,25 @@ struct Build {
     return wanted.upscale && wanted.generate && wanted.width == width && wanted.height == height;
 }
 
+// Mako stores the real frame's output itself when the window is RGBA8, the
+// format of its own image (the copy of that image into the output was the
+// same store again), once one frame showed the two the same bytes on the
+// console (generate_frame's check). Before that, and if they ever differ,
+// the copy stays.
+enum class MakoDirect : std::uint8_t { unknown, same, differs };
+std::atomic<MakoDirect> g_mako_direct{MakoDirect::unknown};
+// One row in eight of the check's frame, every byte of it (the pool is CPU
+// uncached: 2 MB read at 1080p, where the whole frame was 16 MB on the
+// game's thread), once.
+constexpr std::uint32_t mako_check_row_step = 8;
+
+// Alone, with no generator to feed, Mako then needs no image of its own: the
+// full-window image goes as well.
+[[nodiscard]] bool mako_alone_direct(const Build& wanted, const std::uint32_t format) noexcept {
+    return wanted.upscale && !wanted.generate && NvnBridge::rgba8_format(format)
+        && g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::same;
+}
+
 // The generator's part of a build: Mako's image changes nothing in it.
 // What one real frame does.
 struct Frame {
@@ -327,6 +346,8 @@ std::uint32_t g_frames{};
 std::atomic<std::uint32_t> g_gen_time_us{};
 std::atomic<std::uint32_t> g_gen_time_max_us{};
 std::atomic<std::uint32_t> g_upscale_time_us{};
+// Whether the last frame's Mako stored the real frame's output itself.
+std::atomic<bool> g_mako_output{};
 std::atomic<std::uint64_t> g_missed{};
 // Generated frames presented, and the game thread's last look at the count.
 std::atomic<std::uint64_t> g_generated_presents{};
@@ -448,7 +469,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 // pitch-linear ones are smaller). What is made already and kept is not
 // counted. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
 [[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::uint32_t window_width,
-    const std::uint32_t window_height) noexcept {
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
         return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
     };
@@ -467,7 +488,8 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
         bytes += (1U + outputs) * image();
     }
-    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)) {
+    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)
+        && !mako_alone_direct(wanted, window_format)) {
         bytes += image();
     }
     if (wanted.generate && !generator_serves(wanted)) {
@@ -558,7 +580,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const std::uint32_t height = map.textures[0].height;
         // What the rest of the build takes: build_bytes without its one-slot
         // bridge (the same estimate it makes), then the two-slot bridge whole.
-        const std::size_t rest = build_bytes(wanted, width, height);
+        const std::size_t rest = build_bytes(wanted, width, height, map.textures[0].format);
         const std::size_t counted = !g_bridge.valid() || g_bridge.output_count() != outputs
             ? (1U + outputs) * (std::size_t{width} * 4U * ((height + 127U) & ~127U) + (64U << 10U))
             : 0U;
@@ -617,8 +639,10 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         return;
     }
     // Mako's image only while Mako runs and writes somewhere else than the
-    // generator's input (3.5 MiB at 720p otherwise idle).
-    if (!wanted.upscale || mako_into_input(wanted, g_bridge.width(), g_bridge.height())) {
+    // generator's input or, alone, the real frame's output (3.5 MiB at 720p,
+    // 8 MiB at 1080p, otherwise idle).
+    if (!wanted.upscale || mako_into_input(wanted, g_bridge.width(), g_bridge.height())
+        || mako_alone_direct(wanted, map.textures[0].format)) {
         g_upscaled.reset();
     } else if (!g_upscaled) {
         const std::size_t pixels = std::size_t{g_bridge.width()} * g_bridge.height();
@@ -966,6 +990,7 @@ struct Pending {
     std::uint64_t captured_ns{};  // the capture's submit
     std::uint64_t generating_ns{};
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
+    bool mako_check{};            // Mako's own store against the copy (generate_frame)
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1064,7 +1089,24 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
         && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
-    if (frame.upscale && !into_input && !g_upscaled) {
+    // The real frame's output stored by Mako itself (an RGBA8 window, its
+    // image's format): the copy of its image into it after the chain goes.
+    // Alone it stores only there (mako_alone_direct).
+    const bool rgba8_output = frame.upscale && g_bridge.output_count() > real_output && g_bridge.outputs_rgba8();
+    const MakoDirect direct = g_mako_direct.load(std::memory_order_relaxed);
+    // Until one frame showed it, the first frame with a generator whose
+    // generated frame is not drawn (the history not ready yet) checks it:
+    // Mako stores into the real frame's output, the copy of its image goes
+    // into the free generated output, that copy is shown, and the CPU
+    // compares the two once the GPU is done (finish_frame_body).
+    const bool mako_check = rgba8_output && direct == MakoDirect::unknown && gen != nullptr && !frame.check
+        && !(gen->ready_after_advance() && frame.show_generated) && (into_input || g_upscaled);
+    const DkImage* const mako_output = rgba8_output && (direct == MakoDirect::same || mako_check)
+        ? &g_bridge.output(capture, real_output)
+        : nullptr;
+    const bool mako_alone = mako_output != nullptr && gen == nullptr;
+    g_mako_output.store(mako_output != nullptr && !mako_check, std::memory_order_relaxed);
+    if (frame.upscale && !into_input && !mako_alone && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
         present_captured(frame, capture);
         return;
@@ -1085,17 +1127,24 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // What the chain's begin() follows in this list.
     Before before = Before::nothing;
     if (frame.upscale) {
-        mako = into_input ? &gen->input() : &g_upscaled->image();
+        mako = into_input ? &gen->input() : mako_alone ? mako_output : &g_upscaled->image();
         g_gpu.timestamp(commands, 0);
         // The list's first work: its tables bound with no invalidation (the
         // submission's start invalidated every descriptor cache), and its
-        // parameters pushed only when they changed.
+        // parameters pushed only when they changed. With the generator, the
+        // real frame's output is the second image every store goes to.
         g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
-            frame.sharpness, frame.flat);
+            frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output);
         // Into the generator's input, its begin() barrier follows at once
         // (a full one, images invalidated): two drains of the GPU were one.
-        if (!into_input) {
+        if (!into_input || mako_check) {
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        }
+        // The check: the copy as before, into the generated output, which no
+        // generated frame takes in this list.
+        if (mako_check) {
+            g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(capture, 0),
+                Rect{0, 0, width, height});
         }
         // Also the chain's start: nothing is recorded between the two.
         g_gpu.timestamp(commands, 1);
@@ -1172,7 +1221,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         }
         const bool valid = gen->advance();
         g_history_valid.store(valid, std::memory_order_relaxed);
-        if (valid && frame.show_generated && !record.prepass_only) {
+        if (valid && frame.show_generated && !record.prepass_only && !mako_check) {
             // renut_lsfg_present_light_barrier (646): the chain done and the
             // texture cache invalidated, the tables left as they are.
             gen->end_for_present(commands);
@@ -1197,7 +1246,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                 }
             }
             shown = true;
-        } else if (!checking && frame.upscale && into_input) {
+        } else if (!checking && frame.upscale && into_input && mako_output == nullptr) {
             // Mako's image is the chain's input, and the blit below reads it.
             gen->end(commands);
         }
@@ -1205,7 +1254,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // chain, no barrier closes it but the list's last.
         g_gpu.timestamp(commands, 3);
     }
-    if (frame.upscale) {
+    // The real frame's output: stored by Mako itself, or Mako's image copied.
+    if (frame.upscale && mako_output == nullptr) {
         g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(capture, real_output),
             Rect{0, 0, width, height});
     }
@@ -1219,7 +1269,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // game's acquire).
     g_gpu.submit(false);
     g_pending
-        = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp};
+        = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
+            mako_check};
     g_pending_valid = true;
 }
 
@@ -1339,6 +1390,7 @@ void finish_frame_body() noexcept {
     const std::uint32_t capture = g_pending.capture;
     const std::uint64_t generating_ns = g_pending.generating_ns;
     const float timestamp = g_pending.timestamp;
+    const bool mako_check = g_pending.mako_check;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1597,13 +1649,27 @@ void finish_frame_body() noexcept {
         return;
     }
     if (frame.upscale) {
+        // The check's frame: the copy of Mako's image is in the generated
+        // output, and that is what shows. Mako's own store is used from now
+        // on if it holds the same bytes (a frame the GPU did not finish
+        // checks nothing: a later one does).
+        std::uint32_t output = real_output;
+        if (mako_check) {
+            output = 0;
+            if (!late) {
+                g_mako_direct.store(g_bridge.outputs_same(capture, 0, real_output, mako_check_row_step)
+                        ? MakoDirect::same
+                        : MakoDirect::differs,
+                    std::memory_order_relaxed);
+            }
+        }
         int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
         if (target < 0) {
             return;
         }
         g_present_content_ns = frame.submitted_ns;
         present_copy(frame.queue, frame.window,
-            g_bridge.present_from(capture, real_output, static_cast<std::uint32_t>(target)), target);
+            g_bridge.present_from(capture, output, static_cast<std::uint32_t>(target)), target);
         return;
     }
     // A real frame shown alone (the generated ones not ready, bypassed or
@@ -1951,6 +2017,13 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
+        | (upscale && g_mako_output.load(std::memory_order_relaxed) ? protocol::status_mako_output : 0U)
+        | (g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::same ? protocol::status_mako_checked : 0U)
+        | (g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::differs ? protocol::status_mako_check_failed : 0U)
+        | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
+                  && (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).fp16 != 0 && g_gpu.fp16_available()
+              ? protocol::status_mako_fp16
+              : 0U)
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
         | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
@@ -2086,7 +2159,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         }
     }
     // As many textures as leave the build that follows its memory.
-    const std::size_t leave = build_bytes(expected, layout.width, layout.height);
+    const std::size_t leave = build_bytes(expected, layout.width, layout.height, layout.format);
     const bool added
         = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave);
     // No textures for want of memory: what all of them and the build need.
@@ -2356,13 +2429,15 @@ bool planned(const nvn::Window* const window) noexcept {
             // thread sets enough aside first. reserve() takes nothing when
             // the pool already has it free.
             const bool enough
-                = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
+                = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
+                    g_map.textures[0].format));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
             if (!enough) {
                 // deko3d aborts the process when an allocation fails: no
                 // build without the memory it needs.
                 link::count(protocol::diag_heap_short);
-                note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
+                note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
+                    g_map.textures[0].format));
                 g_failure = "not enough memory for generation: raise reserve_mb in the profile";
                 g_build_failed_once = true;
                 if (++g_frames % status_period == 0) {

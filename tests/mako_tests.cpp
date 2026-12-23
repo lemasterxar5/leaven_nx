@@ -16,6 +16,9 @@
 //   - the fast form's rewrite does the same single-precision arithmetic: its
 //     whole-texel tap positions and clamp bounds are the old ones bit for
 //     bit, and its group's tile holds every texel its pixels fetch;
+//   - a pixel whose four texels are one colour stores that colour: the whole
+//     filter in single precision, in every order a compiler may take, rounds
+//     to the same 8-bit value for all 256 of them;
 //   - the shader sources carry MAKO's constants and the expected taps.
 
 #include <algorithm>
@@ -588,11 +591,108 @@ void test_fast_rewrite_exact() {
     require(product, "3 * sharpness is the same product");
 }
 
+// The whole fast form for a pixel whose four texels are one colour c, in the
+// shader's single precision: the reconstruction is clamped to [c, c] whatever
+// the taps were, the contrast and the edges are 0, and what is left is the
+// sharpening of c against the four texels' average. Each choice a compiler
+// may make is tried: the order of the average's sum, the two ways to lower
+// mix(), with and without the fused multiply-add.
+float flat_pixel(const float c, const float taps, const float sharpen, const int order, const bool mix_lerp,
+    const bool fused) {
+    const auto mix = [mix_lerp, fused](const float a, const float b, const float t) {
+        if (mix_lerp) {
+            return fused ? std::fmaf(t, b - a, a) : a + t * (b - a);
+        }
+        return fused ? std::fmaf(b, t, a * (1.0F - t)) : a * (1.0F - t) + b * t;
+    };
+    const float rec = std::clamp(taps, c, c);
+    const float bilinear = mix(mix(c, c, 0.37F), mix(c, c, 0.37F), 0.61F);
+    const float l = c * 0.2126F + c * 0.7152F + c * 0.0722F;
+    const float contrast = std::max(l, l) - std::min(l, l);
+    const float t = std::clamp((contrast - 0.06F) / (0.30F - 0.06F), 0.0F, 1.0F);
+    const float risk = t * t * (3.0F - 2.0F * t);
+    const float base = mix(rec, bilinear, risk * 0.22F);
+    float sum = 0.0F;
+    switch (order) {
+    case 0:
+        sum = ((c + c) + c) + c;
+        break;
+    case 1:
+        sum = (c + c) + (c + c);
+        break;
+    case 2:
+        sum = c + (c + (c + c));
+        break;
+    default:
+        sum = (c + (c + c)) + c;
+        break;
+    }
+    const float average = 0.25F * sum;
+    const float edges = std::abs(l - l) + std::abs(l - l);
+    const float confidence = std::abs(edges - edges) / (edges + edges + 0.0001F);
+    const float gain = sharpen * mix(0.18F, 0.32F, confidence) * mix(1.0F, 0.55F, risk);
+    float sharpened = fused ? std::fmaf(base - average, gain, base) : base + (base - average) * gain;
+    const float envelope = 3.0F * (0.02F + contrast * 0.08F);
+    sharpened = std::clamp(sharpened, c - envelope, c + envelope);
+    return std::max(sharpened, 0.0F);
+}
+
+// A store into RGBA8: clamped, times 255, to the nearest (D3D's rule, within
+// 0.6 of a step: anything this close to a whole step rounds to it).
+int store_unorm8(const float value) {
+    return static_cast<int>(std::nearbyint(std::clamp(value, 0.0F, 1.0F) * 255.0F));
+}
+
+void test_one_colour_exact() {
+    bool same = true;
+    float worst = 0.0F;
+    std::mt19937 rng(20261223);
+    std::uniform_real_distribution<float> any(-4.0F, 4.0F);
+    for (int k = 0; k <= 255 && same; ++k) {
+        // The texel as the sampler returns it: k / 255 in single precision.
+        const float c = static_cast<float>(k) / 255.0F;
+        same = store_unorm8(c) == k;
+        for (int milli = 0; milli <= 1000 && same; milli += 50) {
+            const float sharpen = 3.0F * (static_cast<float>(milli) / 1000.0F);
+            for (int order = 0; order < 4 && same; ++order) {
+                for (int form = 0; form < 4 && same; ++form) {
+                    const float out = flat_pixel(c, any(rng), sharpen, order, (form & 1) != 0, (form & 2) != 0);
+                    worst = std::max(worst, std::abs(out - c) * 255.0F);
+                    same = store_unorm8(out) == k;
+                }
+            }
+        }
+    }
+    require(same, "a one-colour neighbourhood: the whole filter stores the colour itself, all 256 values");
+    // How far from the colour the filter strays, in 8-bit steps: rounding
+    // needs it under half a step.
+    require(worst < 0.001F, "the one-colour filter stays within a thousandth of a step");
+}
+
 void test_sources() {
     const std::string dir = LSFG_SHADERS_DIR;
     const std::string fast = read_file(dir + "/mako/mako_fast.comp");
     const std::string fp16 = read_file(dir + "/mako/mako_fp16.comp");
-    require(!fast.empty() && !fp16.empty(), "the Mako sources are readable");
+    const std::string plain = read_file(dir + "/mako/bilinear.comp");
+    require(!fast.empty() && !fp16.empty() && !plain.empty(), "the Mako sources are readable");
+    // Every form stores through put(): into Mako's image, and with both into
+    // the real frame's output (gpu.cpp's UpscaleParams::both at offset 108).
+    for (const std::string* const source : {&fast, &fp16, &plain}) {
+        require(count(*source, "imageStore(") == 2 && source->find("if (p.both != 0) {") != std::string::npos,
+            "the stores go through put(), the second one only with both");
+        require(source->find("    float sharpen;      // 3.0 * sharpness\n    int both;") != std::string::npos,
+            "both follows sharpen (std140 offset 108)");
+        require(source->find("layout(binding = 1, rgba8) uniform writeonly image2D dst2;") != std::string::npos,
+            "the real frame's output at image binding 1");
+    }
+    // The one-colour store before any tap or weight.
+    for (const std::string* const source : {&fast, &fp16}) {
+        const std::size_t exit = source->find("if (all(equal(lmin, lmax))) {\n        put(o + p.out_origin, t00);");
+        require(exit != std::string::npos, "the one-colour store");
+        require(exit < source->find("vec4 bilinear = mix(") && exit < source->find("makoCubicWeights(fr")
+                && exit < source->find("vec4 centre = mix("),
+            "the one-colour store comes before the bilinear mix, the weights and the taps");
+    }
     for (const std::string* const source : {&fast, &fp16}) {
         require(count(*source, "uniform sampler2D src;") == 1, "a bound texture (TEXS / TLDS)");
         for (const char* const text : {"const float t = 0.8;", "vec3(0.2126, 0.7152, 0.0722)",
@@ -627,6 +727,7 @@ int main() {
     test_fp16();
     test_promises();
     test_fast_rewrite_exact();
+    test_one_colour_exact();
     test_sources();
     if (g_failures != 0) {
         std::printf("mako_tests: %d failures\n", g_failures);

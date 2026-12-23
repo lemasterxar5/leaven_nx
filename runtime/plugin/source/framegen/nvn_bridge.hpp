@@ -133,6 +133,15 @@ public:
     [[nodiscard]] std::uint32_t height() const noexcept {
         return height_;
     }
+    // RGBA8 outputs, the format of Mako's own image: then Mako stores the real
+    // frame's output itself.
+    [[nodiscard]] bool outputs_rgba8() const noexcept {
+        return format_ == nvn_format_rgba8;
+    }
+    // The same for a window's format before the bridge is made (0 is RGBA8).
+    [[nodiscard]] static constexpr bool rgba8_format(const std::uint32_t format) noexcept {
+        return format == 0 || format == nvn_format_rgba8;
+    }
     // Outputs made: the generated frame's, and the real one's with Mako.
     [[nodiscard]] std::uint32_t output_count() const noexcept {
         return output_count_;
@@ -159,6 +168,10 @@ public:
     [[nodiscard]] const DkImage& output(std::uint32_t slot, std::uint32_t index) const noexcept {
         return outputs_[slot][index].image;
     }
+    // Whether two of a slot's outputs hold the same bytes on every row_step-th
+    // row, read by the CPU (the pool is CPU uncached: aligned 8-byte loads).
+    [[nodiscard]] bool outputs_same(std::uint32_t slot, std::uint32_t a, std::uint32_t b,
+        std::uint32_t row_step) const noexcept;
 
     // NVN command handles: window texture -> capture (the crop, unscaled, at
     // the capture's origin), output -> window texture (the whole texture).

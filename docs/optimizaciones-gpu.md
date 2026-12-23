@@ -250,3 +250,79 @@ overlay ya lo cuenta.
 Hay que comparar con la partida anterior, en el volcado del overlay:
 - «gen time», que era de 3680 µs de media;
 - «real frames over 40 ms» y «plugin held over 8 ms», que eran 86 y 85.
+
+# Cuarta ronda: Mako, menos GPU y memoria sin cambiar un píxel
+
+## Lo que dio el volcado (Burnout Paradise, dock, 23-12)
+
+- El juego dibuja 1600x900 dentro de una ventana de 1920x1080: Mako en
+  «Auto» se activa (recorte menor que la ventana).
+- La última pasada de Mako midió 7037 µs, más que la cadena de LSFG
+  (4153 µs de media), con el generador a 720 líneas.
+- «FP16» está pedido en el overlay, pero esta compilación no lleva el
+  shader FP16 (`LSFG_UAM_H2OP_TOOL` vacío): Mako corre en FP32, con más
+  precisión.
+- Con el generador más pequeño que la ventana, cada frame real hacía:
+  Mako → su imagen de 1920x1080 → copia 2D de la ventana entera a la
+  salida del real (8,3 MB leídos y 8,3 MB escritos por frame real).
+
+## Las optimizaciones
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 1 | Mako escribe él mismo la salida del frame real (segunda imagen del shader, `both`): la copia 2D de su imagen a esa salida después de la cadena desaparece | Por frame real a 1080p: 8,3 MB de lectura y una pasada entera del motor 2D (queda la escritura, que se solapa con la aritmética de Mako); unos 0,5 GB/s menos de memoria a 30 reales |
+| 2 | Mako solo (sin generador): escribe directo en la salida y no tiene imagen propia | 8,3 MB de memoria a 1080p (3,5 MB a 720p) y la misma copia |
+| 3 | Pixel cuyos cuatro texels son un solo color: guarda ese color al momento, sin muestras, sin pesos, sin realce | En zonas planas (cielo con bandas, menús, HUD, bordes de un color) un grupo de 8x4 pixels se salta todo el filtro |
+
+## Por qué son idénticas
+
+- 1 y 2: es la misma escritura (`imageStore`, conversión a RGBA8 del
+  hardware) que antes iba a la imagen de Mako, ahora también a la salida,
+  que es RGBA8 igual. La copia 2D entre dos RGBA8 del mismo tamaño es
+  exacta, así que la salida tenía ya esos mismos bytes. Solo se usa con
+  ventanas RGBA8 (formato 37, el de Burnout); BGRA y BGRX siguen con la
+  copia (BGRX no admite escrituras desde shader, y por eso fallaron en
+  Batman el `direct_out` y las escrituras a las salidas pitch-linear).
+- Antes estaba descartada «sin prueba». Ahora la prueba la hace la
+  consola: el primer frame con generación cuyo generado no se dibuja
+  (historial aún vacío) escribe la salida con Mako y además copia su
+  imagen como antes a la salida libre del generado; se muestra la copia y
+  el CPU compara las dos byte a byte (1 fila de cada 8, 2 MB a 1080p, una
+  sola vez). Si coinciden, se usa desde ese momento; si no, se queda la
+  copia para siempre. El volcado dice cuál de las dos.
+- 3: con los cuatro texels iguales a c, el clamp al rango 2x2 deja la
+  reconstrucción en c sean cuales sean las muestras, el contraste es 0
+  (sin mezcla bilineal ni bordes) y el realce suma menos de 1 × (c − la
+  media de los cuatro), un error de redondeo de precisión simple. La
+  prueba nueva `test_one_colour_exact` lo recorre en precisión simple
+  para los 256 valores, 21 niveles de nitidez, los 4 órdenes de la suma
+  de la media y las 4 formas de `mix()` con y sin FMA: siempre el mismo
+  byte, y a menos de una milésima de paso del color.
+
+## Coste
+
+- El shader rápido pasa de 5888 a 6656 bytes. En el camino completo, unas
+  7 instrucciones más por pixel (4 comparaciones y un salto para el color
+  único; 2 para la segunda escritura), frente a unas 220 del filtro.
+- La comprobación: 2 MB leídos por el CPU una vez por partida.
+
+## Estudiadas y descartadas
+
+| Idea | Por qué no |
+|---|---|
+| Compilar Mako FP16 | Cambia píxeles: suma las muestras en media precisión. Además ese shader no tiene el tile ni los pesos por columna del FP32 |
+| Saltar la suma del alfa cuando los cuatro alfas son iguales (el clamp lo deja igual) | Unas 9 operaciones; depende de que el compilador funda igual las sumas en dos formas distintas del código |
+| Valores por cuadrado 2x2 (contraste, media, realce) en memoria compartida | A 1600x900 → 1080p hay 0,7 cuadrados por pixel: ahorra poco y triplica la memoria compartida del grupo (menos grupos a la vez) |
+| La copia de la entrada del generador desde la salida pitch-linear (sin la imagen de Mako con generación) | La copia 2D filtrada desde una imagen pitch-linear ya salió rota (cada fila de un color); con un dibujo sería otro filtro |
+| Dos binarios de Mako (con y sin segunda salida) | Ahorra 2 instrucciones por pixel a cambio de otro shader en memoria |
+
+## Cómo medirlo
+
+En el volcado del overlay, la línea nueva «upscaler:» dice si el escalador
+está activo, el filtro (FP16 o FP32), de qué resolución a cuál, la última
+pasada y si la salida del real la escribe Mako («stored by Mako (no
+copy)») y el resultado de la comprobación («same bytes» o «DIFFERENT
+(copy kept)»). Las líneas «upscaler docked/handheld» muestran los ajustes.
+La línea de estado del overlay añade «, no copy». El tiempo de Mako puede
+subir un poco (la segunda escritura está dentro de su medida), pero la
+copia que se quitó no se medía y era más larga.

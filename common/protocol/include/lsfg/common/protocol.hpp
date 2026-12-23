@@ -189,6 +189,13 @@ enum StatusFlag : std::uint32_t {
     status_upscale_active = 1U << 2U,
     status_waves_active = 1U << 3U,
     status_low_latency_hold = 1U << 4U,
+    status_mako_output = 1U << 5U,  // Mako stored the real frame's output itself (no copy)
+    status_mako_fp16 = 1U << 6U,    // the FP16 Mako ran (asked for, and built in)
+    // Mako's own store into the real frame's output against the copy of its
+    // image, every byte of one row in eight of one frame: the same (used
+    // since) or not (the copy kept). Neither: not checked yet.
+    status_mako_checked = 1U << 7U,
+    status_mako_check_failed = 1U << 8U,
 };
 
 // Written by the runtime, read by the overlay.
