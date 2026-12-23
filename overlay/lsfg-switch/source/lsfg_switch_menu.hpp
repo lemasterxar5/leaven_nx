@@ -623,7 +623,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         static_cast<unsigned long>(base));
     if (base != 0) {
         const auto* const bytes = reinterpret_cast<const std::uint8_t*>(base);
-        for (std::size_t row = 0; row < 0x300; row += 32) {
+        // The link block, then NX-FPS's after it (its refresh fields too).
+        for (std::size_t row = 0; row < 0x3a0; row += 32) {
             std::fprintf(file, "%03zx:", row);
             for (std::size_t i = 0; i < 32; ++i) {
                 std::fprintf(file, " %02x", bytes[row + i]);
@@ -750,6 +751,43 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<unsigned>(counters[protocol::diag_long_reals_ours]),
             static_cast<unsigned>(counters[protocol::diag_gpu_wait_max_us]),
             static_cast<unsigned>(counters[protocol::diag_hook_max_us]));
+        {
+            // Per real frame over the last two seconds of generation (us).
+            const auto low = [](const std::uint32_t value) { return static_cast<unsigned>(value & 0xFFFFU); };
+            const auto high = [](const std::uint32_t value) { return static_cast<unsigned>(value >> 16U); };
+            const auto ten = [](const std::uint32_t value, const unsigned shift) {
+                return static_cast<unsigned>((value >> shift) & 0x3FFU);
+            };
+            const std::uint32_t frames = counters[protocol::diag_t_frames];
+            const std::uint32_t period = counters[protocol::diag_t_period];
+            const std::uint32_t held = counters[protocol::diag_t_held];
+            const std::uint32_t waits = counters[protocol::diag_t_waits];
+            const std::uint32_t presents = counters[protocol::diag_t_presents];
+            const std::uint32_t game = counters[protocol::diag_t_game_waits];
+            const std::uint32_t calls = counters[protocol::diag_t_game_wait_calls];
+            const std::uint32_t finish = counters[protocol::diag_t_finish];
+            const std::uint32_t hooks = counters[protocol::diag_t_hooks];
+            const std::uint32_t latency = counters[protocol::diag_t_latency];
+            const std::uint32_t heads = counters[protocol::diag_t_heads];
+            const std::uint32_t captures = counters[protocol::diag_t_captures];
+            const std::uint32_t polls = counters[protocol::diag_t_polls];
+            const std::uint32_t layout = counters[protocol::diag_t_layout];
+            std::fprintf(file, "timing, per real frame over %u ms (%u frames): interval %u us (longest %u), plugin %u us (longest %u)\n",
+                high(frames), low(frames), low(period), high(period), low(held), high(held));
+            std::fprintf(file, "  plugin waits: capture %u us, generation %u us; presents %u us, window acquires %u us; queue lock %u us\n",
+                low(waits), high(waits), low(presents), high(presents), high(finish));
+            std::fprintf(file, "  game waits: present thread %u us (%.1f calls), other threads %u us (%.1f calls); queue finish %u us\n",
+                low(game), static_cast<double>(low(calls)) / 10.0, high(game), static_cast<double>(high(calls)) / 10.0,
+                low(finish));
+            std::fprintf(file, "  hooks: submits %u us, acquires %u us; polls %.1f, moved a frame %.1f\n", low(hooks),
+                high(hooks), static_cast<double>(low(polls)) / 10.0, static_cast<double>(high(polls)) / 10.0);
+            std::fprintf(file, "  latency: capture %u us, generation %u us\n", low(latency), high(latency));
+            std::fprintf(file, "  the frame before, at the present: shown %u, generating %u, generated %u, captured %u, copy pending %u; two in flight after %u\n",
+                ten(heads, 0), ten(heads, 10), ten(heads, 20), ten(captures, 0), ten(captures, 10), ten(captures, 20));
+            std::fprintf(file, "  game textures %u, window textures %u, bridge slots %u\n",
+                static_cast<unsigned>(layout & 0xFFU), static_cast<unsigned>((layout >> 8U) & 0xFFU),
+                static_cast<unsigned>((layout >> 16U) & 0xFFU));
+        }
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{

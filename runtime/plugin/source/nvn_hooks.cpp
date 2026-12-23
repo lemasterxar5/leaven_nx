@@ -441,8 +441,10 @@ int window_acquire_texture(
         const int game = framegen::acquire_for_game(sync);
         if (game >= 0) {
             *texture_index = game;
+            const std::uint64_t end = now();
+            framegen::note_acquire_hook(armTicksToNs(end - begin));
             const Observe observe;
-            observe->timeline.on_acquire_end(now(), game);
+            observe->timeline.on_acquire_end(end, game);
             return 0;
         }
     }
@@ -470,8 +472,10 @@ int window_acquire_texture(
     const std::int32_t index
         = (result == 0 && texture_index != nullptr) ? *texture_index : -1;
 
+    const std::uint64_t end = now();
+    framegen::note_acquire_hook(armTicksToNs(end - begin));
     const Observe observe;
-    observe->timeline.on_acquire_end(now(), index);
+    observe->timeline.on_acquire_end(end, index);
     if (should_trace(EventKind::window_acquire_texture)) {
         observe->trace.push(EventKind::window_acquire_texture, begin, handle_of(window),
             static_cast<std::uint64_t>(static_cast<std::int64_t>(index)));
@@ -541,11 +545,13 @@ void queue_present_texture(
 
 void queue_submit_commands(
     Queue* const queue, const int count, const std::uint64_t* const handles) noexcept {
+    const std::uint64_t begin = now();
     const auto original = chained<QueueSubmitCommands>(Fn::queue_submit_commands);
     framegen::lock_queue();
     original(queue, count, handles);
     framegen::unlock_queue();
     framegen::poll();
+    framegen::note_submit_hook(armTicksToNs(now() - begin));
 
     const Observe observe;
     observe->timeline.on_submit(now());
@@ -573,7 +579,9 @@ void queue_fence_sync(
 void queue_finish(Queue* const queue) noexcept {
     const auto original = chained<QueueFinish>(Fn::queue_finish);
     framegen::lock_queue();
+    const std::uint64_t begin = now();
     original(queue);
+    framegen::note_queue_finish(armTicksToNs(now() - begin));
     framegen::unlock_queue();
     trace(EventKind::queue_finish, handle_of(queue), 0);
 }
@@ -599,11 +607,15 @@ int sync_wait(Sync* const sync, const std::uint64_t timeout_ns) noexcept {
     int result = 0;
     // The sync of the game's acquire while the runtime presents: free with
     // its texture, not with its whole last frame.
-    if (!framegen::acquire_wait(sync, timeout_ns, result)) {
+    const bool ours = framegen::acquire_wait(sync, timeout_ns, result);
+    if (!ours) {
         const auto original = chained<SyncWait>(Fn::sync_wait);
         result = original(sync, timeout_ns);
     }
     const std::uint64_t end = now();
+    if (!ours) {
+        framegen::note_game_wait(armTicksToNs(end - begin));
+    }
 
     const Observe observe;
     observe->timeline.on_sync_wait(begin, end);

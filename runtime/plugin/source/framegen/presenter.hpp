@@ -77,6 +77,15 @@ void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
 // (generation, then presents) without waiting.
 void poll() noexcept;
 
+// The game's time in its own NVN calls, for the overlay's timing
+// (diag_t_*), from any thread: an nvnSyncWait acquire_wait did not answer,
+// an nvnQueueFinish, a submit hook on the present thread (polls included)
+// and an acquire hook. ns each.
+void note_game_wait(std::uint64_t ns) noexcept;
+void note_queue_finish(std::uint64_t ns) noexcept;
+void note_submit_hook(std::uint64_t ns) noexcept;
+void note_acquire_hook(std::uint64_t ns) noexcept;
+
 // With a virtual window while frames run, the game's acquire is answered
 // here (acquire_for_game, its own texture, its sync signalled) and the
 // window's textures are the runtime's.

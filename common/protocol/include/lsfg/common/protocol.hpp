@@ -17,7 +17,9 @@ namespace lsfg::protocol {
 // 3: lsfg switch. x3, x4, x2 at a 60 FPS base and Auto; renut's optimisations
 // as switches; generator size, flow and low latency; Mako; FPSLocker's limiter
 // and Display Sync.
-inline constexpr std::uint32_t abi_version = 3;
+// 4: the diagnostic block grows by 16 counters (where a real frame's time
+// goes, diag_t_*).
+inline constexpr std::uint32_t abi_version = 4;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -377,9 +379,43 @@ enum DiagCounter : std::uint32_t {
     // The game's NvRmChannelOpen calls: bits 0-7 calls, 8-15 failures,
     // 16-31 the last NvError (0x8000 | attempts when a retry opened it).
     diag_nv_channel,
-    diag_count_ = 68,
+    // Where a real frame's time goes, per real frame over the last two
+    // seconds of generation (us; two 16-bit halves, low | high << 16):
+    // t_frames the frames in it | its length in ms; t_period the frames'
+    // interval, average | longest; t_held the plugin on the present thread
+    // (all its hooks), average | longest; t_waits blocked on a capture's
+    // copy | on the generation; t_presents in the present calls (NX-FPS,
+    // vi) | in the real window's acquires; t_game_waits the game's own
+    // nvnSyncWait on the present thread | on its other threads, and
+    // t_game_wait_calls their calls per frame x10; t_finish nvnQueueFinish
+    // on any thread | waiting for the queue's lock; t_hooks in the game's
+    // submits on the present thread (polls included) | in its acquires;
+    // t_latency a capture's submit to its copy seen done | a generation's
+    // submit to it seen done. Counts at the present, 10 bits each: t_heads
+    // the last frame already shown | its generation running | generated,
+    // not shown; t_captures its copy done | not done | frames in flight
+    // after the present: two. t_polls the game's calls that looked at the
+    // frames x10 | that moved one on x10. t_layout the game's textures |
+    // the window's << 8 | the bridge's slots << 16.
+    diag_t_frames,
+    diag_t_period,
+    diag_t_held,
+    diag_t_waits,
+    diag_t_presents,
+    diag_t_game_waits,
+    diag_t_game_wait_calls,
+    diag_t_finish,
+    diag_t_hooks,
+    diag_t_latency,
+    diag_t_heads,
+    diag_t_captures,
+    diag_t_polls,
+    diag_t_layout,
+    diag_t_spare0,
+    diag_t_spare1,
+    diag_count_ = 84,
 };
-static_assert(diag_nv_channel < diag_count_);
+static_assert(diag_t_spare1 < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};
@@ -396,7 +432,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 600);
+static_assert(sizeof(LinkBlock) == 664);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

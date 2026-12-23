@@ -219,7 +219,7 @@ void test_cache_directories() {
 void test_protocol_v3() {
     lsfg::protocol::ControlBlock control{};
     lsfg::protocol::initialize(control);
-    require(lsfg::protocol::abi_version == 3, "protocol bumped to 3");
+    require(lsfg::protocol::abi_version == 4, "protocol bumped to 4");
     require(lsfg::succeeded(lsfg::protocol::validate(control)), "defaults are valid");
     require(control.optimizations == lsfg::protocol::default_optimizations, "renut's optimisations on by default");
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");

@@ -87,10 +87,17 @@ public:
     // One generated frame (x2 only) and the real one when Mako scales it: x3
     // and x4's two more full-window images were 7 MiB at 720p never used.
     static constexpr std::uint32_t max_outputs = 2;
-    // One: the chain's history from the captures stays off (they are the
-    // whole window texture, wrong under a crop), so a second was never
-    // written or read: 8.3 MB at 1080p, 3.7 at 720p.
-    static constexpr std::uint32_t captures = 1;
+    // A slot is a frame's capture and outputs. With one, the game's present
+    // waited for the last frame's generation before its own frame could be
+    // copied out (the copy would overwrite what the generation reads, and
+    // the generation what the last presents read): the game's CPU and the
+    // GPU took turns (Sifu docked, 51 real of 60, both at 60-70 %, the
+    // plugin holding the present up to 26 ms). With two, a frame is
+    // captured while the last one's generation is still on the GPU; the
+    // presenter keeps one frame in flight per slot. The second costs one
+    // capture and the outputs again (3.7 MB each at 720p), so it is made
+    // only when the pool can spare it.
+    static constexpr std::uint32_t max_slots = 2;
     static constexpr std::uint32_t max_window_textures = 10;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
     static constexpr std::uint32_t nvn_format_bgrx8 = 154;
@@ -105,12 +112,21 @@ public:
     // each window texture, recorded once.
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
         const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0,
-        std::uint32_t outputs = max_outputs) noexcept;
+        std::uint32_t outputs = max_outputs, std::uint32_t slots = 1) noexcept;
     void destroy() noexcept;
 
     [[nodiscard]] bool valid() const noexcept {
         return valid_;
     }
+    [[nodiscard]] std::uint32_t slots() const noexcept {
+        return slots_;
+    }
+    // The pool's bytes, all of it the plugin's (freed by create and destroy).
+    [[nodiscard]] std::size_t storage_bytes() const noexcept {
+        return (storage_ != nullptr ? storage_size_ : 0U) + (control_ != nullptr ? control_bytes_ : 0U);
+    }
+    // What one slot takes, for a window of width x height and outputs.
+    [[nodiscard]] static std::size_t slot_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t outputs) noexcept;
     [[nodiscard]] std::uint32_t width() const noexcept {
         return width_;
     }
@@ -127,20 +143,21 @@ public:
     // Copies recorded for another crop.
     [[nodiscard]] bool set_crop(CropRect crop) noexcept;
 
-    // deko3d's views of the shared images.
-    [[nodiscard]] const DkImage& capture(std::uint32_t index) const noexcept {
-        return captures_[index].image;
+    // deko3d's views of the shared images, by slot.
+    [[nodiscard]] const DkImage& capture(std::uint32_t slot) const noexcept {
+        return captures_[slot].image;
     }
     // A texel of a capture or an output, read by the CPU (the pool is CPU
     // uncached): x, y in the image.
-    [[nodiscard]] std::uint32_t capture_texel(std::uint32_t index, std::uint32_t x, std::uint32_t y) const noexcept {
-        return texel(captures_[index].offset, x, y);
+    [[nodiscard]] std::uint32_t capture_texel(std::uint32_t slot, std::uint32_t x, std::uint32_t y) const noexcept {
+        return texel(captures_[slot].offset, x, y);
     }
-    [[nodiscard]] std::uint32_t output_texel(std::uint32_t index, std::uint32_t x, std::uint32_t y) const noexcept {
-        return texel(outputs_[index].offset, x, y);
+    [[nodiscard]] std::uint32_t output_texel(std::uint32_t slot, std::uint32_t index, std::uint32_t x,
+        std::uint32_t y) const noexcept {
+        return texel(outputs_[slot][index].offset, x, y);
     }
-    [[nodiscard]] const DkImage& output(std::uint32_t index) const noexcept {
-        return outputs_[index].image;
+    [[nodiscard]] const DkImage& output(std::uint32_t slot, std::uint32_t index) const noexcept {
+        return outputs_[slot][index].image;
     }
 
     // NVN command handles: window texture -> capture (the crop, unscaled, at
@@ -150,20 +167,21 @@ public:
     [[nodiscard]] std::uint32_t window_count() const noexcept {
         return window_count_;
     }
-    [[nodiscard]] std::uint64_t capture_from(std::uint32_t texture, std::uint32_t capture) const noexcept {
-        return capture_commands_[capture][texture];
+    [[nodiscard]] std::uint64_t capture_from(std::uint32_t texture, std::uint32_t slot) const noexcept {
+        return capture_commands_[slot][texture];
     }
-    [[nodiscard]] std::uint64_t present_from(std::uint32_t output, std::uint32_t texture) const noexcept {
-        return present_commands_[output][texture];
+    [[nodiscard]] std::uint64_t present_from(std::uint32_t slot, std::uint32_t output, std::uint32_t texture) const noexcept {
+        return present_commands_[slot][output][texture];
     }
     // capture -> window texture, back into the game's crop: the real frame
     // as NVN copied it out, with no deko3d step in between.
-    [[nodiscard]] std::uint64_t restore_from(std::uint32_t capture, std::uint32_t texture) const noexcept {
-        return restore_commands_[capture][texture];
+    [[nodiscard]] std::uint64_t restore_from(std::uint32_t slot, std::uint32_t texture) const noexcept {
+        return restore_commands_[slot][texture];
     }
 
-    [[nodiscard]] nvn::Sync* sync() noexcept {
-        return sync_.as<nvn::Sync>();
+    // Fenced after the slot's capture.
+    [[nodiscard]] nvn::Sync* sync(std::uint32_t slot) noexcept {
+        return syncs_[slot].as<nvn::Sync>();
     }
 
 private:
@@ -197,19 +215,22 @@ private:
     NvnObject commands_;
     bool commands_ready_{};
     void* control_{};
-    NvnObject sync_;
-    bool sync_ready_{};
-    std::array<Shared, captures> captures_{};
-    std::array<Shared, max_outputs> outputs_{};
+    std::uint32_t command_bytes_{};
+    std::uint32_t control_bytes_{};
+    std::array<NvnObject, max_slots> syncs_{};
+    std::array<bool, max_slots> sync_ready_{};
+    std::array<Shared, max_slots> captures_{};
+    std::array<std::array<Shared, max_outputs>, max_slots> outputs_{};
     std::array<const nvn::Texture*, max_window_textures> window_{};
     std::uint32_t window_count_{};
-    std::array<std::array<std::uint64_t, max_window_textures>, captures> capture_commands_{};
-    std::array<std::array<std::uint64_t, max_window_textures>, max_outputs> present_commands_{};
-    std::array<std::array<std::uint64_t, max_window_textures>, captures> restore_commands_{};
+    std::array<std::array<std::uint64_t, max_window_textures>, max_slots> capture_commands_{};
+    std::array<std::array<std::array<std::uint64_t, max_window_textures>, max_outputs>, max_slots> present_commands_{};
+    std::array<std::array<std::uint64_t, max_window_textures>, max_slots> restore_commands_{};
     std::uint32_t width_{};
     std::uint32_t height_{};
     std::uint32_t stride_{};
     std::uint32_t output_count_{};
+    std::uint32_t slots_{1};
     CropRect crop_{};
     // What the copies cover: the crop and a margin, so a game drawing at a
     // lower resolution copies less (rounded, so they are not recorded again

@@ -253,6 +253,11 @@ bool g_build_ok{};
 std::atomic<bool> g_build_failed_once{false};
 bool g_gpu_failed{};
 std::uint32_t g_draw_into_history{};  // 1 when the capture images are the history
+// The bridge slot the next frame is captured into (run_frame), and the
+// slots whose sync was fenced since the bridge was made (one never fenced
+// is never waited on).
+std::uint32_t g_next_slot{};
+std::array<bool, NvnBridge::max_slots> g_slot_fenced{};
 
 // The game thread's.
 instrument::SwapchainMap g_map{};
@@ -299,6 +304,53 @@ std::atomic<std::uint32_t> g_checks{};
 std::atomic<std::uint32_t> g_check_failures{};
 std::uint64_t g_next_check_ns{};
 std::atomic<bool> g_history_valid{};
+
+// Where a real frame's time goes (diag_t_*): sums over two seconds of
+// generation, published at their end by the present thread. Relaxed
+// atomics: the waits run on whichever thread shows the frames, the game's
+// own waits on any of its threads.
+struct Timing {
+    std::atomic<std::uint64_t> period{};
+    std::atomic<std::uint64_t> period_max{};
+    std::atomic<std::uint64_t> held{};
+    std::atomic<std::uint64_t> held_max{};
+    std::atomic<std::uint64_t> capture_wait{};
+    std::atomic<std::uint64_t> gen_wait{};
+    std::atomic<std::uint64_t> presents{};
+    std::atomic<std::uint64_t> acquires{};
+    std::atomic<std::uint64_t> game_wait_present{};
+    std::atomic<std::uint64_t> game_wait_other{};
+    std::atomic<std::uint32_t> game_calls_present{};
+    std::atomic<std::uint32_t> game_calls_other{};
+    std::atomic<std::uint64_t> finish{};
+    std::atomic<std::uint64_t> lock{};
+    std::atomic<std::uint64_t> submit_hooks{};
+    std::atomic<std::uint64_t> acquire_hooks{};
+    std::atomic<std::uint64_t> capture_latency{};
+    std::atomic<std::uint32_t> capture_seen{};
+    std::atomic<std::uint64_t> gen_latency{};
+    std::atomic<std::uint32_t> gen_seen{};
+    std::array<std::atomic<std::uint32_t>, 3> heads{};
+    std::array<std::atomic<std::uint32_t>, 3> captures{};
+    std::atomic<std::uint32_t> polls{};
+    std::atomic<std::uint32_t> moved{};
+};
+Timing g_timing;
+std::uint64_t g_timing_start{};
+std::uint32_t g_timing_frames{};
+constexpr std::uint64_t timing_window_ns = 2'000'000'000ULL;
+
+void add(std::atomic<std::uint64_t>& sum, const std::uint64_t value) noexcept {
+    sum.fetch_add(value, std::memory_order_relaxed);
+}
+void bump(std::atomic<std::uint32_t>& count) noexcept {
+    count.fetch_add(1, std::memory_order_relaxed);
+}
+void keep_max(std::atomic<std::uint64_t>& most, const std::uint64_t value) noexcept {
+    std::uint64_t seen = most.load(std::memory_order_relaxed);
+    while (value > seen && !most.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
+    }
+}
 
 [[nodiscard]] std::uint64_t now_ns() noexcept {
     return armTicksToNs(armGetSystemTick());
@@ -363,8 +415,9 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         bytes += 5U << 19U;
     }
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
+    // One slot: the second is made only from what is left (build).
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
-        bytes += (NvnBridge::captures + outputs) * image();
+        bytes += (1U + outputs) * image();
     }
     if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)) {
         bytes += image();
@@ -447,7 +500,27 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // The real frame's output only with Mako: without it the real frame goes
     // back from the capture (3.5 MiB at 720p).
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
-    if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs) {
+    // A second slot from what the pool has spare, never more of the game's
+    // memory for it: then the game's present does not wait for the last
+    // frame's generation (frames in flight). The bridge's own pool counts as
+    // spare, since a bridge made again frees it first.
+    std::uint32_t slots = 1;
+    if (wanted.generate && game_heap::ready()) {
+        const std::uint32_t width = map.textures[0].width;
+        const std::uint32_t height = map.textures[0].height;
+        // What the rest of the build takes: build_bytes without its one-slot
+        // bridge (the same estimate it makes), then the two-slot bridge whole.
+        const std::size_t rest = build_bytes(wanted, width, height);
+        const std::size_t counted = !g_bridge.valid() || g_bridge.output_count() != outputs
+            ? (1U + outputs) * (std::size_t{width} * 4U * ((height + 127U) & ~127U) + (64U << 10U))
+            : 0U;
+        const std::size_t need = rest - std::min(rest, counted) + 2U * NvnBridge::slot_bytes(width, height, outputs)
+            + (4U << 20U);
+        const std::size_t spare = game_heap::free_bytes() + g_bridge.storage_bytes();
+        slots = spare >= need ? 2U : 1U;
+    }
+    if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs
+        || g_bridge.slots() != slots) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
         std::uint32_t count = 0;
         for (; count < map.texture_count && count < textures.size(); ++count) {
@@ -462,14 +535,26 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         }
         const char* why = nullptr;
         link::set(protocol::diag_window_format, map.textures[0].format);
-        if (!g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height, textures.data(),
-                count, reach, why, map.textures[0].format, outputs)) {
+        // Nothing is in flight during a build (planned() showed every frame
+        // first): the slots start again from the first.
+        g_next_slot = 0;
+        g_slot_fenced.fill(false);
+        bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
+            textures.data(), count, reach, why, map.textures[0].format, outputs, slots);
+        // The pool's spare memory was not one block: one slot, as before.
+        if (!made && slots > 1U) {
+            made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
+                textures.data(), count, reach, why, map.textures[0].format, outputs, 1U);
+        }
+        if (!made) {
             g_failure = why;
             return;
         }
         g_bridge_generation = map_generation;
         g_upscaled.reset();
     }
+    link::set(protocol::diag_t_layout, std::min(virtual_window::game_texture_count(), 255U)
+            | (std::min(map.texture_count, 255U) << 8U) | (g_bridge.slots() << 16U));
     if (!g_bridge.set_crop(reach)) {
         g_failure = "the bridge's copies could not be recorded";
         return;
@@ -612,6 +697,7 @@ void present_after(nvn::Queue* const queue, nvn::Window* const window, const int
     const std::uint64_t end = now_ns();
     g_frames_unshown = 0;
     unlock_queue();
+    add(g_timing.presents, end - begin);
     static std::uint64_t window_start = 0;
     static std::uint32_t worst = 0;
     worst = std::max(worst, static_cast<std::uint32_t>((end - begin) / 1000U));
@@ -632,12 +718,12 @@ void present_copy(nvn::Queue* const queue, nvn::Window* const window, const std:
     present_after(queue, window, texture, &copy, shown);
 }
 
-void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, const bool fence,
+void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, nvn::Sync* const fence,
     nvn::Sync* const also = nullptr) noexcept {
     lock_queue();
     g_chain.submit(queue, 1, &handle);
-    if (fence) {
-        g_chain.fence_sync(queue, g_bridge.sync(), 0, 0);
+    if (fence != nullptr) {
+        g_chain.fence_sync(queue, fence, 0, 0);
     }
     if (also != nullptr) {
         g_chain.fence_sync(queue, also, 0, 0);
@@ -711,8 +797,9 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
     {
         static std::uint32_t worst = 0;
         static std::uint64_t start = 0;
-        max_per_second(protocol::diag_present_wait_max_us, worst, start,
-            static_cast<std::uint32_t>((now_ns() - asked) / 1000U));
+        const std::uint64_t waited = now_ns() - asked;
+        add(g_timing.acquires, waited);
+        max_per_second(protocol::diag_present_wait_max_us, worst, start, static_cast<std::uint32_t>(waited / 1000U));
     }
     if (!got) {
         return -1;
@@ -748,8 +835,29 @@ void present_game(const Frame& frame) noexcept {
     present_texture(frame.queue, frame.window, target, Shown::game);
 }
 
-// A frame whose generation is on the GPU and whose presents wait for the
-// game's next acquire.
+// A real frame on its own, from its slot's capture rather than the game's
+// texture, which the game may be drawing into again by now: the crop and
+// its margin, as the real frame after the generated ones. Without a virtual
+// window, the game's window texture as it is.
+void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone) noexcept {
+    if (frame.game >= 0) {
+        const int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
+        if (target < 0) {
+            return;
+        }
+        present_copy(frame.queue, frame.window, g_bridge.restore_from(slot, static_cast<std::uint32_t>(target)), target,
+            shown);
+        return;
+    }
+    present_texture(frame.queue, frame.window, frame.texture, shown);
+}
+
+// The frames in flight, oldest first: the head (captured, or its generation
+// on the GPU) and, with two bridge slots, the next one captured behind it.
+// Only the head moves on, and its presents go out before the next frame's
+// generation is submitted: the window shows the frames in order, and each
+// generation writes its own slot's outputs, so it never overwrites what the
+// presents before it still read.
 enum class Phase : std::uint8_t { captured, generating };
 struct Pending {
     Phase phase{};
@@ -757,30 +865,40 @@ struct Pending {
     bool shown{};
     bool checking{};
     bool checked_input{};
-    std::uint32_t capture{};
+    std::uint32_t capture{};      // the bridge slot: its capture and outputs
+    std::uint64_t captured_ns{};  // the capture's submit
+    std::uint64_t generating_ns{};
 };
 Pending g_pending{};
 bool g_pending_valid{};
+Pending g_queued{};
+bool g_queued_valid{};
+// Each time a frame in flight moves on (diag_t_polls).
+std::uint32_t g_progress{};
 // While frames run, the window's textures are the runtime's: the game's
 // acquire gets one of its own (virtual) textures and never waits for the
 // window or for the last frame's presents.
 bool g_owns_window{};
 nvn::Queue* g_game_queue{};
 
-void run_frame(const Frame& frame) noexcept {
-    FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
+[[nodiscard]] std::uint32_t in_flight() noexcept {
+    return (g_pending_valid ? 1U : 0U) + (g_queued_valid ? 1U : 0U);
+}
 
-    // The real frame out of the window texture. With draw-into-history the
-    // copy lands in the history image of the phase.
-    const std::uint32_t capture = gen != nullptr && g_draw_into_history != 0 ? gen->input_index() : 0U;
+// The capture goes into the slot make_room() left free.
+void run_frame(const Frame& frame) noexcept {
+    const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
+    const std::uint32_t slot = g_next_slot % slots;
+    g_next_slot = (slot + 1U) % slots;
     stage(10);
     // The game's texture is free again once this copy is done: the game's
     // next acquire of it waits for that (acquire_wait), not for the whole
     // frame queued so far.
     const bool tracked = g_texture_free_ready && frame.game >= 0
         && static_cast<std::uint32_t>(frame.game) < g_texture_free.size();
-    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, capture), true,
+    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, slot), g_bridge.sync(slot),
         tracked ? g_texture_free[static_cast<std::uint32_t>(frame.game)].as<nvn::Sync>() : nullptr);
+    g_slot_fenced[slot] = true;
     if (tracked) {
         g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(true, std::memory_order_release);
     }
@@ -789,18 +907,29 @@ void run_frame(const Frame& frame) noexcept {
     // waiting held the game's thread up to 30 ms (all of the real frames
     // over 40 ms). The generation goes to the GPU once the copy is done,
     // seen from the game's next NVN calls (poll) or at its next present.
-    g_pending = Pending{Phase::captured, frame, false, false, false, capture};
-    g_pending_valid = true;
+    const Pending captured{Phase::captured, frame, false, false, false, slot, now_ns(), 0};
+    if (!g_pending_valid && g_queued_valid) {
+        g_pending = g_queued;
+        g_queued_valid = false;
+        g_pending_valid = true;
+    }
+    if (!g_pending_valid) {
+        g_pending = captured;
+        g_pending_valid = true;
+    } else {
+        g_queued = captured;
+        g_queued_valid = true;
+    }
 }
 
-void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
+void generate_frame(const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
         && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
     if (frame.upscale && !into_input && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
-        present_texture(frame.queue, frame.window, frame.texture);
+        present_captured(frame, capture);
         return;
     }
     stage(12);
@@ -917,10 +1046,10 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
                 const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
                 if (chain_tables) {
                     g_gpu.draw_bound(commands, gen->present_texture(index), from, config.width, config.height,
-                        g_bridge.output(index), out_width, out_height);
+                        g_bridge.output(capture, index), out_width, out_height);
                 } else {
                     g_gpu.draw(commands, gen->generated(index), from, config.width, config.height,
-                        g_bridge.output(index), out_width, out_height);
+                        g_bridge.output(capture, index), out_width, out_height);
                 }
             }
             shown = true;
@@ -933,7 +1062,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
         g_gpu.timestamp(commands, 3);
     }
     if (frame.upscale) {
-        g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(real_output), Rect{0, 0, width, height});
+        g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(capture, real_output),
+            Rect{0, 0, width, height});
     }
     // No L2 flush (renut_lsfg_skip_l2_flush): the fence that closes the
     // submission cleans the L2 itself (SyncptAction with FlushCache) before
@@ -944,7 +1074,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture) noexcept {
     // the game's own thread still (presenting from another thread broke the
     // game's acquire).
     g_gpu.submit(false);
-    g_pending = Pending{Phase::generating, frame, shown, checking, checked_input, capture};
+    g_pending = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns()};
     g_pending_valid = true;
 }
 
@@ -964,44 +1094,96 @@ void max_per_second(const protocol::DiagCounter counter, std::uint32_t& worst, s
 
 void finish_frame_body() noexcept;
 
-// Moves the pending frame on: generation once the capture is done, the
-// presents once the generation is. block: wait for each (bounded).
+// Moves the frames in flight on: generation once the capture is done, the
+// presents once the generation is. none: what is ready only; head: the
+// oldest frame shown, waiting for each step (bounded), the next ones as far
+// as they are ready; all: every frame shown.
+enum class Wait : std::uint8_t { none, head, all };
 bool g_advancing{};
 const void* g_present_thread{};
 
-void advance(const bool block) noexcept {
-    if (!g_pending_valid || g_advancing) {
-        return;
-    }
-    g_advancing = true;
-    const std::uint64_t begin = now_ns();
+void advance_head(const bool block) noexcept {
     if (g_pending.phase == Phase::captured) {
-        const int state = g_chain.sync_wait(g_bridge.sync(), 0);
-        const bool done = state == 0 || state == 1;
-        if (done || (block && gpu_wait(g_bridge.sync()))) {
+        nvn::Sync* const sync = g_bridge.sync(g_pending.capture);
+        const int state = g_chain.sync_wait(sync, 0);
+        bool done = state == 0 || state == 1;
+        if (!done && block) {
+            const std::uint64_t asked = now_ns();
+            done = gpu_wait(sync);
+            add(g_timing.capture_wait, now_ns() - asked);
+        }
+        if (done) {
+            add(g_timing.capture_latency, now_ns() - g_pending.captured_ns);
+            bump(g_timing.capture_seen);
             g_pending_valid = false;
+            ++g_progress;
             // With the GPU behind (a wait ran out of time), no more work for
             // it: the frame as the game made it, not 250 ms more of waiting
             // for a command slice.
             if (g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()) {
-                present_texture(g_pending.frame.queue, g_pending.frame.window, g_pending.frame.texture);
+                present_captured(g_pending.frame, g_pending.capture);
             } else {
-                generate_frame(g_pending.frame, g_pending.capture);
+                generate_frame(g_pending.frame, g_pending.capture, g_pending.captured_ns);
             }
         } else if (block) {
             g_pending_valid = false;
-            present_texture(g_pending.frame.queue, g_pending.frame.window, g_pending.frame.texture);
+            ++g_progress;
+            present_captured(g_pending.frame, g_pending.capture);
         }
     }
     if (g_pending_valid && g_pending.phase == Phase::generating && (block || g_gpu.current_done())) {
+        ++g_progress;
         finish_frame_body();
+    }
+}
+
+void advance(const Wait wait) noexcept {
+    if (g_advancing || (!g_pending_valid && !g_queued_valid)) {
+        return;
+    }
+    g_advancing = true;
+    const std::uint64_t begin = now_ns();
+    bool block = wait != Wait::none;
+    for (;;) {
+        if (!g_pending_valid) {
+            if (!g_queued_valid) {
+                break;
+            }
+            // The frame behind becomes the head once the head is shown.
+            g_pending = g_queued;
+            g_queued_valid = false;
+            g_pending_valid = true;
+        }
+        advance_head(block);
+        if (g_pending_valid) {
+            break;
+        }
+        // Shown: with head, a slot is free and the rest go on unwaited.
+        if (wait == Wait::head) {
+            block = false;
+        }
     }
     g_hook_ns += now_ns() - begin;
     g_advancing = false;
 }
 
 void finish_frame() noexcept {
-    advance(true);
+    advance(Wait::all);
+}
+
+// Before a frame is captured: a slot free for it, the oldest frame shown
+// first when every slot is taken. With two slots the game's present waits
+// only when the frame before last is not shown yet.
+[[nodiscard]] bool make_room() noexcept {
+    advance(Wait::none);
+    const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
+    while (in_flight() >= slots) {
+        if (g_advancing) {
+            return false;
+        }
+        advance(Wait::head);
+    }
+    return true;
 }
 
 void finish_frame_body() noexcept {
@@ -1011,15 +1193,22 @@ void finish_frame_body() noexcept {
     const bool checking = g_pending.checking;
     const bool checked_input = g_pending.checked_input;
     const std::uint32_t capture = g_pending.capture;
+    const std::uint64_t generating_ns = g_pending.generating_ns;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     stage(17);
     {
         const std::uint64_t asked = now_ns();
         g_gpu.wait_current();
+        const std::uint64_t seen = now_ns();
         static std::uint32_t worst = 0;
         static std::uint64_t start = 0;
-        max_per_second(protocol::diag_gpu_wait_max_us, worst, start, static_cast<std::uint32_t>((now_ns() - asked) / 1000U));
+        max_per_second(protocol::diag_gpu_wait_max_us, worst, start, static_cast<std::uint32_t>((seen - asked) / 1000U));
+        add(g_timing.gen_wait, seen - asked);
+        if (generating_ns != 0) {
+            add(g_timing.gen_latency, seen - generating_ns);
+            bump(g_timing.gen_seen);
+        }
     }
     stage(18);
     // The wait ran out of time: the generated frames and the timestamps are
@@ -1078,7 +1267,7 @@ void finish_frame_body() noexcept {
             static std::uint64_t sums[3] = {};
             static std::uint32_t samples = 0;
             if (every++ % 4 == 0) {
-                const std::uint32_t previous = (capture + 1U) % NvnBridge::captures;
+                const std::uint32_t previous = (capture + 1U) % std::max(g_bridge.slots(), 1U);
                 const auto channel_diff = [](const std::uint32_t a, const std::uint32_t b) {
                     std::uint32_t total = 0;
                     for (std::uint32_t shift = 0; shift < 24; shift += 8) {
@@ -1095,7 +1284,7 @@ void finish_frame_body() noexcept {
                         const std::uint32_t y = ch * gy / 18U;
                         const std::uint32_t p = g_bridge.capture_texel(previous, x, y);
                         const std::uint32_t c = g_bridge.capture_texel(capture, x, y);
-                        const std::uint32_t g = g_bridge.output_texel(0, x, y);
+                        const std::uint32_t g = g_bridge.output_texel(capture, 0, x, y);
                         sums[0] += channel_diff(g, p);
                         sums[1] += channel_diff(g, c);
                         sums[2] += channel_diff(p, c);
@@ -1126,7 +1315,7 @@ void finish_frame_body() noexcept {
                         const std::uint32_t x = cw * gx / 48U;
                         const std::uint32_t y = ch * gy / 18U;
                         const std::uint32_t a = g_bridge.capture_texel(capture, x, y);
-                        const std::uint32_t b = g_bridge.output_texel(0, x, y);
+                        const std::uint32_t b = g_bridge.output_texel(capture, 0, x, y);
                         std::uint32_t total = 0;
                         for (std::uint32_t shift = 0; shift < 24; shift += 8) {
                             const int d = static_cast<int>((a >> shift) & 0xFFU) - static_cast<int>((b >> shift) & 0xFFU);
@@ -1152,12 +1341,12 @@ void finish_frame_body() noexcept {
             const std::uint32_t y = static_cast<std::uint32_t>(crop.height) / 2U;
             link::set(protocol::diag_texel_capture, g_bridge.capture_texel(capture, x, y));
             if (g_bridge.output_count() > real_output) {
-                link::set(protocol::diag_texel_real, g_bridge.output_texel(real_output, x, y));
+                link::set(protocol::diag_texel_real, g_bridge.output_texel(capture, real_output, x, y));
             }
-            link::set(protocol::diag_texel_generated, g_bridge.output_texel(0, x, y));
+            link::set(protocol::diag_texel_generated, g_bridge.output_texel(capture, 0, x, y));
             link::set(protocol::diag_texel_capture_left, g_bridge.capture_texel(capture, x / 2U, y));
             link::set(protocol::diag_texel_capture_right, g_bridge.capture_texel(capture, x + x / 2U, y));
-            link::set(protocol::diag_texel_capture_up, g_bridge.output_texel(0, x / 2U, y));
+            link::set(protocol::diag_texel_capture_up, g_bridge.output_texel(capture, 0, x / 2U, y));
             link::set(protocol::diag_crop_size, (static_cast<std::uint32_t>(crop.width) << 16U)
                     | (static_cast<std::uint32_t>(crop.height) & 0xFFFFU));
         }
@@ -1170,8 +1359,8 @@ void finish_frame_body() noexcept {
                 return;
             }
         }
-        present_copy(frame.queue, frame.window, g_bridge.present_from(0, static_cast<std::uint32_t>(first)), first,
-            Shown::generated);
+        present_copy(frame.queue, frame.window, g_bridge.present_from(capture, 0, static_cast<std::uint32_t>(first)),
+            first, Shown::generated);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
@@ -1191,6 +1380,7 @@ void finish_frame_body() noexcept {
                 static std::uint64_t window_start = 0;
                 static std::uint32_t worst = 0;
                 const std::uint64_t got = now_ns();
+                add(g_timing.acquires, got - asked);
                 const auto waited = static_cast<std::uint32_t>((got - asked) / 1000U);
                 worst = std::max(worst, waited);
                 if (got - window_start > 1'000'000'000ULL) {
@@ -1213,10 +1403,10 @@ void finish_frame_body() noexcept {
             stage(16);
             // The real frame straight from the capture NVN made (not upscaled).
             const std::uint64_t copy = frame.generated_only
-                ? g_bridge.present_from(0, static_cast<std::uint32_t>(target))
+                ? g_bridge.present_from(capture, 0, static_cast<std::uint32_t>(target))
                 : output == real_output && !frame.upscale
                 ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
-                : g_bridge.present_from(output, static_cast<std::uint32_t>(target));
+                : g_bridge.present_from(capture, output, static_cast<std::uint32_t>(target));
             present_copy(frame.queue, frame.window, copy, target, index < count ? Shown::generated : Shown::real_after);
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
@@ -1230,23 +1420,15 @@ void finish_frame_body() noexcept {
         if (target < 0) {
             return;
         }
-        present_copy(frame.queue, frame.window, g_bridge.present_from(real_output, static_cast<std::uint32_t>(target)),
-            target);
+        present_copy(frame.queue, frame.window,
+            g_bridge.present_from(capture, real_output, static_cast<std::uint32_t>(target)), target);
         return;
     }
     // A real frame shown alone (the generated ones not ready, bypassed or
     // late): from the capture, the crop and its margin, as the real frame
-    // after the generated ones is, not the game's whole texture.
-    if (gen != nullptr && frame.game >= 0) {
-        int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
-        if (target < 0) {
-            return;
-        }
-        present_copy(frame.queue, frame.window, g_bridge.restore_from(capture, static_cast<std::uint32_t>(target)),
-            target);
-        return;
-    }
-    present_game(frame);
+    // after the generated ones is, not the game's whole texture (which the
+    // game may be drawing into again while frames are in flight).
+    present_captured(frame, capture, gen != nullptr ? Shown::alone : Shown::game);
 }
 
 void worker(void*) {
@@ -1362,7 +1544,7 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
 // and generation stayed off for the rest of the run, whatever was done).
 // A GPU that never catches up keeps it off, and so does a black screen.
 [[nodiscard]] bool recovered() noexcept {
-    if (g_stall == Stall::black || now_ns() - g_abandoned_at < g_recover_after_ns || g_pending_valid) {
+    if (g_stall == Stall::black || now_ns() - g_abandoned_at < g_recover_after_ns || in_flight() != 0) {
         return false;
     }
     mutexLock(&g_state_lock);
@@ -1375,9 +1557,14 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
         return false;
     }
     if (g_stall == Stall::sync && g_bridge.valid()) {
-        const int state = g_chain.sync_wait(g_bridge.sync(), 0);
-        if (state != 0 && state != 1) {
-            return false;
+        for (std::uint32_t slot = 0; slot < g_bridge.slots(); ++slot) {
+            if (!g_slot_fenced[slot]) {
+                continue;
+            }
+            const int state = g_chain.sync_wait(g_bridge.sync(slot), 0);
+            if (state != 0 && state != 1) {
+                return false;
+            }
         }
     }
     g_recovered_at = now_ns();
@@ -2077,6 +2264,105 @@ bool active() noexcept {
 
 void submit_frame_body(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
 
+namespace {
+
+void note_arrival() noexcept;
+
+// The timing's window (diag_t_*): averages per real frame, published every
+// two seconds of generation. A gap over a quarter of a second (a pause, a
+// loading screen) starts it again.
+void time_frame(const std::uint64_t now, const std::uint64_t period, const std::uint64_t held) noexcept {
+    const auto reset = [now]() noexcept {
+        g_timing_start = now;
+        g_timing_frames = 0;
+        for (std::atomic<std::uint64_t>* sum : {&g_timing.period, &g_timing.period_max, &g_timing.held,
+                 &g_timing.held_max, &g_timing.capture_wait, &g_timing.gen_wait, &g_timing.presents,
+                 &g_timing.acquires, &g_timing.game_wait_present, &g_timing.game_wait_other, &g_timing.finish,
+                 &g_timing.lock, &g_timing.submit_hooks, &g_timing.acquire_hooks, &g_timing.capture_latency,
+                 &g_timing.gen_latency}) {
+            sum->store(0, std::memory_order_relaxed);
+        }
+        for (std::atomic<std::uint32_t>* count : {&g_timing.game_calls_present, &g_timing.game_calls_other,
+                 &g_timing.capture_seen, &g_timing.gen_seen, &g_timing.heads[0], &g_timing.heads[1],
+                 &g_timing.heads[2], &g_timing.captures[0], &g_timing.captures[1], &g_timing.captures[2],
+                 &g_timing.polls, &g_timing.moved}) {
+            count->store(0, std::memory_order_relaxed);
+        }
+    };
+    if (g_timing_start == 0 || period > 250'000'000ULL) {
+        reset();
+        return;
+    }
+    ++g_timing_frames;
+    add(g_timing.period, period);
+    keep_max(g_timing.period_max, period);
+    add(g_timing.held, held);
+    keep_max(g_timing.held_max, held);
+    note_arrival();
+    if (now - g_timing_start < timing_window_ns) {
+        return;
+    }
+    const std::uint64_t frames = g_timing_frames;
+    const auto half = [](const std::uint64_t value) noexcept {
+        return static_cast<std::uint32_t>(std::min<std::uint64_t>(value, 0xFFFFU));
+    };
+    const auto pair = [&half](const std::uint64_t low, const std::uint64_t high) noexcept {
+        return half(low) | (half(high) << 16U);
+    };
+    // Per real frame, in us.
+    const auto us = [frames](const std::atomic<std::uint64_t>& sum) noexcept {
+        return sum.load(std::memory_order_relaxed) / frames / 1000U;
+    };
+    const auto most = [](const std::atomic<std::uint64_t>& value) noexcept {
+        return value.load(std::memory_order_relaxed) / 1000U;
+    };
+    // Per real frame, x10.
+    const auto tenths = [frames](const std::atomic<std::uint32_t>& count) noexcept {
+        return std::uint64_t{count.load(std::memory_order_relaxed)} * 10U / frames;
+    };
+    const auto mean = [](const std::atomic<std::uint64_t>& sum, const std::atomic<std::uint32_t>& count) noexcept {
+        const std::uint32_t seen = count.load(std::memory_order_relaxed);
+        return seen != 0 ? sum.load(std::memory_order_relaxed) / seen / 1000U : 0U;
+    };
+    const auto ten_bits = [](const std::atomic<std::uint32_t>& count) noexcept {
+        return std::min(count.load(std::memory_order_relaxed), 1023U);
+    };
+    link::set(protocol::diag_t_frames, pair(frames, (now - g_timing_start) / 1'000'000U));
+    link::set(protocol::diag_t_period, pair(us(g_timing.period), most(g_timing.period_max)));
+    link::set(protocol::diag_t_held, pair(us(g_timing.held), most(g_timing.held_max)));
+    link::set(protocol::diag_t_waits, pair(us(g_timing.capture_wait), us(g_timing.gen_wait)));
+    link::set(protocol::diag_t_presents, pair(us(g_timing.presents), us(g_timing.acquires)));
+    link::set(protocol::diag_t_game_waits, pair(us(g_timing.game_wait_present), us(g_timing.game_wait_other)));
+    link::set(protocol::diag_t_game_wait_calls,
+        pair(tenths(g_timing.game_calls_present), tenths(g_timing.game_calls_other)));
+    link::set(protocol::diag_t_finish, pair(us(g_timing.finish), us(g_timing.lock)));
+    link::set(protocol::diag_t_hooks, pair(us(g_timing.submit_hooks), us(g_timing.acquire_hooks)));
+    link::set(protocol::diag_t_latency,
+        pair(mean(g_timing.capture_latency, g_timing.capture_seen), mean(g_timing.gen_latency, g_timing.gen_seen)));
+    link::set(protocol::diag_t_heads, ten_bits(g_timing.heads[0]) | (ten_bits(g_timing.heads[1]) << 10U)
+            | (ten_bits(g_timing.heads[2]) << 20U));
+    link::set(protocol::diag_t_captures, ten_bits(g_timing.captures[0]) | (ten_bits(g_timing.captures[1]) << 10U)
+            | (ten_bits(g_timing.captures[2]) << 20U));
+    link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
+    reset();
+}
+
+// What the present finds of the frame before: shown already, its
+// generation on the GPU, generated and not shown; or captured only, its
+// copy done or not.
+void note_arrival() noexcept {
+    if (!g_pending_valid) {
+        bump(g_timing.heads[0]);
+    } else if (g_pending.phase == Phase::generating) {
+        bump(g_gpu.current_done() ? g_timing.heads[2] : g_timing.heads[1]);
+    } else {
+        const int state = g_chain.sync_wait(g_bridge.sync(g_pending.capture), 0);
+        bump(state == 0 || state == 1 ? g_timing.captures[0] : g_timing.captures[1]);
+    }
+}
+
+} // namespace
+
 void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     const std::uint64_t begin = now_ns();
     static std::uint64_t last = 0;
@@ -2090,11 +2376,15 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
         static std::uint32_t worst = 0;
         static std::uint64_t start = 0;
         max_per_second(protocol::diag_hook_max_us, worst, start, static_cast<std::uint32_t>(g_hook_ns / 1000U));
+        time_frame(begin, begin - last, g_hook_ns);
     }
     last = begin;
     g_hook_ns = 0;
     submit_frame_body(queue, window, texture);
     g_hook_ns += now_ns() - begin;
+    if (in_flight() == 2U) {
+        bump(g_timing.captures[2]);
+    }
     // The game's own work starts again here: the waits for the display in
     // the presents above are not its frame time.
     g_last_idle_ns = now_ns();
@@ -2161,12 +2451,14 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         return;
     }
     // The present that would flush the game's frame is the runtime's: what
-    // the game queued goes to the GPU now, not after the wait below for the
-    // last frame's generation.
+    // the game queued goes to the GPU now, not after any wait below for the
+    // frames before.
     lock_queue();
     flush(queue);
     unlock_queue();
-    finish_frame();
+    // What is ready of the frames before goes out; the rest stays in
+    // flight (make_room below waits only when every slot is taken).
+    advance(Wait::none);
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
@@ -2175,6 +2467,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // until it is taken again.
     std::uint32_t yield = g_yield.load(std::memory_order_acquire);
     if (yield == 1 && !building && g_gpu.valid()) {
+        finish_frame();
         g_gpu.idle();
         g_gpu.release_queue();
         g_yield.store(2, std::memory_order_release);
@@ -2189,12 +2482,16 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
             yield = 2;
         }
     }
+    // Each frame shown as the game made it goes after every frame in
+    // flight.
     if (yield != 0) {
+        finish_frame();
         g_owns_window = false;
         present_game(frame);
         return;
     }
     if (building || !g_build_ok || g_abandoned.load()) {
+        finish_frame();
         g_owns_window = false;
         present_game(frame);
         return;
@@ -2205,6 +2502,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // as it is and the bridge is made again with every texture.
     if (frame.source >= g_bridge.window_count() || (frame.texture >= 0
             && static_cast<std::uint32_t>(frame.texture) >= g_bridge.window_count())) {
+        finish_frame();
         g_failure = "window textures changed: bridge rebuilt";
         g_bridge_generation = ~std::uint64_t{0};
         g_owns_window = false;
@@ -2220,8 +2518,16 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // deko3d aborts the game when a command chunk cannot be had: with the
     // pool nearly dry the frame is shown as it is instead.
     if (game_heap::free_bytes() < low_pool_bytes) {
+        finish_frame();
         note_short(4U << 20U);
         g_failure = "the plugin's memory ran low: frame shown without generation";
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
+    // A slot for this frame: with two, the last frame's generation may stay
+    // on the GPU while the game goes on to its next frame.
+    if (!make_room()) {
         g_owns_window = false;
         present_game(frame);
         return;
@@ -2303,12 +2609,41 @@ void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const i
 }
 
 void poll() noexcept {
-    if (g_pending_valid && armGetTls() == g_present_thread) {
-        advance(false);
+    if (in_flight() != 0 && armGetTls() == g_present_thread) {
+        const std::uint32_t before = g_progress;
+        advance(Wait::none);
+        bump(g_timing.polls);
+        if (g_progress != before) {
+            bump(g_timing.moved);
+        }
         if (g_gpu.timed_out()) {
             abandon();
         }
     }
+}
+
+void note_game_wait(const std::uint64_t ns) noexcept {
+    if (g_present_thread != nullptr && armGetTls() == g_present_thread) {
+        add(g_timing.game_wait_present, ns);
+        bump(g_timing.game_calls_present);
+    } else {
+        add(g_timing.game_wait_other, ns);
+        bump(g_timing.game_calls_other);
+    }
+}
+
+void note_queue_finish(const std::uint64_t ns) noexcept {
+    add(g_timing.finish, ns);
+}
+
+void note_submit_hook(const std::uint64_t ns) noexcept {
+    if (g_present_thread != nullptr && armGetTls() == g_present_thread) {
+        add(g_timing.submit_hooks, ns);
+    }
+}
+
+void note_acquire_hook(const std::uint64_t ns) noexcept {
+    add(g_timing.acquire_hooks, ns);
 }
 
 void before_draw() noexcept {
@@ -2359,7 +2694,12 @@ void reclaim_channel() noexcept {
 }
 
 void lock_queue() noexcept {
+    if (mutexTryLock(&g_queue_lock)) {
+        return;
+    }
+    const std::uint64_t asked = now_ns();
     mutexLock(&g_queue_lock);
+    add(g_timing.lock, now_ns() - asked);
 }
 
 void unlock_queue() noexcept {

@@ -105,12 +105,16 @@ void NvnBridge::destroy() noexcept {
     for (Shared& capture : captures_) {
         drop(capture);
     }
-    for (Shared& output : outputs_) {
-        drop(output);
+    for (std::array<Shared, max_outputs>& slot : outputs_) {
+        for (Shared& output : slot) {
+            drop(output);
+        }
     }
-    if (sync_ready_) {
-        fn<SyncFinalize>(procs_.sync_finalize)(sync_.bytes.data());
-        sync_ready_ = false;
+    for (std::uint32_t slot = 0; slot < max_slots; ++slot) {
+        if (sync_ready_[slot]) {
+            fn<SyncFinalize>(procs_.sync_finalize)(syncs_[slot].bytes.data());
+            sync_ready_[slot] = false;
+        }
     }
     if (pool_ready_) {
         fn<PoolFinalize>(procs_.memory_pool_finalize)(pool_.bytes.data());
@@ -129,15 +133,26 @@ void NvnBridge::destroy() noexcept {
     restore_commands_ = {};
 }
 
+std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs) noexcept {
+    const std::uint32_t stride = align_up(std::uint64_t{width} * 4U, stride_alignment);
+    const std::uint32_t image_size = align_up(std::uint64_t{stride} * height, texture_alignment);
+    return std::size_t{image_size} * (1U + outputs) + command_memory + control_memory;
+}
+
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
     const nvn::Texture* const* const window_textures, const std::uint32_t texture_count, const CropRect crop,
-    const char*& why, const std::uint32_t format, const std::uint32_t outputs) noexcept {
+    const char*& why, const std::uint32_t format, const std::uint32_t outputs, const std::uint32_t slots) noexcept {
     destroy();
     if (outputs == 0 || outputs > max_outputs) {
         why = "unexpected output count";
         return false;
     }
+    if (slots == 0 || slots > max_slots) {
+        why = "unexpected slot count";
+        return false;
+    }
     output_count_ = outputs;
+    slots_ = slots;
     format_ = format != 0 ? format : nvn_format_rgba8;
     if (!procs.complete()) {
         why = "the game's NVN lacks an entry point the bridge needs";
@@ -157,19 +172,24 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         window_[index] = window_textures[index];
     }
 
-    // One pool: command memory, then the capture and each output image.
+    // One pool: command memory (a slot's worth per slot: each records its
+    // copies for every window texture), then each slot's capture and output
+    // images.
     stride_ = align_up(std::uint64_t{width} * 4U, stride_alignment);
     const std::uint32_t image_size = align_up(std::uint64_t{stride_} * height, texture_alignment);
-    for (std::uint32_t index = 0; index < captures; ++index) {
-        captures_[index].offset = command_memory + index * image_size;
-    }
-    for (std::uint32_t index = 0; index < output_count_; ++index) {
-        outputs_[index].offset = command_memory + (captures + index) * image_size;
+    command_bytes_ = command_memory * slots_;
+    control_bytes_ = control_memory * slots_;
+    const std::uint32_t per_slot = 1U + output_count_;
+    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        captures_[slot].offset = command_bytes_ + slot * per_slot * image_size;
+        for (std::uint32_t index = 0; index < output_count_; ++index) {
+            outputs_[slot][index].offset = command_bytes_ + (slot * per_slot + 1U + index) * image_size;
+        }
     }
     storage_size_ = align_up(
-        std::uint64_t{command_memory} + std::uint64_t{image_size} * (captures + output_count_), pool_alignment);
+        std::uint64_t{command_bytes_} + std::uint64_t{image_size} * per_slot * slots_, pool_alignment);
     storage_ = std::aligned_alloc(texture_alignment, storage_size_);
-    control_ = std::aligned_alloc(16, control_memory);
+    control_ = std::aligned_alloc(16, control_bytes_);
     if (storage_ == nullptr || control_ == nullptr) {
         why = "no memory for the shared images";
         destroy();
@@ -233,23 +253,27 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         dkImageInitialize(&shared.image, &shared.layout, dk_memory_, shared.offset);
         return true;
     };
-    for (Shared& capture : captures_) {
-        if (!make(capture)) {
+    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        if (!make(captures_[slot])) {
             why = "NVN refused a capture image";
             destroy();
             return false;
         }
-    }
-    for (std::uint32_t index = 0; index < output_count_; ++index) {
-        if (!make(outputs_[index])) {
-            why = "NVN refused an output image";
+        for (std::uint32_t index = 0; index < output_count_; ++index) {
+            if (!make(outputs_[slot][index])) {
+                why = "NVN refused an output image";
+                destroy();
+                return false;
+            }
+        }
+        sync_ready_[slot] = fn<SyncInitialize>(procs_.sync_initialize)(syncs_[slot].bytes.data(), procs_.device) != 0;
+        if (!sync_ready_[slot]) {
+            why = "NVN refused the bridge's sync";
             destroy();
             return false;
         }
     }
-
-    sync_ready_ = fn<SyncInitialize>(procs_.sync_initialize)(sync_.bytes.data(), procs_.device) != 0;
-    if (!sync_ready_ || !record()) {
+    if (!record()) {
         why = "the bridge's copies could not be recorded";
         destroy();
         return false;
@@ -308,8 +332,8 @@ bool NvnBridge::record() noexcept {
     if (!commands_ready_) {
         return false;
     }
-    fn<CmdAddCommandMemory>(procs_.command_buffer_add_command_memory)(commands, pool_.bytes.data(), 0, command_memory);
-    fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands, control_, control_memory);
+    fn<CmdAddCommandMemory>(procs_.command_buffer_add_command_memory)(commands, pool_.bytes.data(), 0, command_bytes_);
+    fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands, control_, control_bytes_);
 
     copy_width_ = copy_extent(crop_.x, crop_.width, width_);
     copy_height_ = copy_extent(crop_.y, crop_.height, height_);
@@ -321,28 +345,28 @@ bool NvnBridge::record() noexcept {
     const CopyRegion& out_region = output_count_ > 1U ? texture_whole : whole;
     const auto copy = fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture);
     for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
-        for (std::uint32_t capture = 0; capture < captures; ++capture) {
+        for (std::uint32_t slot = 0; slot < slots_; ++slot) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
             // The crop and a margin, in steps (copy_extent): a game that
             // changes its resolution as it runs (Pokemon Legends Arceus)
             // changes the crop all the time; the generator is not rebuilt
             // for it, only these copies when the step changes.
-            copy(commands, window_[texture], nullptr, &whole, captures_[capture].texture.bytes.data(), nullptr,
+            copy(commands, window_[texture], nullptr, &whole, captures_[slot].texture.bytes.data(), nullptr,
                 &whole, 0);
-            capture_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            capture_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            copy(commands, captures_[capture].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr,
+            copy(commands, captures_[slot].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr,
                 &whole, 0);
-            restore_commands_[capture][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
-        }
-        for (std::uint32_t output = 0; output < output_count_; ++output) {
-            fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            // Unfiltered, as the capture is copied (the same size needs no
-            // filter): the filtered copy out of a pitch-linear image left
-            // every row one colour on Batman's window.
-            copy(commands, outputs_[output].texture.bytes.data(), nullptr, &out_region, window_[texture], nullptr,
-                &out_region, 0);
-            present_commands_[output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            for (std::uint32_t output = 0; output < output_count_; ++output) {
+                fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+                // Unfiltered, as the capture is copied (the same size needs
+                // no filter): the filtered copy out of a pitch-linear image
+                // left every row one colour on Batman's window.
+                copy(commands, outputs_[slot][output].texture.bytes.data(), nullptr, &out_region, window_[texture],
+                    nullptr, &out_region, 0);
+                present_commands_[slot][output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            }
         }
     }
     return true;
