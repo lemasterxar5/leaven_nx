@@ -584,7 +584,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const char* why = nullptr;
         link::set(protocol::diag_window_format, map.textures[0].format);
         // Nothing is in flight during a build (planned() showed every frame
-        // first): the slots start again from the first.
+        // first, and drained the game's queue of the runtime's copies): the
+        // slots start again from the first.
         g_next_slot = 0;
         g_slot_fenced.fill(false);
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
@@ -2139,6 +2140,10 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
         deactivate();
     }
     wait_idle();
+    // A new window: the game saw its queue through with the old one's
+    // textures (and so with every copy of the runtime's into or out of them),
+    // and may have made its queue again too: no fence on the old one.
+    g_game_queue = nullptr;
     g_map = map;
     g_map_valid = map.complete() && map.uniform;
     link::count(protocol::diag_swapchain_maps);
@@ -2174,6 +2179,31 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
         g_game_interval = interval;
     }
     return g_active && window == g_active_window;
+}
+
+// Before a build: every command of the runtime's still on the game's queue
+// done. Its copies read and write the bridge's pool, and their recorded
+// commands live in the bridge's command memory, all of it freed at once
+// when a build makes the bridge again. Mako turned off in Burnout Paradise
+// (the real frame's own output dropped, two outputs to one, so the bridge
+// was made again) freed it under copies still queued behind the game's
+// frame and the window's releases: a GPU page fault, and the system closed
+// the game (nn::oe's GPU error handler, on NxSystemThread), twice. A fence
+// behind everything queued, waited for here on the present thread, which
+// owns the queue then (as the acquire's fence does). Bounded: a wait that
+// runs out gives generation up (Stall::sync), and recovered() waits for the
+// fence before anything is built again.
+[[nodiscard]] bool drain_game_queue() noexcept {
+    if (g_game_queue == nullptr || !g_bridge.valid() || g_chain.fence_sync == nullptr) {
+        return true;
+    }
+    nvn::Sync* const sync = g_bridge.sync(0);
+    lock_queue();
+    g_chain.fence_sync(g_game_queue, sync, 0, 0);
+    flush(g_game_queue);
+    unlock_queue();
+    g_slot_fenced[0] = true;
+    return gpu_wait(sync);
 }
 
 bool planned(const nvn::Window* const window) noexcept {
@@ -2341,6 +2371,14 @@ bool planned(const nvn::Window* const window) noexcept {
                 return false;
             }
             finish_frame();
+            // The build may make the bridge again: the game's queue done with
+            // the old one first.
+            if (!drain_game_queue()) {
+                if (++g_frames % status_period == 0) {
+                    publish(GenerationMode::off, wanted, false);
+                }
+                return false;
+            }
             request_build(wanted);
         }
         if (++g_frames % status_period == 0) {
