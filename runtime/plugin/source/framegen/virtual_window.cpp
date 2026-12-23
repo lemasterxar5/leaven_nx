@@ -380,6 +380,11 @@ int acquire_virtual() noexcept {
     return static_cast<int>(game);
 }
 
+int next_virtual() noexcept {
+    const State& s = g_state;
+    return s.game_count != 0 ? static_cast<int>(s.next) : -1;
+}
+
 int real_of(const int game) noexcept {
     const State& s = g_state;
     if (game < 0 || static_cast<std::uint32_t>(game) >= s.game_count) {

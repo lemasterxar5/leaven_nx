@@ -74,6 +74,9 @@ void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, boo
 // While the runtime presents: the game's next texture without touching the
 // window (its real texture is the runtime's to acquire). real_of gives -1.
 [[nodiscard]] int acquire_virtual() noexcept;
+// The game's texture its next acquire gets (acquire_virtual or on_acquire),
+// or -1.
+[[nodiscard]] int next_virtual() noexcept;
 [[nodiscard]] int real_of(int game) noexcept;
 // NVN commands: the game's texture into the window texture, whole.
 [[nodiscard]] std::uint64_t copy(int game, int real) noexcept;
