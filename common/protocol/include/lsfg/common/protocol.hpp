@@ -22,7 +22,9 @@ namespace lsfg::protocol {
 // 5: low_latency holds the game's present to its pair's refresh under 30
 // real fps (policy::SteadyRelease); four counters more (diag_t_release,
 // diag_t_intervals, diag_t_screen, diag_t_finishing).
-inline constexpr std::uint32_t abi_version = 5;
+// 6: 96 counters (88 were all taken): the GPU averages per real frame
+// (diag_gpu_mako_avg_us, diag_gpu_chain_avg_us, diag_gpu_list_avg_us).
+inline constexpr std::uint32_t abi_version = 6;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -459,9 +461,17 @@ enum DiagCounter : std::uint32_t {
     diag_t_intervals,
     diag_t_screen,
     diag_t_finishing,
-    diag_count_ = 88,
+    // The plugin's GPU work per real frame in us, averaged over about the
+    // last 128 frames (finish_frame_body): Mako's pass, the chain, and the
+    // whole list from its first command to its last (Mako, the chain and
+    // the copies). Wall time between GPU timestamps: what the GPU ran for
+    // the game in between counts as well.
+    diag_gpu_mako_avg_us,
+    diag_gpu_chain_avg_us,
+    diag_gpu_list_avg_us,
+    diag_count_ = 96,
 };
-static_assert(diag_t_finishing < diag_count_);
+static_assert(diag_gpu_list_avg_us < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};
@@ -478,7 +488,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 680);
+static_assert(sizeof(LinkBlock) == 712);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

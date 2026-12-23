@@ -383,3 +383,36 @@ del filtro). El shader rápido pasa de 6656 a 6912 bytes (medido).
    copy)», y «same bytes, 1 row in 8 of a frame (used)».
 3. Para comparar: apagar la opción en «Optimisations» y mirar el tiempo de
    Mako y el de GPU del Status Monitor.
+
+## Cómo medir sin engañarse (después de la prueba en Burnout)
+
+El primer volcado con el modo nuevo (Burnout en dock, 14:50) da: la
+comprobación salió bien («same bytes»), Mako escribe la salida («no
+copy») y la última pasada de Mako midió 9133 µs. Antes se había visto
+7037 µs. Esa comparación no vale:
+
+- «last pass» y «gen time» eran la última muestra, un solo frame.
+- El tiempo de Mako es tiempo de reloj entre dos marcas de la GPU. La cola
+  del plugin va con prioridad media, como la del juego, y la GPU reparte
+  turnos entre las dos. Cuando la pasada de Mako (unos 7-9 ms) no cabe en
+  su turno y el juego tiene trabajo en cola, el trabajo del juego entra en
+  medio y se cuenta. En este volcado el juego iba a 55 FPS reales (x2 a
+  110), con mucho más trabajo de GPU que a 30.
+- Con la escritura directa, Mako hace una escritura más (8,3 MB a 1080p)
+  dentro de su medida, y la copia que se quitó no se medía en ningún sitio.
+
+Ahora el plugin publica medias de unos 128 frames reales (contadores 88 a
+90, protocolo 6):
+
+| Medida | Qué cubre |
+|---|---|
+| Mako | La pasada de Mako (marcas 0 a 1) |
+| LSFG chain | La cadena (marcas 1 o 2 a 3), en los frames que se dibujan |
+| Whole list («all» en el overlay) | Toda la lista del plugin, de su primera orden a la última (marcas 4 y 5 nuevas): Mako, LSFG y las copias |
+
+La línea de Mako del overlay queda como «Mako from 1600x900, X ms, all Y
+ms, no copy», y «Gen» pasa a ser la media de la cadena. Para comparar una
+opción, hay que mirar «all» con ella encendida y apagada, quieto en el
+mismo sitio y esperando unos segundos a que la media se asiente. Sigue
+siendo tiempo de reloj, así que el trabajo del juego entra igual en las
+dos medidas.

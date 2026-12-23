@@ -97,6 +97,10 @@ std::atomic<MakoDirect> g_mako_direct[2]{};  // by way: rgba, bgr
 [[nodiscard]] std::atomic<MakoDirect>& mako_direct(const MakoStore store) noexcept {
     return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
 }
+// GPU timestamps around the whole list (0 to 3: Mako and the chain).
+constexpr std::uint32_t timestamp_list_start = 4;
+constexpr std::uint32_t timestamp_list_end = 5;
+
 // One row in eight of the check's frame, every byte of it (the pool is CPU
 // uncached: 2 MB read at 1080p, where the whole frame was 16 MB on the
 // game's thread), once.
@@ -1144,6 +1148,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     const std::uint32_t height = g_bridge.height();
 
     DkCmdBuf commands = g_gpu.begin();
+    // The list's first command: nothing is in flight before it to wait for.
+    g_gpu.timestamp(commands, timestamp_list_start);
     const DkImage* real = &g_bridge.capture(capture);
     Rect real_rect = real_crop;
     std::uint32_t real_width = width;
@@ -1288,6 +1294,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // submission cleans the L2 itself (SyncptAction with FlushCache) before
     // the CPU sees it, and NVN reads the outputs through the same L2.
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+    // After the barrier every command before it is done: the list's end.
+    g_gpu.timestamp(commands, timestamp_list_end);
     // Not waited for here: the game goes on drawing while the GPU generates,
     // and the presents follow at the game's next acquire (finish_frame), on
     // the game's own thread still (presenting from another thread broke the
@@ -1314,6 +1322,23 @@ void max_per_second(const protocol::DiagCounter counter, std::uint32_t& worst, s
 }
 
 void finish_frame_body() noexcept;
+
+// An average over about the last 128 samples (two seconds at 60 real
+// frames) for the overlay, which compares options in the same scene with it
+// (a single frame's time swings with what the GPU ran for the game).
+void average_into(const protocol::DiagCounter counter, float& average, const std::uint64_t from_ns,
+    const std::uint64_t to_ns) noexcept {
+    // A slot not written yet, or a list that took longer than a second.
+    if (to_ns <= from_ns || to_ns - from_ns > 1'000'000'000ULL) {
+        return;
+    }
+    const auto us = static_cast<float>((to_ns - from_ns) / 1000U);
+    average = average == 0.0F ? us : average + (us - average) * (1.0F / 128.0F);
+    link::set(counter, static_cast<std::uint32_t>(average + 0.5F));
+}
+float g_mako_avg_us{};
+float g_chain_avg_us{};
+float g_list_avg_us{};
 
 // Moves the frames in flight on: generation once the capture is done, the
 // presents once the generation is. none: what is ready only; head: the
@@ -1441,11 +1466,17 @@ void finish_frame_body() noexcept {
     if (late) {
         shown = false;
     }
+    if (!late) {
+        average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
+            g_gpu.timestamp_ns(timestamp_list_end));
+    }
 
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
     if (gen != nullptr && !late && (shown || checking)) {
         const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
+        average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(frame.upscale ? 1U : 2U),
+            g_gpu.timestamp_ns(3));
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
@@ -1473,6 +1504,7 @@ void finish_frame_body() noexcept {
     if (frame.upscale && !late) {
         g_upscale_time_us.store(
             static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
+        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(0), g_gpu.timestamp_ns(1));
     }
 
     // The first generated frame goes into the game's own texture and is

@@ -563,8 +563,16 @@ public:
             static_cast<double>(status.real_fps_millis) / 1000.0,
             static_cast<double>(status.generated_fps_millis) / 1000.0,
             static_cast<double>(status.present_fps_millis) / 1000.0, static_cast<unsigned>(status.output_refresh_hz));
+        // Averages of about the last 128 real frames when the plugin has them
+        // (a single frame's time swings with the game's own GPU work).
+        const protocol::LinkBlock* const averages = link();
+        const auto average = [averages](const protocol::DiagCounter counter, const std::uint32_t last) {
+            const std::uint32_t value = averages != nullptr ? averages->diag.counters[counter] : 0U;
+            return value != 0 ? value : last;
+        };
+        const std::uint32_t chain_us = average(protocol::diag_gpu_chain_avg_us, status.generation_time_avg_us);
         std::snprintf(status_[2], sizeof(status_[2]), "Gen %u.%02u ms (max %u.%02u) at %ux%u, %u barriers%s",
-            status.generation_time_avg_us / 1000U, (status.generation_time_avg_us % 1000U) / 10U,
+            chain_us / 1000U, (chain_us % 1000U) / 10U,
             status.generation_time_max_us / 1000U, (status.generation_time_max_us % 1000U) / 10U,
             static_cast<unsigned>(status.generator_width), static_cast<unsigned>(status.generator_height),
             static_cast<unsigned>(status.barriers_per_frame), "");
@@ -574,11 +582,15 @@ public:
                 static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
         }
         if ((status.flags & protocol::status_upscale_active) != 0) {
-            std::snprintf(status_[3], sizeof(status_[3]), "%s%s from %ux%u, %u.%02u ms%s",
+            // all: the plugin's whole GPU list per real frame (Mako, LSFG and
+            // the copies), what to compare an option on and off with.
+            const std::uint32_t mako_us = average(protocol::diag_gpu_mako_avg_us, status.upscale_time_us);
+            const std::uint32_t list_us = average(protocol::diag_gpu_list_avg_us, 0U);
+            std::snprintf(status_[3], sizeof(status_[3]), "%s%s from %ux%u, %u.%02u ms, all %u.%02u ms%s",
                 std::string(protocol::filter_name(status.upscale_filter)).c_str(),
                 (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
-                status.upscale_time_us / 1000U, (status.upscale_time_us % 1000U) / 10U,
+                mako_us / 1000U, (mako_us % 1000U) / 10U, list_us / 1000U, (list_us % 1000U) / 10U,
                 (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
         } else {
             std::snprintf(status_[3], sizeof(status_[3]), "%.*s", static_cast<int>(status.message_view().size()),
@@ -725,6 +737,12 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
             "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
             "builds_ok", "builds_failed", "generated_presents", "publishes"};
+        std::fprintf(file,
+            "GPU per real frame, average of about the last 128: Mako %u us, LSFG chain %u us, the plugin's whole list %u us"
+            " (Mako, LSFG and the copies; wall time: what the GPU ran for the game in between counts too)\n",
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_mako_avg_us]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_chain_avg_us]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_list_avg_us]));
         std::fprintf(file,
             "heap: pool %u KiB, free after build %u KiB, free now %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
