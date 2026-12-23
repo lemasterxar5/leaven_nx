@@ -160,6 +160,87 @@ void test_pacing() {
     require(pacing.average_ns() <= 34e6 + 0.15 * 100e6, "a gap counts at most 100 ms");
 }
 
+void test_steady_pace() {
+    using Steady = policy::SteadyPace;
+    using Kind = Steady::Kind;
+    constexpr std::uint64_t ms = 1'000'000ULL;
+    constexpr std::uint64_t refresh = 8'333'333ULL;  // 120 Hz
+    Steady steady;
+    require(!steady.anchored(), "steady: no grid before a present");
+    require(steady.start(100 * ms, refresh) == 100 * ms + Steady::latch_ns + refresh / 2U,
+        "steady: the first present half a refresh after it can show");
+    // A pair: the generated frame for 2 refreshes, the real one behind it.
+    const std::uint64_t generated = steady.presented(100 * ms, 2, refresh, 80 * ms, Kind::generated);
+    require(steady.boundary() == generated + 2U * refresh, "steady: the generated frame's least end");
+    const std::uint64_t real = steady.presented(100 * ms + 300'000, 3, refresh, 100 * ms, Kind::real_after);
+    require(real == generated + 2U * refresh, "steady: the real frame right after its generated one");
+    require(steady.real_start() == real, "steady: the real frame's start kept");
+    require(steady.boundary() == real + 3U * refresh, "steady: the real frame's least end");
+    // In time for the boundary: shown there; late: the grid's next refresh.
+    require(steady.start(real + refresh, refresh) == real + 3U * refresh, "steady: an early pair waits");
+    const std::uint64_t late_at = real + 3U * refresh + 2 * ms;
+    require(steady.start(late_at, refresh) == real + 4U * refresh, "steady: a late pair at the grid's next refresh");
+    require(steady.start(real + 3U * refresh + Steady::pause_ns + 5 * ms, refresh)
+            == real + 3U * refresh + Steady::pause_ns + 5 * ms + Steady::latch_ns + refresh / 2U,
+        "steady: after a pause the grid starts again");
+    const Steady::Steps steps = steady.take_steps();
+    require(steps.early == 0 && steps.late == 0, "steady: the first pair is neither early nor late");
+    require(steady.take_steps().count == 0, "steady: taken steps start again");
+    steady.lost();
+    require(!steady.anchored(), "steady: a present it cannot follow drops the grid");
+
+    // The real frame's interval: rounded up to the next pair's due time.
+    require(Steady::real_interval(0, 20 * ms, refresh, 1) == 3, "steady: 20 ms at 120 Hz is 3 refreshes");
+    require(Steady::real_interval(0, 2 * refresh, refresh, 1) == 2, "steady: exactly 2 refreshes is 2");
+    require(Steady::real_interval(0, 1 * ms, refresh, 2) == 2, "steady: never under the pace's least");
+    require(Steady::real_interval(10 * ms, 5 * ms, refresh, 1) == 1, "steady: due already passed, the least");
+    require(Steady::real_interval(0, 100 * ms, refresh, 1) == 4, "steady: at most 4 refreshes");
+    require(Steady::real_interval(0, 20 * ms, 0, 1) == 1, "steady: no refresh, the least");
+    // Room: 25 real at 120 Hz (2 + 1) has it, 60 real (1 + 1) does not.
+    require(Steady::has_room(40 * ms, 2, 1, refresh), "steady: 25 real at 120 Hz has room");
+    require(!Steady::has_room(16'667'000ULL, 1, 1, refresh), "steady: 60 real at 120 Hz has none");
+    require(!Steady::has_room(33'333'000ULL, 2, 2, refresh), "steady: a lock of 30 at 120 Hz has none");
+    require(Steady::has_room(40 * ms, 1, 1, 16'666'667ULL), "steady: 25 real at 60 Hz has room");
+    require(!Steady::has_room(33'333'000ULL, 1, 1, 16'666'667ULL), "steady: 30 real at 60 Hz has none");
+    // The timestamp: 0.5 when the real frames around stay as long.
+    require(Steady::timestamp(3U * refresh, 2, 3, refresh) == 0.5F, "steady: even real frames, 0.5");
+    require(Steady::timestamp(0, 2, 3, refresh) == 0.5F, "steady: nothing before, 0.5");
+    const float longer_before = Steady::timestamp(4U * refresh, 2, 2, refresh);
+    require(longer_before > 0.5F && longer_before < 0.75F, "steady: a longer real frame before, later");
+    const float longer_after = Steady::timestamp(2U * refresh, 2, 4, refresh);
+    require(longer_after < 0.5F && longer_after > 0.25F, "steady: a longer real frame after, sooner");
+    require(Steady::timestamp(100U * refresh, 1, 1, refresh) == 0.75F, "steady: kept to 0.75");
+
+    // Delays: what nine in ten stayed under.
+    Steady delays;
+    require(delays.delay_quantile() == 0, "steady: no delay yet");
+    for (std::uint64_t value = 1; value <= 64; ++value) {
+        delays.note_delay(value * ms);
+    }
+    require(delays.delay_quantile() == 58 * ms, "steady: the 58th of 64");
+    for (std::uint32_t again = 0; again < 64; ++again) {
+        delays.note_delay(5 * ms);
+    }
+    require(delays.delay_quantile() == 5 * ms, "steady: only the last 64 count");
+
+    // A steady run: pairs in time, each step on screen what the game's was.
+    Steady run;
+    std::uint64_t game = 0;
+    for (std::uint32_t frame = 0; frame < 20; ++frame) {
+        game += 40 * ms;
+        const std::uint64_t at = game + 4 * ms;
+        const std::uint64_t start = run.start(at, refresh);
+        run.presented(at, 2, refresh, game - 20 * ms, Kind::generated);
+        const std::uint64_t due = game + 40 * ms + 4 * ms + Steady::latch_ns;
+        const std::uint32_t real = Steady::real_interval(start + 2U * refresh, due, refresh, 1);
+        run.presented(at + 300'000, real, refresh, game, Kind::real_after);
+    }
+    const Steady::Steps taken = run.take_steps();
+    require(taken.early + taken.late == 19, "steady: every pair after the first counted");
+    require(taken.late <= 1, "steady: pairs in time for the refresh their real frame held");
+    require(taken.count > 30, "steady: steps measured");
+}
+
 void test_x2_pace() {
     using Pace = policy::X2Pace;
     constexpr std::uint64_t us = 1'000ULL;
@@ -255,6 +336,7 @@ int main() {
     test_generator();
     test_pacing();
     test_x2_pace();
+    test_steady_pace();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {

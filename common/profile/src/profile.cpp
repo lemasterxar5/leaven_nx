@@ -376,6 +376,15 @@ template <typename Number>
     if (key == "docked_refresh") {
         return set_number(value, 120, out.docked_refresh_hz);
     }
+    // x2's steady pace, on unless the profile says false (pace_as_ready).
+    if (key == "steady_pace") {
+        bool on = false;
+        if (!parse_boolean(value, on)) {
+            return ErrorCode::invalid_argument;
+        }
+        out.pace_as_ready = on ? 0 : 1;
+        return ErrorCode::ok;
+    }
     if (key == "height_docked") {
         return set_number(value, 1080, out.height_docked);
     }
@@ -505,6 +514,7 @@ std::size_t write_settings(const protocol::ControlBlock& settings, char* const o
     writer.line("flow", settings.flow_denominator);
     writer.line("low_latency", flag(settings.low_latency));
     writer.line("docked_refresh", settings.docked_refresh_hz);
+    writer.line("steady_pace", flag(settings.pace_as_ready == 0 ? 1 : 0));
     writer.line("height_docked", settings.height_docked);
     writer.line("height_handheld", settings.height_handheld);
     writer.line("max_height", settings.max_height);

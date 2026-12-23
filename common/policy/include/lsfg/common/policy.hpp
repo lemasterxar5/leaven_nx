@@ -179,6 +179,107 @@ struct X2Pace {
 // itself or the lock needs them, so the game is never slowed by its pace.
 [[nodiscard]] X2Pace x2_pace(std::uint64_t period_ns, std::uint32_t refresh_hz, std::uint32_t lock_fps) noexcept;
 
+// x2's steady pace (ControlBlock::pace_as_ready 0). A pair went out as soon
+// as it was ready and its real frame stayed until the next pair: whatever
+// the runtime's own delay did that frame (the capture behind the game's GPU
+// work, the generation, the game's next NVN call that sees it done) changed
+// how long the real frame stayed, a refresh or more. Here the real frame is
+// given the interval that keeps it until the next pair is due: the game's
+// present, its period, and the delay nine pairs in ten stayed under. A pair
+// ready before that waits in the window for its refresh; a later one shows
+// when ready, as before. The window holds a present at least its interval
+// and shows the next one at the first refresh after that and after its
+// present: the presenter knows when its presents went out and the refresh,
+// not the display's phase, so the model keeps the refreshes on one grid
+// from the first present. The generated frame's timestamp follows from the
+// refreshes each frame is planned to stay (timestamp()).
+class SteadyPace {
+public:
+    static constexpr std::uint32_t delay_samples = 64;
+    // From the present call to the frame shown at the earliest: the copy into
+    // the window's texture and the present, on the game's queue.
+    static constexpr std::uint64_t latch_ns = 1'000'000ULL;
+    // A present this long after the last one's least end starts the grid again.
+    static constexpr std::uint64_t pause_ns = 250'000'000ULL;
+    static constexpr std::uint32_t most = 4;
+
+    // Where a present made at at_ns goes on screen by the model: the last
+    // present's least end when it is in time for it, else the grid's next
+    // refresh after it (half a refresh on, the first time).
+    [[nodiscard]] std::uint64_t start(std::uint64_t at_ns, std::uint64_t refresh_ns) const noexcept;
+
+    // What a present shows: the generated frame of a pair, the real frame
+    // right behind it, or a real frame without one.
+    enum class Kind : std::uint8_t { generated, real_after, alone };
+    // A present made at at_ns, at least interval refreshes, showing what the
+    // game had at content_ns: the model moves on; returns where it starts.
+    std::uint64_t presented(std::uint64_t at_ns, std::uint32_t interval, std::uint64_t refresh_ns,
+        std::uint64_t content_ns, Kind kind) noexcept;
+    // A present the model cannot follow (an interval not the runtime's).
+    void lost() noexcept {
+        anchored_ = false;
+    }
+
+    // From the game's present to its pair's: the last delay_samples.
+    void note_delay(std::uint64_t delay_ns) noexcept;
+    // What nine delays in ten stayed under, 0 before any.
+    [[nodiscard]] std::uint64_t delay_quantile() const noexcept;
+
+    // The real frame's interval: refreshes from where it starts to due,
+    // rounded up, at least least (the pace's), at most most.
+    [[nodiscard]] static std::uint32_t real_interval(
+        std::uint64_t real_start_ns, std::uint64_t due_ns, std::uint64_t refresh_ns, std::uint32_t least) noexcept;
+    // Whether the period leaves a quarter of a refresh past the pace's own
+    // refreshes: at 60 real on 120 Hz (1 + 1) there is nothing to hold.
+    [[nodiscard]] static bool has_room(
+        std::uint64_t period_ns, std::uint32_t generated, std::uint32_t least, std::uint64_t refresh_ns) noexcept;
+    // The generated frame's timestamp: where its middle on screen falls
+    // between the middles of the real frames around it, the one before on
+    // screen before_ns, the generated one generated refreshes and the real
+    // one after real. 0.5 when both real frames stay as long, and with
+    // before_ns 0; kept to 0.25-0.75.
+    [[nodiscard]] static float timestamp(
+        std::uint64_t before_ns, std::uint32_t generated, std::uint32_t real, std::uint64_t refresh_ns) noexcept;
+
+    [[nodiscard]] bool anchored() const noexcept {
+        return anchored_;
+    }
+    [[nodiscard]] std::uint64_t boundary() const noexcept {
+        return boundary_ns_;
+    }
+    // Where the last real frame went on screen.
+    [[nodiscard]] std::uint64_t real_start() const noexcept {
+        return real_start_ns_;
+    }
+
+    // The steps on screen against the game's (each frame's middle on screen
+    // from the one before, less their contents' distance), by the model:
+    // their count and squares (us squared), and the pairs (or real frames
+    // alone) in time for their refresh and late for it, since the last take.
+    struct Steps {
+        std::uint32_t count{};
+        std::uint64_t squares{};
+        std::uint32_t early{};
+        std::uint32_t late{};
+    };
+    [[nodiscard]] Steps take_steps() noexcept;
+
+    void reset() noexcept;
+
+private:
+    bool anchored_{};
+    std::uint64_t boundary_ns_{};
+    std::uint64_t real_start_ns_{};
+    std::uint64_t last_start_ns_{};
+    std::uint64_t last_content_ns_{};
+    bool last_error_valid_{};
+    std::int64_t last_error_ns_{};
+    std::array<std::uint32_t, delay_samples> delays_us_{};
+    std::uint32_t delay_count_{};
+    std::uint32_t delay_next_{};
+    Steps steps_{};
+};
+
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";

@@ -260,6 +260,107 @@ X2Pace x2_pace(const std::uint64_t period_ns, const std::uint32_t refresh_hz, co
     return X2Pace{generated, real};
 }
 
+std::uint64_t SteadyPace::start(const std::uint64_t at_ns, const std::uint64_t refresh_ns) const noexcept {
+    const std::uint64_t shown = at_ns + latch_ns;
+    if (!anchored_ || refresh_ns == 0 || shown > boundary_ns_ + pause_ns) {
+        return shown + refresh_ns / 2U;
+    }
+    if (shown <= boundary_ns_) {
+        return boundary_ns_;
+    }
+    return boundary_ns_ + (shown - boundary_ns_ + refresh_ns - 1U) / refresh_ns * refresh_ns;
+}
+
+std::uint64_t SteadyPace::presented(const std::uint64_t at_ns, const std::uint32_t interval,
+    const std::uint64_t refresh_ns, const std::uint64_t content_ns, const Kind kind) noexcept {
+    const bool continued = anchored_ && refresh_ns != 0 && at_ns + latch_ns <= boundary_ns_ + pause_ns;
+    const std::uint64_t begin = start(at_ns, refresh_ns);
+    if (continued) {
+        if (kind != Kind::real_after) {
+            if (at_ns + latch_ns <= boundary_ns_) {
+                ++steps_.early;
+            } else {
+                ++steps_.late;
+            }
+        }
+        // The frame before stayed from its start to this one's: its middle
+        // against what it showed.
+        const std::int64_t middle = static_cast<std::int64_t>(last_start_ns_ + (begin - last_start_ns_) / 2U);
+        const std::int64_t error = middle - static_cast<std::int64_t>(last_content_ns_);
+        if (last_error_valid_) {
+            const std::int64_t step = (error - last_error_ns_) / 1000;
+            ++steps_.count;
+            steps_.squares += static_cast<std::uint64_t>(step * step);
+        }
+        last_error_ns_ = error;
+        last_error_valid_ = true;
+    } else {
+        last_error_valid_ = false;
+    }
+    anchored_ = refresh_ns != 0;
+    boundary_ns_ = begin + std::uint64_t{std::max(interval, 1U)} * refresh_ns;
+    last_start_ns_ = begin;
+    last_content_ns_ = content_ns;
+    if (kind != Kind::generated) {
+        real_start_ns_ = begin;
+    }
+    return begin;
+}
+
+void SteadyPace::note_delay(const std::uint64_t delay_ns) noexcept {
+    delays_us_[delay_next_] = static_cast<std::uint32_t>(std::min<std::uint64_t>(delay_ns / 1000U, 0xFFFF'FFFFULL));
+    delay_next_ = (delay_next_ + 1U) % delay_samples;
+    delay_count_ = std::min(delay_count_ + 1U, delay_samples);
+}
+
+std::uint64_t SteadyPace::delay_quantile() const noexcept {
+    if (delay_count_ == 0) {
+        return 0;
+    }
+    std::array<std::uint32_t, delay_samples> sorted{};
+    std::copy_n(delays_us_.begin(), delay_count_, sorted.begin());
+    const std::uint32_t at = std::min(delay_count_ * 9U / 10U, delay_count_ - 1U);
+    std::nth_element(sorted.begin(), sorted.begin() + at, sorted.begin() + delay_count_);
+    return std::uint64_t{sorted[at]} * 1000U;
+}
+
+std::uint32_t SteadyPace::real_interval(const std::uint64_t real_start_ns, const std::uint64_t due_ns,
+    const std::uint64_t refresh_ns, const std::uint32_t least) noexcept {
+    const std::uint32_t floor = std::clamp(least, 1U, most);
+    if (refresh_ns == 0 || due_ns <= real_start_ns) {
+        return floor;
+    }
+    const std::uint64_t refreshes = (due_ns - real_start_ns + refresh_ns - 1U) / refresh_ns;
+    return static_cast<std::uint32_t>(std::clamp<std::uint64_t>(refreshes, floor, most));
+}
+
+bool SteadyPace::has_room(const std::uint64_t period_ns, const std::uint32_t generated, const std::uint32_t least,
+    const std::uint64_t refresh_ns) noexcept {
+    return refresh_ns != 0 && period_ns * 4U >= (std::uint64_t{generated + least} * 4U + 1U) * refresh_ns;
+}
+
+float SteadyPace::timestamp(const std::uint64_t before_ns, const std::uint32_t generated, const std::uint32_t real,
+    const std::uint64_t refresh_ns) noexcept {
+    if (before_ns == 0 || refresh_ns == 0) {
+        return 0.5F;
+    }
+    const double refresh = static_cast<double>(refresh_ns);
+    const double before = static_cast<double>(before_ns) / 2.0;
+    const double shown = static_cast<double>(generated) * refresh;
+    const double after = static_cast<double>(real) * refresh / 2.0;
+    return static_cast<float>(std::clamp((before + shown / 2.0) / (before + shown + after), 0.25, 0.75));
+}
+
+SteadyPace::Steps SteadyPace::take_steps() noexcept {
+    const Steps taken = steps_;
+    steps_ = Steps{};
+    return taken;
+}
+
+void SteadyPace::reset() noexcept {
+    *this = SteadyPace{};
+}
+
 std::array<std::string, 2> cache_directories(const bool performance) {
     const std::string_view mode = performance ? "/Performance" : "/Quality";
     return {std::string{shared_cache_root}.append(mode), std::string{own_cache_root}.append(mode)};

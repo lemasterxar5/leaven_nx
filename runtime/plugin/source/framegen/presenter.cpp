@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <memory>
@@ -273,6 +274,21 @@ int g_applied_interval{0};    // the present interval the runtime set last, 0 no
 int g_pace_generated{1};
 int g_pace_real{1};
 int g_pace_alone{1};
+// x2's steady pace (policy::SteadyPace, ControlBlock::pace_as_ready): the
+// model of the window, its refresh, and the pair being presented: when its
+// real frame gives way to the next pair (0: the pace's own interval), what
+// the present being made shows, and the last real frame's content.
+policy::SteadyPace g_steady;
+std::uint64_t g_refresh_ns{16'666'667ULL};
+std::uint64_t g_pair_due_ns{};
+std::uint64_t g_present_content_ns{};
+std::uint64_t g_last_real_ns{};
+bool g_steady_holding{};
+// From a generation's submit to its pair's presents (an average): where the
+// generated frame's timestamp expects them.
+std::uint64_t g_present_lead_ns{4'000'000ULL};
+// The thread the game presents on: the frames run there.
+const void* g_present_thread{};
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
 bool g_crop_owned{};
@@ -650,10 +666,11 @@ enum class Shown : std::uint8_t { alone, generated, real_after, game };
 // The window's interval, set before each present: NVN takes it at the
 // present, and NX-FPS, behind these presents, puts its lock's interval back
 // after each one (with a lock of 60 on 120 Hz the real frame went out with
-// 2 after a generated one with 1: generated 8 ms, real 17 or more).
-void pace_present(nvn::Window* const window, const Shown shown) noexcept {
+// 2 after a generated one with 1: generated 8 ms, real 17 or more). Returns
+// the interval the present goes out with, 0 when it is not the runtime's.
+int pace_present(nvn::Window* const window, const Shown shown) noexcept {
     if (!g_active || window != g_active_window) {
-        return;
+        return 0;
     }
     int interval = g_pace_alone;
     switch (shown) {
@@ -662,12 +679,18 @@ void pace_present(nvn::Window* const window, const Shown shown) noexcept {
         break;
     case Shown::real_after:
         interval = g_pace_real;
+        // The steady pace: until the next pair is due, from where the model
+        // has this real frame start.
+        if (g_pair_due_ns != 0) {
+            interval = static_cast<int>(policy::SteadyPace::real_interval(g_steady.start(now_ns(), g_refresh_ns),
+                g_pair_due_ns, g_refresh_ns, static_cast<std::uint32_t>(std::max(g_pace_real, 1))));
+        }
         break;
     case Shown::game:
         // The game's own interval, as without the runtime (a 60 fps video
         // stays 60); under a lock NX-FPS keeps its own on the window.
         if (limiter::fps_lock(g_docked) != 0) {
-            return;
+            return 0;
         }
         interval = std::max(g_game_interval, 1);
         break;
@@ -675,10 +698,33 @@ void pace_present(nvn::Window* const window, const Shown shown) noexcept {
         break;
     }
     if (g_chain.get_interval != nullptr && g_chain.get_interval(window) == interval) {
-        return;
+        return interval;
     }
     set_pace(window, interval);
     g_applied_interval = interval;
+    return interval;
+}
+
+// The steady pace's model follows every present the runtime makes on the
+// game's present thread; one with an interval not the runtime's (the game's
+// own frames, a window not active) drops its grid.
+void steady_presented(const std::uint64_t at, const int interval, const Shown shown) noexcept {
+    if (armGetTls() != g_present_thread) {
+        return;
+    }
+    if (interval <= 0 || shown == Shown::game) {
+        g_steady.lost();
+        return;
+    }
+    using Kind = policy::SteadyPace::Kind;
+    const Kind kind = shown == Shown::generated ? Kind::generated
+        : shown == Shown::real_after          ? Kind::real_after
+                                              : Kind::alone;
+    static_cast<void>(
+        g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind));
+    if (kind != Kind::generated) {
+        g_last_real_ns = g_present_content_ns;
+    }
 }
 
 // copy (a recorded copy into the texture, or none) and the present in one
@@ -686,7 +732,7 @@ void pace_present(nvn::Window* const window, const Shown shown) noexcept {
 // follows the copy as it did one flush later.
 void present_after(nvn::Queue* const queue, nvn::Window* const window, const int texture,
     const std::uint64_t* const copy, const Shown shown = Shown::alone) noexcept {
-    pace_present(window, shown);
+    const int interval = pace_present(window, shown);
     lock_queue();
     if (copy != nullptr) {
         g_chain.submit(queue, 1, copy);
@@ -697,6 +743,7 @@ void present_after(nvn::Queue* const queue, nvn::Window* const window, const int
     const std::uint64_t end = now_ns();
     g_frames_unshown = 0;
     unlock_queue();
+    steady_presented(begin, interval, shown);
     add(g_timing.presents, end - begin);
     static std::uint64_t window_start = 0;
     static std::uint32_t worst = 0;
@@ -840,6 +887,7 @@ void present_game(const Frame& frame) noexcept {
 // its margin, as the real frame after the generated ones. Without a virtual
 // window, the game's window texture as it is.
 void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone) noexcept {
+    g_present_content_ns = frame.submitted_ns;
     if (frame.game >= 0) {
         const int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
         if (target < 0) {
@@ -868,6 +916,7 @@ struct Pending {
     std::uint32_t capture{};      // the bridge slot: its capture and outputs
     std::uint64_t captured_ns{};  // the capture's submit
     std::uint64_t generating_ns{};
+    float timestamp{0.5F};        // the generated frame's (steady_timestamp)
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -922,6 +971,41 @@ void run_frame(const Frame& frame) noexcept {
     }
 }
 
+// Whether a frame runs the steady pace: generated and shown, with the pace
+// not set as ready.
+[[nodiscard]] bool steady_pace(const Frame& frame) noexcept {
+    return g_control.pace_as_ready == 0 && frame.generate && frame.show_generated;
+}
+
+// The generated frame's timestamp under the steady pace: where its middle on
+// screen falls between the real frames' middles, from the refreshes the
+// model plans each to stay, its pair expected out g_present_lead_ns from
+// now. The chain's own (0.5) with the pace as ready, without room to hold
+// the real frame, without a grid yet, or after a real frame that stayed
+// twice the period (a stall).
+[[nodiscard]] float steady_timestamp(const Frame& frame, const FrameGen& gen) noexcept {
+    const float own = gen.default_timestamp(0);
+    if (!steady_pace(frame) || !g_steady.anchored() || frame.submitted_ns == 0) {
+        return own;
+    }
+    const std::uint64_t refresh = g_refresh_ns;
+    const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
+    const auto generated = static_cast<std::uint32_t>(std::max(g_pace_generated, 1));
+    const auto least = static_cast<std::uint32_t>(std::max(g_pace_real, 1));
+    if (!policy::SteadyPace::has_room(period, generated, least, refresh)) {
+        return own;
+    }
+    const std::uint64_t start = g_steady.start(now_ns() + g_present_lead_ns, refresh);
+    const std::uint64_t real_start = g_steady.real_start();
+    if (real_start == 0 || start <= real_start || start - real_start > 2U * period) {
+        return own;
+    }
+    const std::uint64_t due
+        = frame.submitted_ns + period + g_steady.delay_quantile() + policy::SteadyPace::latch_ns;
+    const std::uint32_t real = policy::SteadyPace::real_interval(start + generated * refresh, due, refresh, least);
+    return policy::SteadyPace::timestamp(start - real_start, generated, real, refresh);
+}
+
 void generate_frame(const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
@@ -970,6 +1054,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     bool shown = false;
     bool checking = false;
     bool checked_input = false;
+    float timestamp = 0.5F;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
         if (!frame.upscale) {
@@ -998,6 +1083,12 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // frames get from it what they would from the whole chain.
         record.prepass_only = !will_show && !frame.check && gen->has_prepass_order();
         gen->begin(commands, before);
+        // The steady pace's timestamp, pushed before the chain reads it; the
+        // pace as ready puts the chain's own back.
+        if (!record.prepass_only) {
+            timestamp = steady_timestamp(frame, *gen);
+            gen->push_timestamp(commands, 0, timestamp);
+        }
         g_gpu.tables_replaced();
         gen->dispatches(commands, gen->phase(), record);
         // renut_lsfg_check: the phase once more as the graph's order gives it,
@@ -1074,7 +1165,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // the game's own thread still (presenting from another thread broke the
     // game's acquire).
     g_gpu.submit(false);
-    g_pending = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns()};
+    g_pending
+        = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp};
     g_pending_valid = true;
 }
 
@@ -1100,7 +1192,6 @@ void finish_frame_body() noexcept;
 // as they are ready; all: every frame shown.
 enum class Wait : std::uint8_t { none, head, all };
 bool g_advancing{};
-const void* g_present_thread{};
 
 void advance_head(const bool block) noexcept {
     if (g_pending.phase == Phase::captured) {
@@ -1194,8 +1285,10 @@ void finish_frame_body() noexcept {
     const bool checked_input = g_pending.checked_input;
     const std::uint32_t capture = g_pending.capture;
     const std::uint64_t generating_ns = g_pending.generating_ns;
+    const float timestamp = g_pending.timestamp;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
+    g_pair_due_ns = 0;
     stage(17);
     {
         const std::uint64_t asked = now_ns();
@@ -1359,6 +1452,32 @@ void finish_frame_body() noexcept {
                 return;
             }
         }
+        // The steady pace: this pair's delay, and when its real frame gives
+        // way to the next pair (the game's present, its period and the delay
+        // nine pairs in ten stayed under), when the period leaves room. The
+        // generated frame shows the game between its real frames, at its
+        // timestamp.
+        {
+            const std::uint64_t at = now_ns();
+            const std::uint64_t game_ns = frame.submitted_ns;
+            if (game_ns != 0 && at > game_ns) {
+                g_steady.note_delay(at - game_ns);
+            }
+            if (generating_ns != 0 && at > generating_ns) {
+                g_present_lead_ns = (g_present_lead_ns * 7U + (at - generating_ns)) / 8U;
+            }
+            const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
+            g_steady_holding = steady_pace(frame) && game_ns != 0
+                && policy::SteadyPace::has_room(period, static_cast<std::uint32_t>(std::max(g_pace_generated, 1)),
+                    static_cast<std::uint32_t>(std::max(g_pace_real, 1)), g_refresh_ns);
+            g_pair_due_ns = g_steady_holding
+                ? game_ns + period + g_steady.delay_quantile() + policy::SteadyPace::latch_ns
+                : 0;
+            g_present_content_ns = g_last_real_ns != 0 && g_last_real_ns < game_ns
+                ? g_last_real_ns
+                    + static_cast<std::uint64_t>(static_cast<double>(game_ns - g_last_real_ns) * timestamp)
+                : game_ns;
+        }
         present_copy(frame.queue, frame.window, g_bridge.present_from(capture, 0, static_cast<std::uint32_t>(first)),
             first, Shown::generated);
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
@@ -1407,12 +1526,16 @@ void finish_frame_body() noexcept {
                 : output == real_output && !frame.upscale
                 ? g_bridge.restore_from(capture, static_cast<std::uint32_t>(target))
                 : g_bridge.present_from(capture, output, static_cast<std::uint32_t>(target));
+            if (index == count) {
+                g_present_content_ns = frame.submitted_ns;
+            }
             present_copy(frame.queue, frame.window, copy, target, index < count ? Shown::generated : Shown::real_after);
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
                 link::count(protocol::diag_generated_presents);
             }
         }
+        g_pair_due_ns = 0;
         return;
     }
     if (frame.upscale) {
@@ -1420,6 +1543,7 @@ void finish_frame_body() noexcept {
         if (target < 0) {
             return;
         }
+        g_present_content_ns = frame.submitted_ns;
         present_copy(frame.queue, frame.window,
             g_bridge.present_from(capture, real_output, static_cast<std::uint32_t>(target)), target);
         return;
@@ -2044,6 +2168,7 @@ bool planned(const nvn::Window* const window) noexcept {
         const std::uint32_t current = limiter::current_refresh();
         refresh = current >= 40U && current <= 240U ? current : 60U;
     }
+    g_refresh_ns = 1'000'000'000ULL / refresh;
 
     GenerationMode mode = GenerationMode::off;
     if (g_started_off && g_control.enabled != 0) {
@@ -2344,6 +2469,18 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
     link::set(protocol::diag_t_captures, ten_bits(g_timing.captures[0]) | (ten_bits(g_timing.captures[1]) << 10U)
             | (ten_bits(g_timing.captures[2]) << 20U));
     link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
+    {
+        // The steady pace: the steps on screen against the game's (RMS, us),
+        // the delay it holds for (100 us), whether it held; pairs in time and late.
+        const policy::SteadyPace::Steps steps = g_steady.take_steps();
+        const auto rms = steps.count != 0
+            ? static_cast<std::uint32_t>(std::sqrt(static_cast<double>(steps.squares) / steps.count))
+            : 0U;
+        const auto delay = static_cast<std::uint32_t>(std::min<std::uint64_t>(g_steady.delay_quantile() / 100'000U, 0x7FFFU));
+        link::set(protocol::diag_t_steady,
+            std::min(rms, 0xFFFFU) | (delay << 16U) | (g_steady_holding ? 0x8000'0000U : 0U));
+        link::set(protocol::diag_t_steady_pairs, pair(steps.early, steps.late));
+    }
     reset();
 }
 

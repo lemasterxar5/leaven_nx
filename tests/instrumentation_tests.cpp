@@ -156,6 +156,7 @@ preset = balanced
 flow = 2
 low_latency = false
 docked_refresh = 90
+steady_pace = false
 height_docked = 900
 height_handheld = 540
 max_height = 720
@@ -178,6 +179,7 @@ handheld = off
     require(settings.enabled == 1 && settings.mode == lsfg::protocol::GenerationMode::x3_base30, "mode");
     require(settings.preset == lsfg::protocol::QualityPreset::balanced && settings.flow_denominator == 2, "preset and flow");
     require(settings.low_latency == 0 && settings.docked_refresh_hz == 90, "latency and refresh");
+    require(settings.pace_as_ready == 1, "the steady pace off");
     require(settings.height_docked == 900 && settings.height_handheld == 540, "heights");
     require(settings.fps_target == 30, "limiter target");
     require((settings.optimizations & lsfg::protocol::opt_waves) == 0, "an optimisation off");
@@ -196,6 +198,7 @@ handheld = off
         require(lsfg::succeeded(lsfg::profile::parse("[title]\ntitle_id = 0100ECD018EBE000\n", plain)), "plain");
         require(plain.presentation.window_textures == lsfg::profile::Presentation::window_textures_auto,
             "window textures default to auto");
+        require(plain.settings.pace_as_ready == 0, "the steady pace on by default");
     }
 
     std::array<char, 4096> written{};

@@ -208,6 +208,14 @@ public:
     void end_for_present(DkCmdBuf commands) noexcept;
     [[nodiscard]] bool advance() noexcept;
 
+    // The generated frame index's timestamp, its place between the two real
+    // frames (graph::constant_buffer: 0.5 for x2), pushed into its uniform in
+    // the list when it changes (the steady pace's): the dispatches after it
+    // read it, the chains before it on the GPU kept theirs. Recorded before
+    // dispatches().
+    void push_timestamp(DkCmdBuf commands, std::uint32_t index, float timestamp) noexcept;
+    [[nodiscard]] float default_timestamp(std::uint32_t index) const noexcept;
+
     using PassMark = void (*)(void* user, DkCmdBuf commands, std::uint32_t chain_slot);
     void set_pass_mark(PassMark mark, void* user) noexcept {
         pass_mark_ = mark;
@@ -248,6 +256,8 @@ private:
     std::uint32_t bound_storage_slots_{};
     std::uint32_t bound_uniform_slot_{~0U};
     DkGpuAddr bound_uniform_{};
+    // What each generated frame's uniform holds as its timestamp.
+    std::array<float, graph::max_generated_frames> timestamps_{};
     std::vector<std::vector<backend::order::Step>> waves_;
     std::vector<std::vector<backend::order::Step>> prepass_waves_;
     std::uint32_t graph_waits_{};

@@ -150,7 +150,12 @@ struct alignas(8) ControlBlock {
     // 60 unless the user picks more: at 120 by default, Auto went to x4 and
     // FPSLocker's lock to 120 the moment the console was docked.
     std::uint8_t docked_refresh_hz{60};
-    std::uint8_t reserved1_{};
+    // x2's pace (policy::SteadyPace): 0, the steady one, each real frame on
+    // screen until the next pair is due and the generated frame's timestamp
+    // from the refreshes each frame stays; 1, each pair as soon as it is
+    // ready and the timestamp 0.5 (the pace before it, frames identical to
+    // it). Was a reserved byte, so 0 is what an older overlay sends.
+    std::uint8_t pace_as_ready{};
 
     // renut_lsfg_height_docked / _handheld: 360-1080, 0 for max_height.
     std::uint16_t height_docked{0};
@@ -396,7 +401,11 @@ enum DiagCounter : std::uint32_t {
     // not shown; t_captures its copy done | not done | frames in flight
     // after the present: two. t_polls the game's calls that looked at the
     // frames x10 | that moved one on x10. t_layout the game's textures |
-    // the window's << 8 | the bridge's slots << 16.
+    // the window's << 8 | the bridge's slots << 16. t_steady the steps on
+    // screen against the game's, RMS in us (policy::SteadyPace's model) |
+    // the delay nine pairs in ten stayed under, in 100 us units | 1 << 31
+    // the steady pace held real frames; t_steady_pairs the pairs in time for
+    // their refresh | late for it (16 bits each, over the window).
     diag_t_frames,
     diag_t_period,
     diag_t_held,
@@ -411,11 +420,11 @@ enum DiagCounter : std::uint32_t {
     diag_t_captures,
     diag_t_polls,
     diag_t_layout,
-    diag_t_spare0,
-    diag_t_spare1,
+    diag_t_steady,
+    diag_t_steady_pairs,
     diag_count_ = 84,
 };
-static_assert(diag_t_spare1 < diag_count_);
+static_assert(diag_t_steady_pairs < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};

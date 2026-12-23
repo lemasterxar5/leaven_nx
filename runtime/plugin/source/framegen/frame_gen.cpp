@@ -12,6 +12,7 @@
 #include "../sd_card.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -370,6 +371,9 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
             std::memcpy(uniform + index * backend::uniform_buffer_stride, &contents, sizeof(contents));
         }
     }
+    for (std::uint32_t index = 0; index < timestamps_.size(); ++index) {
+        timestamps_[index] = default_timestamp(index);
+    }
     // The shaders' code is in the code block and deko3d keeps what it needs
     // of their headers: the copies read from the cache go back to the pool.
     for (cache::LoadedPass& pass : cache_.passes) {
@@ -592,6 +596,21 @@ bool FrameGen::emit_dispatch(
     }
     dkCmdBufDispatchCompute(commands, binding.groups_x, binding.groups_y, 1);
     return true;
+}
+
+void FrameGen::push_timestamp(const DkCmdBuf commands, const std::uint32_t index, const float timestamp) noexcept {
+    // Frame index's chain reads uniform 1 + index (graph::constant_buffer).
+    const std::uint32_t buffer = 1U + index;
+    if (index >= timestamps_.size() || buffer >= plan_.uniform_buffers || timestamps_[index] == timestamp) {
+        return;
+    }
+    dkCmdBufPushConstants(commands, uniforms_.gpu() + buffer * backend::uniform_buffer_stride,
+        backend::uniform_buffer_stride, offsetof(graph::ConstantBuffer, timestamp), sizeof(timestamp), &timestamp);
+    timestamps_[index] = timestamp;
+}
+
+float FrameGen::default_timestamp(const std::uint32_t index) const noexcept {
+    return graph::constant_buffer(1U + index, graph_config_).timestamp;
 }
 
 void FrameGen::record_graph_order(const DkCmdBuf commands, const std::uint32_t phase, const int direct, const bool marks) {

@@ -442,6 +442,16 @@ public:
             g_control.height_handheld = next_of(g_control.height_handheld, heights);
         }));
         list->addItem(toggle_item("Low latency", g_control.low_latency));
+        // x2's steady pace: each real frame stays until the next pair is due,
+        // the generated frame's timestamp from how long each one stays.
+        {
+            auto* const item = new tsl::elm::ToggleListItem("Steady pace", g_control.pace_as_ready == 0);
+            item->setStateChangedListener([](const bool state) {
+                g_control.pace_as_ready = state ? 0 : 1;
+                push_control();
+            });
+            list->addItem(item);
+        }
         list->addItem(cycle_item("Max generation time", [] { return number_or(g_control.max_generation_time_us / 1000U, "Off") + (g_control.max_generation_time_us != 0 ? " ms" : ""); }, [] {
             static constexpr std::uint32_t limits[] = {0, 6000, 8000, 10000, 12000, 16000};
             g_control.max_generation_time_us = next_of(g_control.max_generation_time_us, limits);
@@ -787,6 +797,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             std::fprintf(file, "  game textures %u, window textures %u, bridge slots %u\n",
                 static_cast<unsigned>(layout & 0xFFU), static_cast<unsigned>((layout >> 8U) & 0xFFU),
                 static_cast<unsigned>((layout >> 16U) & 0xFFU));
+            const std::uint32_t steady = counters[protocol::diag_t_steady];
+            const std::uint32_t steady_pairs = counters[protocol::diag_t_steady_pairs];
+            std::fprintf(file, "  steady pace: %s; steps on screen off the game's %u us (RMS); delay held for %.1f ms; pairs in time %u, late %u\n",
+                (steady >> 31U) != 0 ? "holding real frames" : "not holding", low(steady),
+                static_cast<double>((steady >> 16U) & 0x7FFFU) / 10.0, low(steady_pairs), high(steady_pairs));
         }
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
@@ -809,8 +824,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
     protocol::ControlBlock control;
     if (link() != nullptr && read_block(link()->control, control)) {
         const std::string mode(protocol::mode_name(control.mode));
-        std::fprintf(file, "control: enabled %u mode %s sequence %llu\n", static_cast<unsigned>(control.enabled),
-            mode.c_str(), static_cast<unsigned long long>(control.sequence));
+        std::fprintf(file, "control: enabled %u mode %s steady pace %s sequence %llu\n",
+            static_cast<unsigned>(control.enabled), mode.c_str(), control.pace_as_ready == 0 ? "on" : "off",
+            static_cast<unsigned long long>(control.sequence));
     }
     std::fclose(file);
 }
