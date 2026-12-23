@@ -416,3 +416,17 @@ opción, hay que mirar «all» con ella encendida y apagada, quieto en el
 mismo sitio y esperando unos segundos a que la media se asiente. Sigue
 siendo tiempo de reloj, así que el trabajo del juego entra igual en las
 dos medidas.
+
+## Resultado en Burnout (dock, 23-12, 15:07)
+
+Prueba del usuario, quieto en el mismo sitio, mirando «all» en el overlay:
+12,4 ms por frame real con «RGBA8 games» activada y 17 ms con ella
+apagada, unos 4,6 ms (un 27 %) menos con la escritura directa.
+
+El volcado de las 15:07 se tomó con la opción apagada (42 FPS reales). Sus
+medias: Mako 7463 µs, LSFG 6694 µs y lista entera 14903 µs. Según esas
+medias, la copia en sí son unos 0,75 ms (14903 − 7463 − 6694); el resto
+de la diferencia es tiempo de reloj. Lo más probable es que sea trabajo
+del juego que entraba en medio de una lista más larga. Mako solo parece
+más caro con la opción activada porque incluye la escritura de la salida;
+lo que cuenta es «all». Queda activada por defecto.
