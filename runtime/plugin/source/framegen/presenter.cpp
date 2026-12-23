@@ -73,6 +73,8 @@ struct Build {
     // as they were when the textures stay the same).
     std::uint32_t copy_width{};
     std::uint32_t copy_height{};
+    // Mako alone with opt_mako_direct: its image may go (mako_alone_direct).
+    bool mako_direct{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -83,23 +85,29 @@ struct Build {
     return wanted.upscale && wanted.generate && wanted.width == width && wanted.height == height;
 }
 
-// Mako stores the real frame's output itself when the window is RGBA8, the
-// format of its own image (the copy of that image into the output was the
-// same store again), once one frame showed the two the same bytes on the
-// console (generate_frame's check). Before that, and if they ever differ,
-// the copy stays.
+// Mako stores the real frame's output itself (the copy of its image into
+// the output was the same store again): an RGBA8 window's output straight
+// (opt_mako_direct), a BGRX8 or BGRA8 one's through an RGBA8 view of its
+// bytes, the channels in B, G, R order (opt_mako_direct_bgr). Each way once
+// one frame showed the two the same bytes on the console (generate_frame's
+// check); before that, and if they ever differ, the copy stays.
+enum class MakoStore : std::uint8_t { copy, rgba, bgr };
 enum class MakoDirect : std::uint8_t { unknown, same, differs };
-std::atomic<MakoDirect> g_mako_direct{MakoDirect::unknown};
+std::atomic<MakoDirect> g_mako_direct[2]{};  // by way: rgba, bgr
+[[nodiscard]] std::atomic<MakoDirect>& mako_direct(const MakoStore store) noexcept {
+    return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
+}
 // One row in eight of the check's frame, every byte of it (the pool is CPU
 // uncached: 2 MB read at 1080p, where the whole frame was 16 MB on the
 // game's thread), once.
 constexpr std::uint32_t mako_check_row_step = 8;
 
-// Alone, with no generator to feed, Mako then needs no image of its own: the
-// full-window image goes as well.
+// Alone, with no generator to feed, Mako then needs no image of its own on
+// an RGBA8 window: the full-window image goes as well (a BGRX8 or BGRA8
+// window's output takes the store in another order than the image's).
 [[nodiscard]] bool mako_alone_direct(const Build& wanted, const std::uint32_t format) noexcept {
-    return wanted.upscale && !wanted.generate && NvnBridge::rgba8_format(format)
-        && g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::same;
+    return wanted.upscale && !wanted.generate && wanted.mako_direct && NvnBridge::rgba8_format(format)
+        && mako_direct(MakoStore::rgba).load(std::memory_order_relaxed) == MakoDirect::same;
 }
 
 // The generator's part of a build: Mako's image changes nothing in it.
@@ -527,6 +535,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     const protocol::UpscaleSettings& upscale = docked ? g_control.upscale_docked : g_control.upscale_handheld;
     wanted.generate = g_control.enabled != 0;
     wanted.upscale = g_control.enabled != 0 && game_cropped() && upscale.mode != protocol::UpscaleMode::off;
+    wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
@@ -990,7 +999,7 @@ struct Pending {
     std::uint64_t captured_ns{};  // the capture's submit
     std::uint64_t generating_ns{};
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
-    bool mako_check{};            // Mako's own store against the copy (generate_frame)
+    MakoStore mako_check{};       // Mako's own store against the copy (generate_frame), by way
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1084,27 +1093,43 @@ void run_frame(const Frame& frame) noexcept {
     return policy::SteadyPace::timestamp(start - real_start, generated, real, refresh);
 }
 
+// The way the real frame's output takes Mako's store with these
+// optimisations and this window (copy: Mako's image copied into it).
+[[nodiscard]] MakoStore mako_store(const std::uint32_t opts) noexcept {
+    if (g_bridge.output_count() <= real_output) {
+        return MakoStore::copy;
+    }
+    if (g_bridge.outputs_rgba8()) {
+        return has(opts, protocol::opt_mako_direct) ? MakoStore::rgba : MakoStore::copy;
+    }
+    if (g_bridge.outputs_bgr()) {
+        return has(opts, protocol::opt_mako_direct_bgr) ? MakoStore::bgr : MakoStore::copy;
+    }
+    return MakoStore::copy;
+}
+
 void generate_frame(const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
         && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
-    // The real frame's output stored by Mako itself (an RGBA8 window, its
-    // image's format): the copy of its image into it after the chain goes.
-    // Alone it stores only there (mako_alone_direct).
-    const bool rgba8_output = frame.upscale && g_bridge.output_count() > real_output && g_bridge.outputs_rgba8();
-    const MakoDirect direct = g_mako_direct.load(std::memory_order_relaxed);
-    // Until one frame showed it, the first frame with a generator whose
-    // generated frame is not drawn (the history not ready yet) checks it:
-    // Mako stores into the real frame's output, the copy of its image goes
-    // into the free generated output, that copy is shown, and the CPU
-    // compares the two once the GPU is done (finish_frame_body).
-    const bool mako_check = rgba8_output && direct == MakoDirect::unknown && gen != nullptr && !frame.check
-        && !(gen->ready_after_advance() && frame.show_generated) && (into_input || g_upscaled);
-    const DkImage* const mako_output = rgba8_output && (direct == MakoDirect::same || mako_check)
-        ? &g_bridge.output(capture, real_output)
-        : nullptr;
-    const bool mako_alone = mako_output != nullptr && gen == nullptr;
+    // The real frame's output stored by Mako itself (mako_store): the copy of
+    // its image into it after the chain goes. Alone on an RGBA8 window it
+    // stores only there (mako_alone_direct).
+    const MakoStore store = frame.upscale ? mako_store(opts) : MakoStore::copy;
+    // (The copy as if it differed: neither checked nor used.)
+    const MakoDirect direct
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : MakoDirect::differs;
+    // Until one frame showed it, the first frame whose generated frame is not
+    // drawn (the history not ready yet, or Mako alone) checks it: Mako stores
+    // into the real frame's output, the copy of its image goes as before into
+    // the generated output, free in this list, that copy is shown, and the
+    // CPU compares the two once the GPU is done (finish_frame_body).
+    const bool mako_check = direct == MakoDirect::unknown && !frame.check
+        && (gen == nullptr || !(gen->ready_after_advance() && frame.show_generated)) && (into_input || g_upscaled);
+    const DkImage* const mako_output
+        = direct == MakoDirect::same || mako_check ? &g_bridge.output_store(capture, real_output) : nullptr;
+    const bool mako_alone = mako_output != nullptr && gen == nullptr && store == MakoStore::rgba && !mako_check;
     g_mako_output.store(mako_output != nullptr && !mako_check, std::memory_order_relaxed);
     if (frame.upscale && !into_input && !mako_alone && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
@@ -1134,7 +1159,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // parameters pushed only when they changed. With the generator, the
         // real frame's output is the second image every store goes to.
         g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
-            frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output);
+            frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output, store == MakoStore::bgr);
         // Into the generator's input, its begin() barrier follows at once
         // (a full one, images invalidated): two drains of the GPU were one.
         if (!into_input || mako_check) {
@@ -1270,7 +1295,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     g_gpu.submit(false);
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
-            mako_check};
+            mako_check ? store : MakoStore::copy};
     g_pending_valid = true;
 }
 
@@ -1390,7 +1415,7 @@ void finish_frame_body() noexcept {
     const std::uint32_t capture = g_pending.capture;
     const std::uint64_t generating_ns = g_pending.generating_ns;
     const float timestamp = g_pending.timestamp;
-    const bool mako_check = g_pending.mako_check;
+    const MakoStore mako_check = g_pending.mako_check;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1654,13 +1679,12 @@ void finish_frame_body() noexcept {
         // on if it holds the same bytes (a frame the GPU did not finish
         // checks nothing: a later one does).
         std::uint32_t output = real_output;
-        if (mako_check) {
+        if (mako_check != MakoStore::copy) {
             output = 0;
             if (!late) {
-                g_mako_direct.store(g_bridge.outputs_same(capture, 0, real_output, mako_check_row_step)
-                        ? MakoDirect::same
-                        : MakoDirect::differs,
-                    std::memory_order_relaxed);
+                const bool same
+                    = g_bridge.outputs_same(capture, 0, real_output, mako_check_row_step, g_bridge.shown_bytes());
+                mako_direct(mako_check).store(same ? MakoDirect::same : MakoDirect::differs, std::memory_order_relaxed);
             }
         }
         int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
@@ -2015,11 +2039,16 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.history_valid = g_history_valid.load() ? 1 : 0;
     status.active_mode = mode;
     status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
+    // The way Mako's store takes with this window, and how its check went.
+    const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
+    const MakoDirect checked
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : MakoDirect::unknown;
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
         | (upscale && g_mako_output.load(std::memory_order_relaxed) ? protocol::status_mako_output : 0U)
-        | (g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::same ? protocol::status_mako_checked : 0U)
-        | (g_mako_direct.load(std::memory_order_relaxed) == MakoDirect::differs ? protocol::status_mako_check_failed : 0U)
+        | (store == MakoStore::bgr ? protocol::status_mako_bgr : 0U)
+        | (checked == MakoDirect::same ? protocol::status_mako_checked : 0U)
+        | (checked == MakoDirect::differs ? protocol::status_mako_check_failed : 0U)
         | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
                   && (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).fp16 != 0 && g_gpu.fp16_available()
               ? protocol::status_mako_fp16
@@ -2377,6 +2406,7 @@ bool planned(const nvn::Window* const window) noexcept {
     Build wanted;
     wanted.generate = mode != GenerationMode::off;
     wanted.upscale = upscale;
+    wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);

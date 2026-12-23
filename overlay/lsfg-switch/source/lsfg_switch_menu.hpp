@@ -344,8 +344,14 @@ public:
             {"Skip unshown work (648)", protocol::opt_skip_unshown},
             {"Per-pass profile", protocol::opt_profile_passes},
         };
-        list->addItem(new tsl::elm::CategoryHeader("renut's optimisations (A/B checked)"));
-        for (const Entry& entry : entries) {
+        // Mako writes the real frame's output itself, with no copy of its
+        // image: checked once a game against the copy, which stays if they
+        // differ (the dump's "upscaler:" line). Off: always the copy.
+        static constexpr Entry mako_entries[] = {
+            {"RGBA8 games", protocol::opt_mako_direct},
+            {"BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
+        };
+        const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
             auto* const item = new tsl::elm::ToggleListItem(entry.name, (g_control.optimizations & bit) != 0);
             item->setStateChangedListener([bit](const bool state) {
@@ -353,6 +359,14 @@ public:
                 push_control();
             });
             list->addItem(item);
+        };
+        list->addItem(new tsl::elm::CategoryHeader("renut's optimisations (A/B checked)"));
+        for (const Entry& entry : entries) {
+            add(entry);
+        }
+        list->addItem(new tsl::elm::CategoryHeader("Mako writes the real frame itself (no copy)"));
+        for (const Entry& entry : mako_entries) {
+            add(entry);
         }
         frame->setContent(list);
         return frame;
@@ -691,7 +705,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
                 static_cast<unsigned>(status.upscale_time_us),
-                !active ? "-" : (status.flags & protocol::status_mako_output) != 0 ? "stored by Mako (no copy)" : "copied from Mako's image",
+                !active                                           ? "-"
+                : (status.flags & protocol::status_mako_output) == 0 ? "copied from Mako's image"
+                : (status.flags & protocol::status_mako_bgr) != 0
+                    ? "stored by Mako through an RGBA8 view, B-G-R order (no copy)"
+                    : "stored by Mako (no copy)",
                 (status.flags & protocol::status_mako_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
                 : (status.flags & protocol::status_mako_check_failed) != 0 ? "DIFFERENT (copy kept)"
                                                                              : "not checked yet");
@@ -875,6 +893,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         };
         upscaler("docked", control.upscale_docked);
         upscaler("handheld", control.upscale_handheld);
+        std::fprintf(file, "Mako writes the real frame itself (Optimisations): RGBA8 games %s, BGRX/BGRA games %s\n",
+            (control.optimizations & protocol::opt_mako_direct) != 0 ? "on" : "off",
+            (control.optimizations & protocol::opt_mako_direct_bgr) != 0 ? "on" : "off");
     }
     std::fclose(file);
 }

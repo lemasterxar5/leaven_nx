@@ -61,12 +61,18 @@ enum Optimization : std::uint32_t {
     opt_skip_unshown = 1U << 12U,          // 648
     // Diagnostics.
     opt_profile_passes = 1U << 13U,      // renut_lsfg_profile_passes
+    // Mako stores the real frame's output itself, with no copy of its image
+    // after the chain (docs/optimizaciones-gpu.md), each way checked once on
+    // the console against the copy: an RGBA8 window's output straight, a
+    // BGRX8 or BGRA8 one's through an RGBA8 view of its bytes.
+    opt_mako_direct = 1U << 14U,
+    opt_mako_direct_bgr = 1U << 15U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
-    | opt_draw_into_slot | opt_blit_copies;
-inline constexpr std::uint32_t known_optimizations = (opt_profile_passes << 1U) - 1U;
+    | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
+inline constexpr std::uint32_t known_optimizations = (opt_mako_direct_bgr << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {
@@ -192,10 +198,13 @@ enum StatusFlag : std::uint32_t {
     status_mako_output = 1U << 5U,  // Mako stored the real frame's output itself (no copy)
     status_mako_fp16 = 1U << 6U,    // the FP16 Mako ran (asked for, and built in)
     // Mako's own store into the real frame's output against the copy of its
-    // image, every byte of one row in eight of one frame: the same (used
-    // since) or not (the copy kept). Neither: not checked yet.
+    // image, every byte of one row in eight of one frame (a BGRX8 window's
+    // fourth byte, which shows nothing, aside): the same (used since) or not
+    // (the copy kept). Neither: not checked yet.
     status_mako_checked = 1U << 7U,
     status_mako_check_failed = 1U << 8U,
+    // The window is BGRX8 or BGRA8: Mako's store goes through the RGBA8 view.
+    status_mako_bgr = 1U << 9U,
 };
 
 // Written by the runtime, read by the overlay.

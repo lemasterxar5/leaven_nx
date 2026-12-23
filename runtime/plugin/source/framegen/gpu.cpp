@@ -50,7 +50,7 @@ struct UpscaleParams {
     std::int32_t origin[2];  // int(src_origin)
     std::int32_t last[2];    // int(src_size) - 1
     float sharpen;           // 3 * sharpness, the same single-precision product
-    std::int32_t both;       // 1: the second image (the real frame's output) takes every store too
+    std::int32_t both;       // the second image (the real frame's output) takes every store too: 1 as is, 2 B, G, R
 };
 static_assert(sizeof(UpscaleParams) <= uniform_size);
 static_assert(sizeof(UpscaleParams) <= 128, "Gpu::Pushed holds it");
@@ -396,7 +396,7 @@ void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const 
 void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const DkImage& src,
     const Rect crop, const std::uint32_t src_width, const std::uint32_t src_height, const DkImage& dst,
     const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness, const float flat,
-    const DkImage* const also) noexcept {
+    const DkImage* const also, const bool also_bgr) noexcept {
     const std::uint32_t source_descriptor = next_descriptor();
     const std::uint32_t target_descriptor = next_descriptor();
     // Without a second image the shaders never store into binding 1: it
@@ -442,7 +442,7 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
         {static_cast<std::int32_t>(crop.x), static_cast<std::int32_t>(crop.y)},
         {static_cast<std::int32_t>(crop.width) - 1, static_cast<std::int32_t>(crop.height) - 1},
         3.0F * sharpness,
-        also != nullptr ? 1 : 0,
+        also == nullptr ? 0 : also_bgr ? 2 : 1,
     };
     // Mako's own region: pushed again only when a value changed (the crop,
     // the sizes, the sliders); the buffer keeps it between frames.

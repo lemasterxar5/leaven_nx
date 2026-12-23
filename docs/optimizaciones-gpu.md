@@ -279,10 +279,10 @@ Hay que comparar con la partida anterior, en el volcado del overlay:
 - 1 y 2: es la misma escritura (`imageStore`, conversión a RGBA8 del
   hardware) que antes iba a la imagen de Mako, ahora también a la salida,
   que es RGBA8 igual. La copia 2D entre dos RGBA8 del mismo tamaño es
-  exacta, así que la salida tenía ya esos mismos bytes. Solo se usa con
-  ventanas RGBA8 (formato 37, el de Burnout); BGRA y BGRX siguen con la
-  copia (BGRX no admite escrituras desde shader, y por eso fallaron en
-  Batman el `direct_out` y las escrituras a las salidas pitch-linear).
+  exacta, así que la salida tenía ya esos mismos bytes. Con ventanas
+  RGBA8 (formato 37, el de Burnout) la escritura va a la salida tal cual;
+  con BGRX y BGRA, por una vista RGBA8 de los mismos bytes (sección
+  siguiente).
 - Antes estaba descartada «sin prueba». Ahora la prueba la hace la
   consola: el primer frame con generación cuyo generado no se dibuja
   (historial aún vacío) escribe la salida con Mako y además copia su
@@ -326,3 +326,60 @@ copy)») y el resultado de la comprobación («same bytes» o «DIFFERENT
 La línea de estado del overlay añade «, no copy». El tiempo de Mako puede
 subir un poco (la segunda escritura está dentro de su medida), pero la
 copia que se quitó no se medía y era más larga.
+
+## Opciones y juegos BGRX/BGRA
+
+Las dos formas de escribir la salida son opciones del overlay, en
+«Optimisations», bajo «Mako writes the real frame itself (no copy)»:
+
+| Opción | Clave del perfil | Qué hace |
+|---|---|---|
+| RGBA8 games | `opt_mako_direct` | Ventanas RGBA8: Mako escribe la salida del real tal cual |
+| BGRX/BGRA games (RGBA8 view) | `opt_mako_direct_bgr` | Ventanas BGRX8 (154, Batman) y BGRA8 (155): Mako escribe por una vista RGBA8 de los mismos bytes, con los canales en orden B, G, R |
+
+Las dos vienen encendidas. Apagadas, Mako copia su imagen como antes. Un
+perfil guardado antes no las nombra, así que toma ese valor por defecto.
+
+Por qué hace falta una vista: en deko3d, BGRX8 no tiene el permiso de
+escrituras desde shader (`CanLoadStore`, bit 9 de `format_traits.inc`:
+0x0D04 frente a 0x0F04 de RGBA8 y BGRA8). Los tres formatos son el mismo
+formato de textura del hardware (A8R8G8B8, 4 bytes por texel) con otro
+orden de canales al leer. Una imagen RGBA8 sobre la misma memoria, con el
+mismo paso de fila, sí admite la escritura. Mako guarda en ella el pixel
+como `v.bgra`: el byte 0 recibe el azul, el 1 el verde, el 2 el rojo y el
+3 el alfa. Así queda cada byte donde BGRX y BGRA lo leen, y la conversión
+a 8 bits es la misma que la de su imagen RGBA8 (mismo formato y mismos
+valores, solo cambia el orden de los registros).
+
+La comprobación de la consola es la misma: la referencia es la copia de
+siempre (motor 2D, de la imagen RGBA8 de Mako a la salida en el formato
+de la ventana). En BGRX el cuarto byte no se muestra, así que no entra en
+la comparación; en BGRA sí. El resultado de cada forma se guarda aparte.
+
+La comprobación también corre con Mako solo (sin generador): su primer
+frame escribe la salida con Mako, hace además la copia de siempre y
+muestra la copia. En una ventana RGBA8,
+la imagen propia de Mako se libera en la siguiente reconstrucción, no al
+momento, porque se usa en otro hilo.
+
+Sobre Batman: las notas de entonces dicen que «las copias 2D de deko3d a
+imágenes pitch-linear no se veían» y que Mako «provoca el fallo de
+imagen». Lo que se describe (filas de un color, rayas) es lo que da la
+copia 2D cuando *lee* de una imagen pitch-linear (la captura). La copia de
+Mako lee de su propia imagen, que no es pitch-linear. Si en un juego BGRX
+la copia 2D a la salida tampoco funcionara, la comprobación lo dirá:
+«DIFFERENT (copy kept)».
+
+Coste: el orden B, G, R son unas 3 instrucciones por pixel en la segunda
+escritura (estimado: 2 selecciones y una comparación, frente a unas 220
+del filtro). El shader rápido pasa de 6656 a 6912 bytes (medido).
+
+## Cómo probarlo
+
+1. Un juego RGBA8 (Burnout) y uno BGRX (Batman), con Mako y la
+   generación activos.
+2. Volcado del overlay: la línea «upscaler:» debe decir «stored by Mako
+   (no copy)» o «stored by Mako through an RGBA8 view, B-G-R order (no
+   copy)», y «same bytes, 1 row in 8 of a frame (used)».
+3. Para comparar: apagar la opción en «Optimisations» y mirar el tiempo de
+   Mako y el de GPU del Status Monitor.

@@ -684,6 +684,9 @@ void test_sources() {
             "both follows sharpen (std140 offset 108)");
         require(source->find("layout(binding = 1, rgba8) uniform writeonly image2D dst2;") != std::string::npos,
             "the real frame's output at image binding 1");
+        // gpu.cpp's 2: the RGBA8 view of a BGRX8 or BGRA8 output.
+        require(source->find("imageStore(dst2, at, p.both == 2 ? v.bgra : v);") != std::string::npos,
+            "the second store in B, G, R order with both 2");
     }
     // The one-colour store before any tap or weight.
     for (const std::string* const source : {&fast, &fp16}) {

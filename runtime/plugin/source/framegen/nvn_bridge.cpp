@@ -134,10 +134,11 @@ void NvnBridge::destroy() noexcept {
 }
 
 bool NvnBridge::outputs_same(const std::uint32_t slot, const std::uint32_t a, const std::uint32_t b,
-    const std::uint32_t row_step) const noexcept {
+    const std::uint32_t row_step, const std::uint32_t mask) const noexcept {
     if (storage_ == nullptr || slot >= slots_ || a >= output_count_ || b >= output_count_ || row_step == 0) {
         return false;
     }
+    const std::uint64_t wide = (std::uint64_t{mask} << 32U) | mask;
     // Offsets 64 KiB and rows 256 bytes aligned: whole 8-byte words.
     const auto* const words = static_cast<const volatile std::uint64_t*>(storage_);
     const std::size_t row_words = (std::size_t{width_} * 4U) / 8U;
@@ -146,12 +147,14 @@ bool NvnBridge::outputs_same(const std::uint32_t slot, const std::uint32_t a, co
         const std::size_t first = (outputs_[slot][a].offset + std::size_t{y} * stride_) / 8U;
         const std::size_t second = (outputs_[slot][b].offset + std::size_t{y} * stride_) / 8U;
         for (std::size_t word = 0; word < row_words; ++word) {
-            if (words[first + word] != words[second + word]) {
+            if (((words[first + word] ^ words[second + word]) & wide) != 0) {
                 return false;
             }
         }
         // An odd width's last texel.
-        if (tail != 0 && texel(outputs_[slot][a].offset, width_ - 1U, y) != texel(outputs_[slot][b].offset, width_ - 1U, y)) {
+        if (tail != 0
+            && ((texel(outputs_[slot][a].offset, width_ - 1U, y) ^ texel(outputs_[slot][b].offset, width_ - 1U, y)) & mask)
+                != 0) {
             return false;
         }
     }
@@ -279,6 +282,15 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         maker.pitchStride = stride_;
         dkImageLayoutInitialize(&shared.layout, &maker);
         dkImageInitialize(&shared.image, &shared.layout, dk_memory_, shared.offset);
+        // BGRX8 and BGRA8: the same bytes as an RGBA8 image as well, with the
+        // flags an RGBA8 window's outputs have. Mako's store of a pixel in B,
+        // G, R order puts each byte where the window's format reads it.
+        if (outputs_bgr()) {
+            maker.flags |= DkImageFlags_UsageLoadStore;
+            maker.format = DkImageFormat_RGBA8_Unorm;
+            dkImageLayoutInitialize(&shared.store_layout, &maker);
+            dkImageInitialize(&shared.store_image, &shared.store_layout, dk_memory_, shared.offset);
+        }
         return true;
     };
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
