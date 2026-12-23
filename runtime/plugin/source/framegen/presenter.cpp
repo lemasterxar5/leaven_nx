@@ -289,6 +289,22 @@ bool g_steady_holding{};
 bool g_steady_low{};
 constexpr std::uint64_t steady_low_enter_ns = 34'500'000ULL;
 constexpr std::uint64_t steady_low_leave_ns = 32'800'000ULL;
+// Low latency (ControlBlock::low_latency): under 30 real with the window's
+// queue holding the pairs, the game's present comes back when the pair it
+// presented goes on screen (policy::SteadyRelease). The kind of the last
+// present the model followed (a pair starts with a generated frame after a
+// real one, or with a real frame alone); whether a pair was presented since
+// the last capture, and before this present's; the slot this present
+// captured into; when the game's present came back last; the hold, for
+// the status.
+policy::SteadyRelease g_release;
+policy::SteadyPace::Kind g_last_kind{policy::SteadyPace::Kind::alone};
+bool g_pair_since_capture{};
+bool g_pair_before_capture{};
+bool g_captured_now{};
+std::uint32_t g_capture_slot{};
+std::uint64_t g_last_back_ns{};
+std::atomic<bool> g_release_holding{};
 // From a generation's submit to its pair's presents (an average): where the
 // generated frame's timestamp expects them.
 std::uint64_t g_present_lead_ns{4'000'000ULL};
@@ -355,6 +371,17 @@ struct Timing {
     std::array<std::atomic<std::uint32_t>, 3> captures{};
     std::atomic<std::uint32_t> polls{};
     std::atomic<std::uint32_t> moved{};
+    // Low latency (diag_t_release, t_intervals, t_screen, t_finishing).
+    std::atomic<std::uint64_t> release_held{};
+    std::atomic<std::uint32_t> release_frames{};
+    std::atomic<std::uint64_t> release_lead{};
+    std::atomic<std::uint32_t> release_pairs{};
+    std::array<std::atomic<std::uint32_t>, 4> intervals{};
+    std::atomic<std::uint64_t> screen{};
+    std::atomic<std::uint64_t> screen_max{};
+    std::atomic<std::uint32_t> screens{};
+    std::atomic<std::uint64_t> to_done{};
+    std::atomic<std::uint32_t> to_done_seen{};
 };
 Timing g_timing;
 std::uint64_t g_timing_start{};
@@ -717,19 +744,35 @@ void steady_presented(const std::uint64_t at, const int interval, const Shown sh
     if (armGetTls() != g_present_thread) {
         return;
     }
+    using Kind = policy::SteadyPace::Kind;
     if (interval <= 0 || shown == Shown::game) {
         g_steady.lost();
+        g_release.reset();
+        g_last_kind = Kind::alone;
         return;
     }
-    using Kind = policy::SteadyPace::Kind;
     const Kind kind = shown == Shown::generated ? Kind::generated
         : shown == Shown::real_after          ? Kind::real_after
                                               : Kind::alone;
-    static_cast<void>(
-        g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind));
+    const std::uint64_t begin
+        = g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind);
+    // Low latency follows each pair's first present; the real frame's start
+    // gives how long after the game's present it is on screen.
+    if (kind == Kind::alone || (kind == Kind::generated && g_last_kind != Kind::generated)) {
+        g_release.presented(at, begin, g_refresh_ns);
+        g_pair_since_capture = true;
+        add(g_timing.release_lead, g_release.lead());
+        bump(g_timing.release_pairs);
+    }
     if (kind != Kind::generated) {
         g_last_real_ns = g_present_content_ns;
+        if (g_present_content_ns != 0 && begin > g_present_content_ns) {
+            add(g_timing.screen, begin - g_present_content_ns);
+            keep_max(g_timing.screen_max, begin - g_present_content_ns);
+            bump(g_timing.screens);
+        }
     }
+    g_last_kind = kind;
 }
 
 // copy (a recorded copy into the texture, or none) and the present in one
@@ -953,6 +996,10 @@ void run_frame(const Frame& frame) noexcept {
     submit_nvn(frame.queue, g_bridge.capture_from(frame.source, slot), g_bridge.sync(slot),
         tracked ? g_texture_free[static_cast<std::uint32_t>(frame.game)].as<nvn::Sync>() : nullptr);
     g_slot_fenced[slot] = true;
+    g_capture_slot = slot;
+    g_captured_now = true;
+    g_pair_before_capture = g_pair_since_capture;
+    g_pair_since_capture = false;
     if (tracked) {
         g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(true, std::memory_order_release);
     }
@@ -1904,7 +1951,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
-        | (limiter::engaged() && g_control.low_latency != 0 ? protocol::status_low_latency_hold : 0U);
+        | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
     status.generator_height = static_cast<std::uint16_t>(build.height);
     status.render_width = static_cast<std::uint16_t>(g_game_crop.width);
@@ -2414,13 +2461,16 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
                  &g_timing.held_max, &g_timing.capture_wait, &g_timing.gen_wait, &g_timing.presents,
                  &g_timing.acquires, &g_timing.game_wait_present, &g_timing.game_wait_other, &g_timing.finish,
                  &g_timing.lock, &g_timing.submit_hooks, &g_timing.acquire_hooks, &g_timing.capture_latency,
-                 &g_timing.gen_latency}) {
+                 &g_timing.gen_latency, &g_timing.release_held, &g_timing.release_lead, &g_timing.screen,
+                 &g_timing.screen_max, &g_timing.to_done}) {
             sum->store(0, std::memory_order_relaxed);
         }
         for (std::atomic<std::uint32_t>* count : {&g_timing.game_calls_present, &g_timing.game_calls_other,
                  &g_timing.capture_seen, &g_timing.gen_seen, &g_timing.heads[0], &g_timing.heads[1],
                  &g_timing.heads[2], &g_timing.captures[0], &g_timing.captures[1], &g_timing.captures[2],
-                 &g_timing.polls, &g_timing.moved}) {
+                 &g_timing.polls, &g_timing.moved, &g_timing.release_frames, &g_timing.release_pairs,
+                 &g_timing.intervals[0], &g_timing.intervals[1], &g_timing.intervals[2], &g_timing.intervals[3],
+                 &g_timing.screens, &g_timing.to_done_seen}) {
             count->store(0, std::memory_order_relaxed);
         }
     };
@@ -2491,6 +2541,35 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
             std::min(rms, 0xFFFFU) | (delay << 16U) | (g_steady_holding ? 0x8000'0000U : 0U));
         link::set(protocol::diag_t_steady_pairs, pair(steps.early, steps.late));
     }
+    {
+        // Low latency: how long before its refresh a pair was presented and
+        // the game's present held for it a frame (100 us), finishing,
+        // holding; the game's frames from its present coming back, in
+        // refreshes; its present to its real frame on screen (100 us);
+        // holding with the frames in flight, its present back to the next
+        // capture done and what finishing that frame would leave (100 us).
+        const auto tenth_ms = [](const std::uint64_t ns) noexcept { return ns / 100'000U; };
+        const std::uint32_t pairs = g_timing.release_pairs.load(std::memory_order_relaxed);
+        const std::uint32_t ran = g_timing.release_frames.load(std::memory_order_relaxed);
+        const std::uint64_t lead = pairs != 0 ? tenth_ms(g_timing.release_lead.load(std::memory_order_relaxed) / pairs) : 0;
+        const std::uint64_t hold = ran != 0 ? tenth_ms(g_timing.release_held.load(std::memory_order_relaxed) / ran) : 0;
+        link::set(protocol::diag_t_release, half(lead) | (static_cast<std::uint32_t>(std::min<std::uint64_t>(hold, 0x3FFFU)) << 16U)
+                | (g_release.finishing() ? 1U << 30U : 0U) | (g_release.holding() ? 1U << 31U : 0U));
+        const auto byte = [](const std::atomic<std::uint32_t>& count) noexcept {
+            return std::min(count.load(std::memory_order_relaxed), 255U);
+        };
+        link::set(protocol::diag_t_intervals, byte(g_timing.intervals[0]) | (byte(g_timing.intervals[1]) << 8U)
+                | (byte(g_timing.intervals[2]) << 16U) | (byte(g_timing.intervals[3]) << 24U));
+        const std::uint32_t screens = g_timing.screens.load(std::memory_order_relaxed);
+        link::set(protocol::diag_t_screen,
+            pair(screens != 0 ? tenth_ms(g_timing.screen.load(std::memory_order_relaxed) / screens) : 0,
+                tenth_ms(g_timing.screen_max.load(std::memory_order_relaxed))));
+        const std::uint32_t seen = g_timing.to_done_seen.load(std::memory_order_relaxed);
+        const auto left = static_cast<std::int16_t>(std::clamp<std::int64_t>(g_release.finish_lead() / 100'000, -32768, 32767));
+        link::set(protocol::diag_t_finishing,
+            half(seen != 0 ? tenth_ms(g_timing.to_done.load(std::memory_order_relaxed) / seen) : 0)
+                | (static_cast<std::uint32_t>(static_cast<std::uint16_t>(left)) << 16U));
+    }
     reset();
 }
 
@@ -2506,6 +2585,63 @@ void note_arrival() noexcept {
         const int state = g_chain.sync_wait(g_bridge.sync(g_pending.capture), 0);
         bump(state == 0 || state == 1 ? g_timing.captures[0] : g_timing.captures[1]);
     }
+}
+
+// Low latency (ControlBlock::low_latency): under 30 real with the window's
+// queue holding the pairs, the game's present comes back when the pair it
+// presented goes on screen (policy::SteadyRelease): its next frame starts on
+// the display's grid, the same refresh every time. With the frames in
+// flight, the capture this present made is watched until then: the pair's
+// copies went to the game's queue ahead of it (in time for their refresh or
+// not), and how long the frame would take to finish in its own present.
+void hold_release() noexcept {
+    const std::uint64_t now = now_ns();
+    const bool ran = g_captured_now;
+    g_captured_now = false;
+    const bool pair_before = g_pair_before_capture;
+    g_pair_before_capture = false;
+    const bool on = ran && g_active && g_control.low_latency != 0 && g_steady_low;
+    if (!on) {
+        g_release.reset();
+    }
+    std::uint64_t release = on ? g_release.release_at(now) : 0;
+    if (on && pair_before && g_release.holding() && !g_release.finishing()) {
+        const std::uint64_t until = std::max(release, now);
+        stage(22);
+        const int state = g_chain.sync_wait(g_bridge.sync(g_capture_slot), until - now);
+        const std::uint64_t seen = now_ns();
+        const bool done = state == 0 || state == 1;
+        if (done && g_last_back_ns != 0 && seen > g_last_back_ns) {
+            add(g_timing.to_done, seen - g_last_back_ns);
+            bump(g_timing.to_done_seen);
+        }
+        g_release.note_capture(
+            done ? seen : 0, seen, std::uint64_t{g_gen_time_us.load(std::memory_order_relaxed)} * 1000U);
+        if (!g_release.holding()) {
+            release = 0;
+        }
+    }
+    if (release != 0) {
+        const std::uint64_t at = now_ns();
+        if (release > at) {
+            stage(23);
+            svcSleepThread(static_cast<s64>(release - at));
+        }
+    }
+    const std::uint64_t back = now_ns();
+    if (ran) {
+        add(g_timing.release_held, back - now);
+        bump(g_timing.release_frames);
+        if (g_last_back_ns != 0 && back > g_last_back_ns && g_refresh_ns != 0) {
+            // From the last time, in refreshes: under 1.5, about 2, 3, 4 and more.
+            const std::uint64_t halves = (back - g_last_back_ns) * 2U / g_refresh_ns;
+            const std::uint64_t bucket = halves < 3U ? 0U : std::min<std::uint64_t>((halves - 1U) / 2U, 3U);
+            bump(g_timing.intervals[static_cast<std::size_t>(bucket)]);
+        }
+    }
+    g_last_back_ns = back;
+    g_release.released(back);
+    g_release_holding.store(g_release.holding(), std::memory_order_relaxed);
 }
 
 } // namespace
@@ -2527,13 +2663,16 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     }
     last = begin;
     g_hook_ns = 0;
+    g_captured_now = false;
     submit_frame_body(queue, window, texture);
-    g_hook_ns += now_ns() - begin;
+    // advance() in there counted its own time already: the body's, once.
+    g_hook_ns = now_ns() - begin;
     if (in_flight() == 2U) {
         bump(g_timing.captures[2]);
     }
+    hold_release();
     // The game's own work starts again here: the waits for the display in
-    // the presents above are not its frame time.
+    // the presents above, and low latency's hold, are not its frame time.
     g_last_idle_ns = now_ns();
 }
 
@@ -2683,6 +2822,13 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     stage(19);
     if (g_gpu.timed_out()) {
         abandon();
+    }
+    // Low latency with time for it: the frame finished in its own present,
+    // its pair out before the game's present comes back, a pair sooner on
+    // screen (policy::SteadyRelease).
+    if (g_release.finishing() && g_control.low_latency != 0 && g_steady_low && !g_abandoned.load()) {
+        finish_frame();
+        stage(21);
     }
 }
 

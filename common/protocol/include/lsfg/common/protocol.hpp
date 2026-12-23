@@ -19,7 +19,10 @@ namespace lsfg::protocol {
 // and Display Sync.
 // 4: the diagnostic block grows by 16 counters (where a real frame's time
 // goes, diag_t_*).
-inline constexpr std::uint32_t abi_version = 4;
+// 5: low_latency holds the game's present to its pair's refresh under 30
+// real fps (policy::SteadyRelease); four counters more (diag_t_release,
+// diag_t_intervals, diag_t_screen, diag_t_finishing).
+inline constexpr std::uint32_t abi_version = 5;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -144,7 +147,10 @@ struct alignas(8) ControlBlock {
 
     // renut_lsfg_flow: 1, 2 or 4.
     std::uint8_t flow_denominator{4};
-    // renut_lsfg_low_latency: the limiter holds the base, not the presenter.
+    // x2 under 30 real with the window's queue holding the pairs: the game's
+    // present comes back when the pair it presented goes on screen, and the
+    // frame is finished in its own present when there is time
+    // (policy::SteadyRelease).
     std::uint8_t low_latency{1};
     // Auto and the docked modes target this refresh: 60, 90, 100 or 120.
     // 60 unless the user picks more: at 120 by default, Auto went to x4 and
@@ -406,6 +412,17 @@ enum DiagCounter : std::uint32_t {
     // the delay nine pairs in ten stayed under, in 100 us units | 1 << 31
     // the steady pace held real frames; t_steady_pairs the pairs in time for
     // their refresh | late for it (16 bits each, over the window).
+    // t_release low latency's hold: how long before its refresh a pair was
+    // presented, in 100 us | the game's present held for it a frame, in
+    // 100 us << 16 (14 bits) | 1 << 30 frames finished in their own present
+    // | 1 << 31 holding. t_intervals the game's frames, from its present
+    // coming back to the next time, in refreshes: under 1.5 | 1.5 to 2.5 << 8
+    // | 2.5 to 3.5 << 16 | more << 24 (8 bits each). t_screen from the game's
+    // present to its real frame on screen by the model, in 100 us: the
+    // average | the longest << 16. t_finishing holding with the frames in
+    // flight: from the game's present coming back to the next capture done,
+    // in 100 us | what finishing the frame in its own present would have
+    // left before its refresh, in 100 us, signed << 16.
     diag_t_frames,
     diag_t_period,
     diag_t_held,
@@ -422,9 +439,13 @@ enum DiagCounter : std::uint32_t {
     diag_t_layout,
     diag_t_steady,
     diag_t_steady_pairs,
-    diag_count_ = 84,
+    diag_t_release,
+    diag_t_intervals,
+    diag_t_screen,
+    diag_t_finishing,
+    diag_count_ = 88,
 };
-static_assert(diag_t_steady_pairs < diag_count_);
+static_assert(diag_t_finishing < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};
@@ -441,7 +462,7 @@ struct alignas(8) LinkBlock {
 
 static_assert(sizeof(ControlBlock) == 72);
 static_assert(sizeof(StatusBlock) == 240);
-static_assert(sizeof(LinkBlock) == 664);
+static_assert(sizeof(LinkBlock) == 680);
 static_assert(sizeof(ReportSlot) == 200);
 static_assert(sizeof(ReportBlock) == 3648);
 static_assert(alignof(ControlBlock) == 8);

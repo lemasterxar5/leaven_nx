@@ -280,6 +280,106 @@ private:
     Steps steps_{};
 };
 
+// x2 under 30 real fps with the window's queue holding the pairs
+// (ControlBlock::low_latency). Under FPSLocker's lock (or with a game that
+// has time to spare) a pair presented as soon as it was ready waited in the
+// window up to five refreshes, and the game's present came back whenever a
+// window texture fell free behind the frame's own work: a refresh sooner or
+// later from one frame to the next. The game times its frames by its
+// present, so its real frames moved unevenly (a 20 fps lock, docked: in two
+// blocks of three, one real step half or one and a half times the next)
+// while the screen kept a perfect 1 + 2 refreshes. Holding, the game's
+// present comes back when the pair it presented goes on screen by
+// SteadyPace's model: on the display's grid, the same refresh every frame,
+// and the window holds that pair alone, so the game's next frame is shown
+// two pairs after it starts instead of more than three.
+//
+// Holding starts after a run of pairs presented more than a refresh before
+// their refresh. It stops when two of the last four pairs were presented
+// less than half a refresh before it, or (with the frames in flight) their
+// copies, queued on the game's queue ahead of its next frame's capture, were
+// not done half a refresh before it. The game's present comes back at most
+// an eighth of a pair later than one pair after the time before: the queue
+// drains, and finishing frames starts, over some frames rather than in one
+// long one.
+//
+// While holding, the frame may also be finished in its own present (its
+// capture waited for, then its generation) when the frames before show that
+// the time it takes leaves three quarters of a refresh: the game's next
+// frame is then shown one pair after it starts. Finishing stops at once when
+// two of the last four pairs were short of half a refresh, and is not tried
+// again for finish_pause_pairs pairs.
+class SteadyRelease {
+public:
+    static constexpr std::uint32_t run_to_hold = 16;
+    static constexpr std::uint32_t run_to_finish = 16;
+    static constexpr std::uint32_t finish_pause_pairs = 400;
+    // Pairs further apart than this many refreshes (a pause): no hold.
+    static constexpr std::uint32_t most_pair_refreshes = 8;
+    // Besides the capture and the generation, finishing a frame in its own
+    // present takes its presents and the waits around them.
+    static constexpr std::uint64_t finish_spare_ns = 1'000'000ULL;
+
+    // A pair's first present (its generated frame, or a real frame alone)
+    // made at at_ns, shown from start_ns by the model.
+    void presented(std::uint64_t at_ns, std::uint64_t start_ns, std::uint64_t refresh_ns) noexcept;
+    // Holding with the frames in flight, after a pair was presented: when
+    // the capture made in this present was seen done (0: not by seen_ns,
+    // when the present came back), and the generation's time on the GPU.
+    // The pair's copies went to the game's queue ahead of that capture.
+    void note_capture(std::uint64_t done_ns, std::uint64_t seen_ns, std::uint64_t generation_ns) noexcept;
+    // When the game's present comes back: the last pair's start, at most an
+    // eighth of a pair later than a pair after the time before, and at most
+    // two pairs from now_ns; 0 for now.
+    [[nodiscard]] std::uint64_t release_at(std::uint64_t now_ns) const noexcept;
+    // The game's present came back at at_ns.
+    void released(std::uint64_t at_ns) noexcept {
+        last_release_ns_ = at_ns;
+    }
+    void reset() noexcept;
+
+    [[nodiscard]] bool holding() const noexcept {
+        return holding_;
+    }
+    [[nodiscard]] bool finishing() const noexcept {
+        return finishing_;
+    }
+    // How long before its refresh the last pair was presented.
+    [[nodiscard]] std::uint64_t lead() const noexcept {
+        return lead_ns_;
+    }
+    // What finishing the last frame in its own present would have left
+    // before its refresh, by note_capture: negative when late.
+    [[nodiscard]] std::int64_t finish_lead() const noexcept {
+        return finish_lead_ns_;
+    }
+    [[nodiscard]] std::uint64_t start() const noexcept {
+        return start_ns_;
+    }
+    // From the pair before's start to the last one's, 0 before two.
+    [[nodiscard]] std::uint64_t period() const noexcept {
+        return period_ns_;
+    }
+
+private:
+    // A pair short of half a refresh: two in the last four stop finishing,
+    // or else holding.
+    void check_short() noexcept;
+
+    bool holding_{};
+    bool finishing_{};
+    std::uint32_t run_{};
+    std::uint32_t finish_run_{};
+    std::uint32_t short_bits_{};
+    std::uint32_t pause_{};
+    std::uint64_t refresh_ns_{};
+    std::uint64_t start_ns_{};
+    std::uint64_t period_ns_{};
+    std::uint64_t lead_ns_{};
+    std::uint64_t last_release_ns_{};
+    std::int64_t finish_lead_ns_{};
+};
+
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";

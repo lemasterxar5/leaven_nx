@@ -441,7 +441,10 @@ public:
             static constexpr std::uint16_t heights[] = {0, 360, 480, 540, 720};
             g_control.height_handheld = next_of(g_control.height_handheld, heights);
         }));
-        list->addItem(toggle_item("Low latency", g_control.low_latency));
+        // Under 30 real fps with the window's queue holding the pairs, the
+        // game's present comes back when its pair goes on screen
+        // (policy::SteadyRelease): steadier real frames, less latency.
+        list->addItem(toggle_item("Low latency under 30 fps", g_control.low_latency));
         // x2's steady pace: each real frame stays until the next pair is due,
         // the generated frame's timestamp from how long each one stays.
         {
@@ -802,6 +805,24 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             std::fprintf(file, "  steady pace: %s; steps on screen off the game's %u us (RMS); delay held for %.1f ms; pairs in time %u, late %u\n",
                 (steady >> 31U) != 0 ? "holding real frames" : "not holding", low(steady),
                 static_cast<double>((steady >> 16U) & 0x7FFFU) / 10.0, low(steady_pairs), high(steady_pairs));
+            const std::uint32_t release = counters[protocol::diag_t_release];
+            const std::uint32_t intervals = counters[protocol::diag_t_intervals];
+            const std::uint32_t screen = counters[protocol::diag_t_screen];
+            const std::uint32_t finishing = counters[protocol::diag_t_finishing];
+            const auto byte = [](const std::uint32_t value, const unsigned shift) {
+                return static_cast<unsigned>((value >> shift) & 0xFFU);
+            };
+            std::fprintf(file, "  low latency: %s%s; pairs presented %.1f ms before their refresh; game's present held %.1f ms a frame\n",
+                (release >> 31U) != 0 ? "holding" : "not holding",
+                ((release >> 30U) & 1U) != 0 ? ", finishing frames in their own present" : "",
+                static_cast<double>(low(release)) / 10.0, static_cast<double>((release >> 16U) & 0x3FFFU) / 10.0);
+            std::fprintf(file, "  game's frames, its present back to back, in refreshes: under 1.5 %u, 2 %u, 3 %u, 4 and more %u\n",
+                byte(intervals, 0), byte(intervals, 8), byte(intervals, 16), byte(intervals, 24));
+            std::fprintf(file, "  game's present to its real frame on screen: %.1f ms (longest %.1f)\n",
+                static_cast<double>(low(screen)) / 10.0, static_cast<double>(high(screen)) / 10.0);
+            std::fprintf(file, "  frames in flight: present back to the next capture done %.1f ms; finishing it in its own present would leave %.1f ms\n",
+                static_cast<double>(low(finishing)) / 10.0,
+                static_cast<double>(static_cast<std::int16_t>(static_cast<std::uint16_t>(finishing >> 16U))) / 10.0);
         }
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
@@ -824,9 +845,9 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
     protocol::ControlBlock control;
     if (link() != nullptr && read_block(link()->control, control)) {
         const std::string mode(protocol::mode_name(control.mode));
-        std::fprintf(file, "control: enabled %u mode %s steady pace %s sequence %llu\n",
+        std::fprintf(file, "control: enabled %u mode %s steady pace %s low latency %s sequence %llu\n",
             static_cast<unsigned>(control.enabled), mode.c_str(), control.pace_as_ready == 0 ? "on" : "off",
-            static_cast<unsigned long long>(control.sequence));
+            control.low_latency != 0 ? "on" : "off", static_cast<unsigned long long>(control.sequence));
     }
     std::fclose(file);
 }

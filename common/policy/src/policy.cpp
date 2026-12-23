@@ -4,6 +4,7 @@
 #include <lsfg/common/policy.hpp>
 
 #include <algorithm>
+#include <bit>
 
 namespace lsfg::policy {
 
@@ -359,6 +360,114 @@ SteadyPace::Steps SteadyPace::take_steps() noexcept {
 
 void SteadyPace::reset() noexcept {
     *this = SteadyPace{};
+}
+
+void SteadyRelease::presented(const std::uint64_t at_ns, const std::uint64_t start_ns,
+    const std::uint64_t refresh_ns) noexcept {
+    if (refresh_ns == 0) {
+        const std::uint64_t last = last_release_ns_;
+        reset();
+        last_release_ns_ = last;
+        return;
+    }
+    refresh_ns_ = refresh_ns;
+    const std::uint64_t period = start_ns_ != 0 && start_ns > start_ns_ ? start_ns - start_ns_ : 0;
+    start_ns_ = start_ns;
+    lead_ns_ = start_ns > at_ns ? start_ns - at_ns : 0;
+    if (period > refresh_ns * most_pair_refreshes) {
+        // A pause: the run starts again.
+        holding_ = false;
+        finishing_ = false;
+        run_ = 0;
+        finish_run_ = 0;
+        short_bits_ = 0;
+        period_ns_ = 0;
+        return;
+    }
+    if (period != 0) {
+        period_ns_ = period;
+    }
+    if (pause_ != 0) {
+        --pause_;
+    }
+    if (!holding_) {
+        run_ = lead_ns_ * 5U >= refresh_ns * 6U ? run_ + 1U : 0U;
+        if (run_ >= run_to_hold && period_ns_ != 0) {
+            holding_ = true;
+            short_bits_ = 0;
+            finish_run_ = 0;
+        }
+        return;
+    }
+    short_bits_ = ((short_bits_ << 1U) | (lead_ns_ * 2U < refresh_ns ? 1U : 0U)) & 0xFU;
+    check_short();
+}
+
+void SteadyRelease::check_short() noexcept {
+    if (std::popcount(short_bits_) < 2) {
+        return;
+    }
+    short_bits_ = 0;
+    finish_run_ = 0;
+    if (finishing_) {
+        finishing_ = false;
+        pause_ = finish_pause_pairs;
+        return;
+    }
+    holding_ = false;
+    run_ = 0;
+}
+
+void SteadyRelease::note_capture(const std::uint64_t done_ns, const std::uint64_t seen_ns,
+    const std::uint64_t generation_ns) noexcept {
+    if (!holding_ || finishing_ || refresh_ns_ == 0 || period_ns_ == 0 || start_ns_ == 0) {
+        finish_run_ = 0;
+        return;
+    }
+    if (done_ns == 0 && seen_ns < start_ns_) {
+        // Not done, the pair not due yet: nothing known.
+        return;
+    }
+    const auto refresh = static_cast<std::int64_t>(refresh_ns_);
+    const auto period = static_cast<std::int64_t>(period_ns_);
+    // The pair's copies were done (at the latest) with the capture behind them.
+    const std::int64_t margin = done_ns == 0 ? -1 : static_cast<std::int64_t>(start_ns_) - static_cast<std::int64_t>(done_ns);
+    if (margin * 2 < refresh) {
+        short_bits_ |= 1U;
+        finish_lead_ns_ = -period;
+        finish_run_ = 0;
+        check_short();
+        return;
+    }
+    if (last_release_ns_ == 0 || done_ns <= last_release_ns_) {
+        finish_run_ = 0;
+        return;
+    }
+    finish_lead_ns_ = period - static_cast<std::int64_t>(done_ns - last_release_ns_ + generation_ns + finish_spare_ns);
+    finish_run_ = finish_lead_ns_ * 4 >= refresh * 3 ? finish_run_ + 1U : 0U;
+    if (pause_ == 0 && finish_run_ >= run_to_finish) {
+        finishing_ = true;
+        short_bits_ = 0;
+        finish_run_ = 0;
+    }
+}
+
+std::uint64_t SteadyRelease::release_at(const std::uint64_t now_ns) const noexcept {
+    if (!holding_ || start_ns_ == 0 || period_ns_ == 0) {
+        return 0;
+    }
+    std::uint64_t target = start_ns_;
+    if (last_release_ns_ != 0) {
+        target = std::min(target, last_release_ns_ + period_ns_ + period_ns_ / 8U);
+    }
+    if (target <= now_ns) {
+        return 0;
+    }
+    return std::min(target, now_ns + 2U * period_ns_);
+}
+
+void SteadyRelease::reset() noexcept {
+    *this = SteadyRelease{};
 }
 
 std::array<std::string, 2> cache_directories(const bool performance) {
