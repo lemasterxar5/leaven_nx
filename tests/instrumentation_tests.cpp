@@ -164,6 +164,7 @@ fps_target = 30
 opt_waves = false
 opt_sampler_base_level = true
 opt_one_frame = true
+opt_scale_once = true
 
 [upscale]
 docked = always
@@ -186,6 +187,7 @@ handheld = off
     require((settings.optimizations & lsfg::protocol::opt_waves) == 0, "an optimisation off");
     require((settings.optimizations & lsfg::protocol::opt_sampler_base_level) != 0, "an optimisation on");
     require((settings.optimizations & lsfg::protocol::opt_one_frame) != 0, "one frame at a time on");
+    require((settings.optimizations & lsfg::protocol::opt_scale_once) != 0, "the frame scaled once on");
     require((settings.optimizations & lsfg::protocol::opt_blit_copies) != 0, "the rest keep their defaults");
     require(settings.upscale_docked.mode == lsfg::protocol::UpscaleMode::always, "docked upscale");
     require(settings.upscale_docked.filter == lsfg::protocol::UpscaleFilter::bilinear, "docked filter");

@@ -77,6 +77,8 @@ struct Build {
     bool mako_direct{};
     // One slot in the bridge, whatever the pool has (opt_one_frame).
     bool one_frame{};
+    // The bridge has an image NVN scales to the window (opt_scale_once).
+    bool scale_once{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -381,6 +383,8 @@ std::atomic<std::uint32_t> g_upscale_time_us{};
 std::atomic<bool> g_mako_output{};
 // Whether LSFG stored the last generated frame shown itself (no draw).
 std::atomic<bool> g_lsfg_output{};
+// Whether NVN scaled the last generated frame shown (opt_scale_once).
+std::atomic<bool> g_scaled_output{};
 std::atomic<std::uint64_t> g_missed{};
 // Generated frames presented, and the game thread's last look at the count.
 std::atomic<std::uint64_t> g_generated_presents{};
@@ -507,6 +511,41 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         && config.performance == wanted.performance && config.sampler_base_level == wanted.base_level;
 }
 
+// NVN laid the scaled image out in another way: not asked for again.
+bool g_scaled_refused{};
+
+// The size of the bridge's image that NVN scales to the window, 0 by 0 for
+// none: a generator smaller than an RGBA8 window (56 is its sRGB).
+[[nodiscard]] policy::Extent scaled_extent(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    constexpr std::uint32_t rgba8_srgb = 56;
+    if (g_scaled_refused || !wanted.generate || !wanted.scale_once || wanted.width >= window_width || wanted.height >= window_height
+        || (!NvnBridge::rgba8_format(window_format) && window_format != rgba8_srgb)) {
+        return policy::Extent{0, 0};
+    }
+    return policy::Extent{wanted.width, wanted.height};
+}
+
+// What the bridge takes of the pool in a build: one slot when it is made for
+// the first time (the second only from what is left), the difference when it
+// is made again for the image scaled once, nothing when it is kept.
+[[nodiscard]] std::size_t bridge_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
+    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
+        const std::size_t image = std::size_t{window_width} * 4U * ((window_height + 127U) & ~127U) + (64U << 10U);
+        return NvnBridge::images_per_slot(outputs, scaled.width != 0) * image
+            + NvnBridge::scaled_bytes(scaled.width, scaled.height);
+    }
+    if (g_bridge.scaled_width() != scaled.width || g_bridge.scaled_height() != scaled.height) {
+        const std::size_t whole
+            = g_bridge.slots() * NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height);
+        return whole - std::min(whole, g_bridge.storage_bytes());
+    }
+    return 0;
+}
+
 // What a build takes from the pool, from what it makes: an image as deko3d
 // lays it out, rows padded to its 128-row tiles and 64 KiB aligned (NVN's
 // pitch-linear ones are smaller). What is made already and kept is not
@@ -526,11 +565,8 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         // (512 KiB), the present and Mako code, descriptors.
         bytes += 5U << 19U;
     }
-    const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
     // One slot: the second is made only from what is left (build).
-    if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
-        bytes += (1U + outputs) * image();
-    }
+    bytes += bridge_bytes(wanted, window_width, window_height, window_format);
     if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)
         && !mako_alone_direct(wanted, window_format)) {
         bytes += image();
@@ -582,6 +618,8 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
+            && (wanted.upscale || !game_cropped());
     }
     return wanted;
 }
@@ -619,6 +657,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // memory for it: then the game's present does not wait for the last
     // frame's generation (frames in flight). The bridge's own pool counts as
     // spare, since a bridge made again frees it first.
+    const policy::Extent scaled
+        = scaled_extent(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
     std::uint32_t slots = 1;
     if (wanted.generate && !wanted.one_frame && game_heap::ready()) {
         const std::uint32_t width = map.textures[0].width;
@@ -626,16 +666,16 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         // What the rest of the build takes: build_bytes without its one-slot
         // bridge (the same estimate it makes), then the two-slot bridge whole.
         const std::size_t rest = build_bytes(wanted, width, height, map.textures[0].format);
-        const std::size_t counted = !g_bridge.valid() || g_bridge.output_count() != outputs
-            ? (1U + outputs) * (std::size_t{width} * 4U * ((height + 127U) & ~127U) + (64U << 10U))
-            : 0U;
-        const std::size_t need = rest - std::min(rest, counted) + 2U * NvnBridge::slot_bytes(width, height, outputs)
+        const std::size_t counted = bridge_bytes(wanted, width, height, map.textures[0].format);
+        const std::size_t need = rest - std::min(rest, counted)
+            + 2U * NvnBridge::slot_bytes(width, height, outputs, scaled.width, scaled.height)
             + (4U << 20U);
         const std::size_t spare = game_heap::free_bytes() + g_bridge.storage_bytes();
         slots = spare >= need ? 2U : 1U;
     }
     if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs
-        || g_bridge.slots() != slots) {
+        || g_bridge.slots() != slots || g_bridge.scaled_width() != scaled.width
+        || g_bridge.scaled_height() != scaled.height) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
         std::uint32_t count = 0;
         for (; count < map.texture_count && count < textures.size(); ++count) {
@@ -656,9 +696,15 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_next_slot = 0;
         g_slot_fenced.fill(false);
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
-            textures.data(), count, reach, why, map.textures[0].format, outputs, slots);
+            textures.data(), count, reach, why, map.textures[0].format, outputs, slots, scaled.width, scaled.height);
         // The pool's spare memory was not one block: one slot, as before.
-        if (!made && slots > 1U) {
+        if (!made && slots > 1U && !g_bridge.scaled_refused()) {
+            made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
+                textures.data(), count, reach, why, map.textures[0].format, outputs, 1U, scaled.width, scaled.height);
+        }
+        // Its layout is not the one deko3d would write: the draw, as before.
+        if (!made && g_bridge.scaled_refused()) {
+            g_scaled_refused = true;
             made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
                 textures.data(), count, reach, why, map.textures[0].format, outputs, 1U);
         }
@@ -737,6 +783,12 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             for (std::uint32_t slot = 0; slot < FrameGen::slots; ++slot) {
                 // A one-slot bridge's for both: only slot 0 is used then.
                 outputs[slot][0] = &g_bridge.output(std::min(slot, g_bridge.slots() - 1U), 0);
+            }
+        } else if (g_bridge.scaled_ready() && g_gen->config().width == g_bridge.scaled_width()
+            && g_gen->config().height == g_bridge.scaled_height()) {
+            // opt_scale_once: the pass stores into the image NVN scales.
+            for (std::uint32_t slot = 0; slot < FrameGen::slots; ++slot) {
+                outputs[slot][0] = &g_bridge.scaled(std::min(slot, g_bridge.slots() - 1U));
             }
         }
         static_cast<void>(g_gen->set_outputs(outputs));
@@ -1266,6 +1318,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     bool checked_input = false;
     bool lsfg_direct = false;
     bool lsfg_check = false;
+    bool scaled = false;
+    g_bridge.show_scaled(capture, false);
     float timestamp = 0.5F;
     std::uint32_t chain_end = timestamp_chain_end;
     if (gen != nullptr) {
@@ -1285,7 +1339,15 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         }
         // Whether this frame's generated frames will be drawn: advance()'s
         // answer and the bypass (renut_lsfg_check needs the whole chain).
-        const bool will_show = gen->ready_after_advance() && frame.show_generated;
+        // opt_scale_once: the pass stores at the generator's size and NVN's
+        // copy into the window scales it, when the frame shows all of the
+        // window. A smaller crop is drawn, as before; without the output the
+        // draw needs, the real frame goes alone until the bridge has it.
+        const bool can_scale = !mako_check && !frame.check && has(opts, protocol::opt_scale_once)
+            && gen->direct_outputs() && g_bridge.scaled_ready() && config.width == g_bridge.scaled_width()
+            && config.height == g_bridge.scaled_height() && out_width == width && out_height == height;
+        const bool show_generated = frame.show_generated && (can_scale || g_bridge.has_output(0));
+        const bool will_show = gen->ready_after_advance() && show_generated;
         RecordOptions record;
         record.waves = has(opts, protocol::opt_waves);
         record.pass_marks = false;
@@ -1307,7 +1369,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
             && config.width == width && config.height == height && out_width == width && out_height == height;
         lsfg_check = lsfg_fits && lsfg_state == DirectCheck::unknown && gen->generate_last() && prepare_lsfg_check();
         lsfg_direct = lsfg_fits && (lsfg_state == DirectCheck::same || lsfg_check);
-        record.direct_slot = lsfg_direct ? static_cast<int>(capture) : -1;
+        scaled = will_show && can_scale;
+        record.direct_slot = lsfg_direct || scaled ? static_cast<int>(capture) : -1;
         const std::uint32_t phase = gen->phase();
         gen->begin(commands, before);
         // The steady pace's timestamp, pushed before the chain reads it; the
@@ -1346,7 +1409,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         }
         const bool valid = gen->advance();
         g_history_valid.store(valid, std::memory_order_relaxed);
-        if (valid && frame.show_generated && !record.prepass_only && !mako_check) {
+        if (valid && show_generated && !record.prepass_only && !mako_check) {
             // renut_lsfg_present_light_barrier (646): the chain done, as
             // between two waves, the tables left as they are. With LSFG's own
             // store nothing is drawn and, but for a copy of Mako's image,
@@ -1369,7 +1432,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                 g_gpu.draw_bound(commands, gen->present_texture(0), from, config.width, config.height,
                     g_lsfg_twin->image, out_width, out_height);
             }
-            for (std::uint32_t index = 0; index < gen->generated_count() && !lsfg_direct; ++index) {
+            for (std::uint32_t index = 0; index < gen->generated_count() && !lsfg_direct && !scaled; ++index) {
                 // Into the game's crop, as the real frame is: the window
                 // shows only that rectangle.
                 // Drawn, not blitted: the 2D engine's writes into the
@@ -1385,6 +1448,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                 }
             }
             g_lsfg_output.store(lsfg_direct && !lsfg_check, std::memory_order_relaxed);
+            g_bridge.show_scaled(capture, scaled);
+            g_scaled_output.store(scaled, std::memory_order_relaxed);
             shown = true;
         } else if (!checking && frame.upscale && into_input && mako_output == nullptr) {
             // Mako's image is the chain's input, and the blit below reads it.
@@ -2207,6 +2272,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : DirectCheck::unknown;
     const DirectCheck lsfg_checked = g_lsfg_direct.load(std::memory_order_relaxed);
     const bool lsfg_output = mode != GenerationMode::off && g_lsfg_output.load(std::memory_order_relaxed);
+    const bool scaled_output = mode != GenerationMode::off && g_scaled_output.load(std::memory_order_relaxed);
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
         | (upscale && g_mako_output.load(std::memory_order_relaxed) ? protocol::status_mako_output : 0U)
@@ -2214,6 +2280,8 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         | (checked == DirectCheck::same ? protocol::status_mako_checked : 0U)
         | (checked == DirectCheck::differs ? protocol::status_mako_check_failed : 0U)
         | (lsfg_output ? protocol::status_lsfg_output : 0U)
+        | (scaled_output ? protocol::status_scaled_output : 0U)
+        | (g_scaled_refused ? protocol::status_scaled_refused : 0U)
         | (lsfg_checked == DirectCheck::same ? protocol::status_lsfg_checked : 0U)
         | (lsfg_checked == DirectCheck::differs ? protocol::status_lsfg_check_failed : 0U)
         | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
@@ -2241,6 +2309,9 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.active_optimizations = g_control.optimizations & ~inherent;
     if (!lsfg_output) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_direct_out);
+    }
+    if (!scaled_output) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_scale_once);
     }
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
@@ -2592,6 +2663,15 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        // A game that drew into less than its window, without Mako, may do
+        // so again: this window keeps the output the draw needs, rather than
+        // make the bridge again each time the resolution changes.
+        static std::uint64_t cropped_generation = ~std::uint64_t{0};
+        if (!wanted.upscale && game_cropped()) {
+            cropped_generation = g_map_generation;
+        }
+        wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
+            && (wanted.upscale || cropped_generation != g_map_generation);
     }
     // A smaller crop needs no build: it is drawn from what the copies bring
     // (games with a dynamic resolution change it often). One past their

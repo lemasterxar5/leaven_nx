@@ -357,6 +357,9 @@ public:
         // (the dump's "generated frame's output:" line). Off: always the draw.
         static constexpr Entry lsfg_entries[] = {
             {"LSFG: RGBA8 games (Direct out 641)", protocol::opt_direct_out},
+            // The generator smaller than the window: its frame scaled once,
+            // by NVN's copy into the window, with no draw before it.
+            {"LSFG: Scale generated frame once", protocol::opt_scale_once},
         };
         const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
@@ -960,6 +963,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
         std::fprintf(file, "LSFG one frame at a time (Optimisations): %s\n",
             (control.optimizations & protocol::opt_one_frame) != 0 ? "on" : "off");
+        std::fprintf(file, "generated frame scaled once (Optimisations): %s, %s\n",
+            (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
+            (status.flags & protocol::status_scaled_output) != 0 ? "in use"
+            : (status.flags & protocol::status_scaled_refused) != 0 ? "refused: NVN's layout is another"
+                                                                    : "not in use");
     }
     std::fclose(file);
 }

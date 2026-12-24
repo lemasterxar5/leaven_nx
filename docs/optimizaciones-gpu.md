@@ -664,3 +664,37 @@ recorrido, un volcado de cada caso):
 Los 41 pares caen en tres tramos de 6 a 7 segundos, y el jugador notó que una
 parte del recorrido sufría. Por eso viene apagada: sirve con margen de GPU.
 Sin medir: portátil y otros juegos.
+
+# El generado ampliado una sola vez (`opt_scale_once`)
+
+Con el generador menor que la ventana, el frame generado se escribía dos veces
+a tamaño de ventana: un dibujo que lo amplía a la salida del puente y una
+copia de NVN de esa salida a la ventana. Con `opt_scale_once` («LSFG: Scale
+generated frame once» en «Optimisations», apagada por defecto) el último pase
+de LSFG guarda en una imagen por bloques del tamaño del generador, compartida
+entre NVN y deko3d, y la copia filtrada de NVN la amplía en la ventana.
+
+- Actúa en ventanas RGBA8 y RGBA8 sRGB, con el generador menor que la ventana
+  y el juego dibujándola entera. En los demás casos sigue el dibujo.
+- Dónde pone NVN cada píxel se comprueba al construir: escribe unas franjas
+  con la CPU y se buscan en memoria. Si no coincide con una sola altura de
+  bloque, se usa el dibujo y el volcado dice «refused».
+- El filtro es el de la copia de NVN: la imagen generada no es idéntica bit a
+  bit a la de antes.
+- Sin Mako no se hace la salida a tamaño de ventana. A 1080p con el generador
+  a 540, un hueco baja de unos 17 a 11 MB.
+
+Medido en consola con Pokémon Espada (dock, 1785/921/2133, generador a 540,
+flujo 1/2, en bici con turbo por el mismo recorrido, `opt_one_frame`
+encendida, la misma compilación y sesión, un volcado de cada caso):
+
+| | Apagada | Encendida |
+|---|---|---|
+| Pares tarde en 60 s, sin contar las cargas | 28 | 1 |
+| Segundos con menos de 30 reales, sin contar las cargas | 7 | 0 |
+| Lista de GPU del plugin por frame real | 7,8 ms | 5,1 ms |
+| Espera a la generación | 13,2 ms | 7,9 ms |
+| Del present del juego a la pantalla | 121,0 ms | 108,3 ms |
+
+Las medidas son de otra rama con el mismo cambio. Sin medir: portátil y otros
+juegos.

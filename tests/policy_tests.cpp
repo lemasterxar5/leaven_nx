@@ -1,6 +1,7 @@
 // Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <lsfg/common/block_linear.hpp>
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/protocol.hpp>
 
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -457,11 +459,37 @@ void test_cache_directories() {
 void test_protocol_v3() {
     lsfg::protocol::ControlBlock control{};
     lsfg::protocol::initialize(control);
+    {
+        // A block-linear image: every byte in a place of its own, inside it.
+        namespace bl = lsfg::block_linear;
+        for (const std::uint32_t gobs : {1U, 2U, 4U, 8U, 16U}) {
+            constexpr std::uint32_t row_bytes = 200;
+            constexpr std::uint32_t rows = 150;
+            std::vector<bool> taken(bl::size(row_bytes, rows, gobs));
+            bool apart = true;
+            for (std::uint32_t y = 0; y < rows; ++y) {
+                for (std::uint32_t x = 0; x < row_bytes; ++x) {
+                    const std::size_t at = bl::offset(x, y, row_bytes, gobs);
+                    apart = apart && at < taken.size() && !taken[at];
+                    if (at < taken.size()) {
+                        taken[at] = true;
+                    }
+                }
+            }
+            require(apart, "block-linear bytes do not overlap");
+        }
+        require(bl::offset(16, 0, 256, 16) == 32 && bl::offset(0, 1, 256, 16) == 16 && bl::offset(0, 2, 256, 16) == 64
+                && bl::offset(32, 0, 256, 16) == 256 && bl::offset(0, 8, 256, 16) == 512
+                && bl::offset(64, 0, 256, 16) == 8192 && bl::offset(0, 128, 256, 16) == 32768,
+            "block-linear places as the Tegra X1 has them");
+        require(bl::size(960 * 4, 540, 16) == 2457600, "a 960x540 image with blocks of 16 GOBs");
+    }
     require(lsfg::protocol::abi_version == 6, "protocol bumped to 6");
     require(lsfg::succeeded(lsfg::protocol::validate(control)), "defaults are valid");
     require(control.optimizations == lsfg::protocol::default_optimizations, "renut's optimisations on by default");
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
     require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
+    require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;

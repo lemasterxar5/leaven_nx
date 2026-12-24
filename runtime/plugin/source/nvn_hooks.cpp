@@ -705,6 +705,9 @@ void configure_present_path(Device* const device) noexcept {
     procs.command_buffer_begin_recording = get("nvnCommandBufferBeginRecording");
     procs.command_buffer_end_recording = get("nvnCommandBufferEndRecording");
     procs.command_buffer_copy_texture_to_texture = get("nvnCommandBufferCopyTextureToTexture");
+    procs.command_buffer_barrier = get("nvnCommandBufferBarrier");
+    procs.texture_builder_get_storage_size = get("nvnTextureBuilderGetStorageSize");
+    procs.texture_write_texels = get("nvnTextureWriteTexels");
     procs.sync_initialize = get("nvnSyncInitialize");
     procs.sync_finalize = get("nvnSyncFinalize");
     procs.window_set_crop = get("nvnWindowSetCrop");
