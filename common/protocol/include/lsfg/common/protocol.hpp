@@ -82,18 +82,12 @@ enum Optimization : std::uint32_t {
     // window by one filtered NVN copy, with no draw at the window's size
     // (docs/optimizaciones-gpu.md). Off by default.
     opt_scale_once = 1U << 17U,
-    // x2's pace from the game's own time, without what the display held it,
-    // and a shorter pair as soon as the last six frames fit it: after a
-    // loading screen the game goes back to its rate at once, not a step a
-    // second or never (its own waits were taken for a slow game). Off by
-    // default.
-    opt_quick_pace = 1U << 18U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_quick_pace << 1U) - 1U;
+inline constexpr std::uint32_t known_optimizations = (opt_scale_once << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {

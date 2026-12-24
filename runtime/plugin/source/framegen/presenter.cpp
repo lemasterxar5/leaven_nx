@@ -31,7 +31,6 @@
 #include <cstddef>
 #include <cstring>
 #include <memory>
-#include <utility>
 #include <sys/reent.h>
 
 namespace lsfg::plugin::framegen {
@@ -370,15 +369,6 @@ nvn::Window* g_active_window{};
 protocol::ControlBlock g_control{};
 policy::AutoController g_auto;
 policy::Pacing g_pacing;
-// The same without the waits for a window texture, which the pace itself
-// makes (opt_quick_pace): x2_pace taken from the whole period kept a game at
-// the rate a slow moment had left it. Pokemon Sword docked, back from a
-// loading screen: 2 + 1 held each pair 50 ms, so 50 ms were measured, and one
-// late frame a second was enough to never go back to 1 + 1: 20 real fps, and
-// a game whose speed is its frame rate in slow motion. Waits on the GPU stay
-// in it.
-policy::Pacing g_own_pacing;
-std::uint64_t g_display_held_ns{};
 GenerationMode g_mode{GenerationMode::off};
 bool g_docked{};
 std::uint64_t g_last_submit_ns{};
@@ -504,13 +494,6 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 
 [[nodiscard]] bool has(const std::uint32_t optimizations, const Optimization bit) noexcept {
     return (optimizations & static_cast<std::uint32_t>(bit)) != 0;
-}
-
-// The real frames' period the pace is taken from: the whole one, or the
-// game's own time (opt_quick_pace).
-[[nodiscard]] std::uint64_t pace_period() noexcept {
-    const policy::Pacing& pacing = has(g_control.optimizations, protocol::opt_quick_pace) ? g_own_pacing : g_pacing;
-    return static_cast<std::uint64_t>(pacing.average_ns());
 }
 
 // ---- the worker ---------------------------------------------------------
@@ -1068,7 +1051,6 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
         static std::uint64_t start = 0;
         const std::uint64_t waited = now_ns() - asked;
         add(g_timing.acquires, waited);
-        g_display_held_ns += waited;
         max_per_second(protocol::diag_present_wait_max_us, worst, start, static_cast<std::uint32_t>(waited / 1000U));
     }
     if (!got) {
@@ -1221,7 +1203,7 @@ void run_frame(const Frame& frame) noexcept {
         return own;
     }
     const std::uint64_t refresh = g_refresh_ns;
-    const std::uint64_t period = pace_period();
+    const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
     const auto generated = static_cast<std::uint32_t>(std::max(g_pace_generated, 1));
     const auto least = static_cast<std::uint32_t>(std::max(g_pace_real, 1));
     if (!policy::SteadyPace::has_room(period, generated, least, refresh)) {
@@ -1841,7 +1823,7 @@ void finish_frame_body() noexcept {
             if (generating_ns != 0 && at > generating_ns) {
                 g_present_lead_ns = (g_present_lead_ns * 7U + (at - generating_ns)) / 8U;
             }
-            const std::uint64_t period = pace_period();
+            const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
             if (period > steady_low_enter_ns) {
                 g_steady_low = true;
             } else if (period < steady_low_leave_ns) {
@@ -1880,7 +1862,6 @@ void finish_frame_body() noexcept {
                 static std::uint32_t worst = 0;
                 const std::uint64_t got = now_ns();
                 add(g_timing.acquires, got - asked);
-                g_display_held_ns += got - asked;
                 const auto waited = static_cast<std::uint32_t>((got - asked) / 1000U);
                 worst = std::max(worst, waited);
                 if (got - window_start > 1'000'000'000ULL) {
@@ -2366,8 +2347,6 @@ void deactivate() noexcept {
         g_gen->reset();
     }
     g_pacing.reset();
-    g_own_pacing.reset();
-    g_display_held_ns = 0;
 }
 
 } // namespace
@@ -2796,7 +2775,8 @@ bool planned(const nvn::Window* const window) noexcept {
         int real = 1;
         int alone = 1;
         if (mode != GenerationMode::off) {
-            const policy::X2Pace pace = policy::x2_pace(pace_period(), refresh, limiter::fps_lock(docked));
+            const policy::X2Pace pace = policy::x2_pace(
+                static_cast<std::uint64_t>(g_pacing.average_ns()), refresh, limiter::fps_lock(docked));
             generated = static_cast<int>(pace.generated);
             real = static_cast<int>(pace.real);
             // A real frame without its generated one (warming, late) keeps
@@ -2827,23 +2807,6 @@ bool planned(const nvn::Window* const window) noexcept {
             since = now;
         } else if (now - since >= 1'000'000'000ULL) {
             take = true;
-        }
-        // Back to a shorter pair at once when every one of the last frames
-        // fits it: a pair longer than the game needs is slow motion in a game
-        // whose speed is its frame rate. The second above, once for each step
-        // down after the average came down, kept Pokemon Sword at 21 to 28
-        // real fps for some two seconds after a loading screen. A longer pair
-        // still waits its second.
-        const std::uint64_t worst
-            = has(g_control.optimizations, protocol::opt_quick_pace) ? g_own_pacing.recent_worst_ns() : 0U;
-        if (!take && mode != GenerationMode::off && worst != 0) {
-            const policy::X2Pace quick = policy::x2_pace(worst, refresh, limiter::fps_lock(docked));
-            if (static_cast<int>(quick.generated + quick.real) < g_pace_generated + g_pace_real) {
-                generated = static_cast<int>(quick.generated);
-                real = static_cast<int>(quick.real);
-                alone = std::min(generated + real, 4);
-                take = true;
-            }
         }
         if (take) {
             g_pace_generated = generated;
@@ -3058,10 +3021,6 @@ void hold_release() noexcept {
         if (release > at) {
             stage(23);
             svcSleepThread(static_cast<s64>(release - at));
-            // For the display, not the game: left in the game's own period,
-            // this hold kept x2_pace at the rate it was itself making. The
-            // wait for the capture above stays in it.
-            g_display_held_ns += now_ns() - at;
         }
     }
     const std::uint64_t back = now_ns();
@@ -3117,7 +3076,6 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // The acquire's sync is the game's again (acquire_wait).
     g_game_sync.store(nullptr, std::memory_order_release);
     static_cast<void>(g_pacing.on_real(now));
-    static_cast<void>(g_own_pacing.on_real(now, std::exchange(g_display_held_ns, 0)));
     // Auto measures the game's own work: from the end of the last wait to this
     // present, which leaves out the limiter's hold.
     if (g_last_idle_ns != 0 && now > g_last_idle_ns) {
