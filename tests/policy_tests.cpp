@@ -461,6 +461,7 @@ void test_protocol_v3() {
     require(lsfg::succeeded(lsfg::protocol::validate(control)), "defaults are valid");
     require(control.optimizations == lsfg::protocol::default_optimizations, "renut's optimisations on by default");
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
+    require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;

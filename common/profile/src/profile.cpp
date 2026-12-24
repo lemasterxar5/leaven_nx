@@ -289,7 +289,7 @@ struct OptimizationName {
     protocol::Optimization bit;
 };
 
-constexpr std::array<OptimizationName, 16> optimization_names{{
+constexpr std::array<OptimizationName, 17> optimization_names{{
     {"opt_waves", protocol::opt_waves},
     {"opt_direct_out", protocol::opt_direct_out},
     {"opt_real_from_history", protocol::opt_real_from_history},
@@ -306,6 +306,7 @@ constexpr std::array<OptimizationName, 16> optimization_names{{
     {"opt_profile_passes", protocol::opt_profile_passes},
     {"opt_mako_direct", protocol::opt_mako_direct},
     {"opt_mako_direct_bgr", protocol::opt_mako_direct_bgr},
+    {"opt_one_frame", protocol::opt_one_frame},
 }};
 
 template <std::size_t N>

@@ -75,6 +75,8 @@ struct Build {
     std::uint32_t copy_height{};
     // Mako alone with opt_mako_direct: its image may go (mako_alone_direct).
     bool mako_direct{};
+    // One slot in the bridge, whatever the pool has (opt_one_frame).
+    bool one_frame{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -579,6 +581,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
         wanted.flow = g_control.flow_denominator;
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+        wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
     }
     return wanted;
 }
@@ -617,7 +620,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // frame's generation (frames in flight). The bridge's own pool counts as
     // spare, since a bridge made again frees it first.
     std::uint32_t slots = 1;
-    if (wanted.generate && game_heap::ready()) {
+    if (wanted.generate && !wanted.one_frame && game_heap::ready()) {
         const std::uint32_t width = map.textures[0].width;
         const std::uint32_t height = map.textures[0].height;
         // What the rest of the build takes: build_bytes without its one-slot
@@ -2588,6 +2591,7 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.flow = g_control.flow_denominator;
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+        wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
     }
     // A smaller crop needs no build: it is drawn from what the copies bring
     // (games with a dynamic resolution change it often). One past their

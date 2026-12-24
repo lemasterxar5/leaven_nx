@@ -73,12 +73,17 @@ enum Optimization : std::uint32_t {
     // BGRX8 or BGRA8 one's through an RGBA8 view of its bytes.
     opt_mako_direct = 1U << 14U,
     opt_mako_direct_bgr = 1U << 15U,
+    // One slot in the NVN bridge even when the pool has room for two: one
+    // frame between the game's present and the screen's, a steadier pace and
+    // less delay, and the game's present waits for the generation. Off by
+    // default.
+    opt_one_frame = 1U << 16U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_mako_direct_bgr << 1U) - 1U;
+inline constexpr std::uint32_t known_optimizations = (opt_one_frame << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {

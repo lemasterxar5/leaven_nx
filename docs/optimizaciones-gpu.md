@@ -628,3 +628,26 @@ lista.
 Mira «Mako» y «all» en el overlay, quieto en el mismo sitio, con esta
 versión y con la anterior (las medias son de unos 128 frames reales).
 Mako tiene que dar la misma imagen.
+
+# Un cuadro a la vez (`opt_one_frame`)
+
+Con memoria de sobra el puente tiene dos huecos: el present del juego no
+espera a la generación del frame anterior, pero entre ese present y la
+pantalla hay hasta dos frames. Con `opt_one_frame` («LSFG: One frame at a
+time» en «Optimisations») el puente se queda en un hueco aunque quepan dos.
+Viene apagada. Se puede cambiar con el juego en marcha: el puente se rehace.
+
+Medido en consola con Pokémon Espada en dock (OLED, 1785/921/1600, juego a
+30, x2, generador a 540, flujo 1/4, el jugador quieto, 0 pares tarde en los
+últimos 60 s). Es una sola medida de cada caso, con dos compilaciones de otra
+rama; la segunda es la que añadió la opción:
+
+| | Dos huecos | Un hueco |
+|---|---|---|
+| Desvío del ritmo (RMS) | 5,9 ms | 1,0 ms |
+| Del present del juego a la pantalla | 147,5 ms | 81,3 ms |
+| Mediana del «longest» de cada segundo | 52 ms | 36 ms |
+
+El coste: el present del juego espera a la generación. En un juego que no
+llega a su ritmo, o con la GPU sin margen, puede dar menos frames reales; eso
+no se ha medido. Tampoco portátil ni otros juegos.

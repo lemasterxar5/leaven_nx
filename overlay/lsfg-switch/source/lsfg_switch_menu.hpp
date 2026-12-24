@@ -379,6 +379,10 @@ public:
         for (const Entry& entry : lsfg_entries) {
             add(entry);
         }
+        // One slot in the bridge instead of two: a steadier pace and less
+        // delay; without GPU time to spare the game's present waits more.
+        list->addItem(new tsl::elm::CategoryHeader("Steadier pace, less delay (needs GPU to spare)"));
+        add(Entry{"LSFG: One frame at a time", protocol::opt_one_frame});
         frame->setContent(list);
         return frame;
     }
@@ -954,6 +958,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_mako_direct_bgr) != 0 ? "on" : "off");
         std::fprintf(file, "LSFG writes its frame itself (Optimisations, Direct out 641): %s\n",
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG one frame at a time (Optimisations): %s\n",
+            (control.optimizations & protocol::opt_one_frame) != 0 ? "on" : "off");
     }
     std::fclose(file);
 }
