@@ -198,15 +198,16 @@ Extent generator_extent(const Extent output, const std::uint32_t max_height) noe
     return {width, max_height};
 }
 
-bool Pacing::on_real(const std::uint64_t now_ns) noexcept {
+bool Pacing::on_real(const std::uint64_t now_ns, const std::uint64_t held_ns) noexcept {
     bool restart = false;
     if (last_ns_ != 0) {
         const std::uint64_t gap = now_ns - last_ns_;
         // renut compared the capped interval with 250 ms, which it can never
         // reach; the gap itself is what restarts history.
         restart = gap >= 250'000'000ULL;
-        const double interval = std::min(100e6, static_cast<double>(gap));
+        const double interval = std::min(100e6, static_cast<double>(gap - std::min(gap, held_ns)));
         average_ns_ = average_ns_ > 0.0 ? (average_ns_ * 0.85) + (interval * 0.15) : interval;
+        recent_[recent_count_++ % recent_frames] = static_cast<std::uint64_t>(interval);
     }
     last_ns_ = now_ns;
     return restart;
@@ -224,9 +225,15 @@ int Pacing::interval_for(const double step_ns, const std::uint32_t refresh_hz) n
     return std::clamp(static_cast<int>(step_ns / refresh_ns), 1, 4);
 }
 
+std::uint64_t Pacing::recent_worst_ns() const noexcept {
+    return recent_count_ < recent_frames ? 0U : *std::max_element(recent_.begin(), recent_.end());
+}
+
 void Pacing::reset() noexcept {
     last_ns_ = 0;
     average_ns_ = 0.0;
+    recent_ = {};
+    recent_count_ = 0;
 }
 
 X2Pace x2_pace(const std::uint64_t period_ns, const std::uint32_t refresh_hz, const std::uint32_t lock_fps) noexcept {

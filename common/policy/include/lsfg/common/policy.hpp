@@ -139,7 +139,8 @@ struct Extent {
 class Pacing {
 public:
     // Returns true when the gap since the last real frame restarts history.
-    bool on_real(std::uint64_t now_ns) noexcept;
+    // held_ns: of that gap, what the display held the game (0: count it all).
+    bool on_real(std::uint64_t now_ns, std::uint64_t held_ns = 0) noexcept;
 
     // The time each image stays on screen: the real interval (or the base's
     // interval when the limiter holds it longer) over generated + 1.
@@ -153,11 +154,18 @@ public:
         return average_ns_;
     }
 
+    // The longest of the last recent_frames intervals, 0 until there are as
+    // many: what the game does now, where the average still carries a load.
+    static constexpr std::size_t recent_frames = 6;
+    [[nodiscard]] std::uint64_t recent_worst_ns() const noexcept;
+
     void reset() noexcept;
 
 private:
     std::uint64_t last_ns_{};
     double average_ns_{};
+    std::array<std::uint64_t, recent_frames> recent_{};
+    std::size_t recent_count_{};
 };
 
 // The window intervals of an x2 frame's two presents. They go out back to

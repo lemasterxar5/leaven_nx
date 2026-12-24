@@ -391,6 +391,10 @@ public:
         // delay; without GPU time to spare the game's present waits more.
         list->addItem(new tsl::elm::CategoryHeader("Steadier pace, less delay (needs GPU to spare)"));
         add(Entry{"LSFG: One frame at a time", protocol::opt_one_frame});
+        // The pair's length from the game's own time, and shorter at once
+        // when the last frames fit it.
+        list->addItem(new tsl::elm::CategoryHeader("After a load or a slow moment"));
+        add(Entry{"LSFG: Back to full pace at once", protocol::opt_quick_pace});
         frame->setContent(list);
         return frame;
     }
@@ -968,6 +972,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
         std::fprintf(file, "LSFG one frame at a time (Optimisations): %s\n",
             (control.optimizations & protocol::opt_one_frame) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG back to full pace at once (Optimisations): %s\n",
+            (control.optimizations & protocol::opt_quick_pace) != 0 ? "on" : "off");
         std::fprintf(file, "generated frame scaled once (Optimisations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"

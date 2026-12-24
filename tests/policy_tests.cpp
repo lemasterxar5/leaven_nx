@@ -449,6 +449,75 @@ void test_x2_pace() {
     }
 }
 
+// opt_quick_pace. A game that could do 30 again, held at 50 ms a frame by a
+// pair of 2 + 1, with a late frame now and then: the display's hold is not
+// its own time.
+void test_pace_after_a_slow_moment() {
+    policy::Pacing whole;
+    policy::Pacing own;
+    std::uint64_t at = 1'000'000ULL;
+    for (int frame = 0; frame < 120; ++frame) {
+        const std::uint64_t held = 24'000'000ULL;
+        at += frame % 8 == 7 ? 66'667'000ULL : 50'000'000ULL;
+        static_cast<void>(whole.on_real(at));
+        static_cast<void>(own.on_real(at, held));
+    }
+    require(policy::x2_pace(static_cast<std::uint64_t>(whole.average_ns()), 60, 0) == policy::X2Pace{2, 1},
+        "the whole period keeps the pace that made it");
+    require(policy::x2_pace(static_cast<std::uint64_t>(own.average_ns()), 60, 0) == policy::X2Pace{1, 1},
+        "the game's own time gives the pace back");
+    // Out of a loading screen: the average takes longer than the last frames
+    // to say the game fits 1 + 1 again, and one slow frame among them is
+    // enough not to hurry.
+    policy::Pacing load;
+    at = 1'000'000ULL;
+    for (int frame = 0; frame < 20; ++frame) {
+        at += 95'000'000ULL;
+        static_cast<void>(load.on_real(at));
+    }
+    const auto pair = [](const std::uint64_t period) {
+        const policy::X2Pace pace = policy::x2_pace(period, 60, 0);
+        return pace.generated + pace.real;
+    };
+    require(pair(load.recent_worst_ns()) == 4, "in the load: 3 + 1");
+    int quick = 0;
+    int average = 0;
+    for (int frame = 1; frame <= 20; ++frame) {
+        at += 66'667'000ULL;
+        static_cast<void>(load.on_real(at, 33'334'000ULL));
+        if (quick == 0 && pair(load.recent_worst_ns()) == 2) {
+            quick = frame;
+        }
+        if (average == 0 && pair(static_cast<std::uint64_t>(load.average_ns())) == 2) {
+            average = frame;
+        }
+    }
+    require(quick == static_cast<int>(policy::Pacing::recent_frames) && average > quick, "back within six frames");
+    at += 95'000'000ULL;
+    static_cast<void>(load.on_real(at));
+    for (std::size_t frame = 1; frame < policy::Pacing::recent_frames; ++frame) {
+        at += 33'333'000ULL;
+        static_cast<void>(load.on_real(at));
+        require(pair(load.recent_worst_ns()) == 4, "a slow frame among the last: no hurry");
+    }
+    load.reset();
+    require(load.recent_worst_ns() == 0, "nothing known after a reset");
+    policy::Pacing none;
+    static_cast<void>(none.on_real(1'000'000ULL));
+    static_cast<void>(none.on_real(2'000'000ULL, 5'000'000ULL));
+    require(none.average_ns() == 0.0, "held longer than the gap: nothing left, not a huge time");
+    // Off, nothing is held: the average is the one it was.
+    policy::Pacing before;
+    policy::Pacing now;
+    at = 1'000'000ULL;
+    for (int frame = 0; frame < 50; ++frame) {
+        at += 30'000'000ULL + static_cast<std::uint64_t>(frame % 7) * 1'000'000ULL;
+        static_cast<void>(before.on_real(at));
+        static_cast<void>(now.on_real(at, 0));
+    }
+    require(before.average_ns() == now.average_ns(), "no hold: the same average");
+}
+
 void test_cache_directories() {
     const auto dirs = policy::cache_directories(true);
     require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
@@ -490,6 +559,7 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
     require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
+    require((control.optimizations & lsfg::protocol::opt_quick_pace) == 0, "the quick pace is off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;
@@ -522,6 +592,7 @@ int main() {
     test_generator();
     test_pacing();
     test_x2_pace();
+    test_pace_after_a_slow_moment();
     test_steady_pace();
     test_steady_release();
     test_cache_directories();
