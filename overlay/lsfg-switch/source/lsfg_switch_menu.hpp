@@ -20,6 +20,8 @@
 #include <string>
 #include <sys/stat.h>
 
+#include "gpu_services.hpp"
+
 namespace lsfg_switch {
 
 namespace protocol = lsfg::protocol;
@@ -955,6 +957,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "LSFG writes its frame itself (Optimisations, Direct out 641): %s\n",
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
     }
+    // The console's, with or without a game.
+    gpu_services::write(file);
     std::fclose(file);
 }
 
