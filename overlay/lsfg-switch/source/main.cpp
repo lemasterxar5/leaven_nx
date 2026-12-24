@@ -23,7 +23,11 @@ namespace {
 
 bool g_salty = false;
 bool g_mapped = false;
+// What the pages were made from: the open game's process and title, and
+// whether its plugin answered.
 bool g_game_running = false;
+bool g_runtime = false;
+std::uint64_t g_process = 0;
 std::uint64_t g_title_id = 0;
 
 bool map_shared_memory() {
@@ -35,16 +39,19 @@ bool map_shared_memory() {
     return R_SUCCEEDED(shmemMap(&_sharedmemory));
 }
 
+// With sm at hand.
 void find_game() {
-    std::uint64_t pid = 0;
-    if (R_FAILED(pmdmntGetApplicationProcessId(&pid))) {
-        return;
-    }
-    g_game_running = true;
-    if (R_SUCCEEDED(pminfoInitialize())) {
-        static_cast<void>(pminfoGetProgramId(&g_title_id, pid));
+    g_process = lsfg_switch::game_process();
+    g_game_running = g_process != 0;
+    g_title_id = 0;
+    if (g_game_running && R_SUCCEEDED(pminfoInitialize())) {
+        static_cast<void>(pminfoGetProgramId(&g_title_id, g_process));
         pminfoExit();
     }
+}
+
+bool runtime_answers() {
+    return g_mapped && lsfg_switch::link() != nullptr;
 }
 
 class HomeGui : public tsl::Gui {
@@ -54,19 +61,19 @@ public:
         auto* const list = new tsl::elm::List();
 
         list->addItem(new tsl::elm::CategoryHeader("Frame generation and Mako"));
-        const bool runtime = g_mapped && lsfg_switch::link() != nullptr;
+        g_runtime = runtime_answers();
         if (!g_salty) {
             list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
         } else if (!g_game_running) {
             // After a crash: the plugin's block stays in SaltyNX's shared
             // memory until the next game, and is what the crash left.
-            if (g_mapped && lsfg_switch::link() != nullptr) {
+            if (g_runtime) {
                 lsfg_switch::write_dump(false, 0, "sdmc:/switch/lsfg-switch/last-game-dump.txt");
                 list->addItem(new tsl::elm::ListItem("Open a game first (last game's state saved)"));
             } else {
                 list->addItem(new tsl::elm::ListItem("Open a game first"));
             }
-        } else if (!runtime) {
+        } else if (!g_runtime) {
             list->addItem(new tsl::elm::ListItem("Plugin not loaded in this game"));
         } else {
             lsfg_switch::write_dump(true, g_title_id);
@@ -125,6 +132,20 @@ public:
         if (g_mapped) {
             shmemClose(&_sharedmemory);
         }
+    }
+
+    // Out of sight while the game was closed and opened again, the overlay
+    // kept that one's pages and settings, and the first one touched put all
+    // of them over the new one's profile: Splatoon 2 lost "Scale generated
+    // frame once", and with it the memory to generate. Every page made
+    // again, from the game that is open now.
+    void onShow() override {
+        if (lsfg_switch::game_process() == g_process && runtime_answers() == g_runtime) {
+            return;
+        }
+        tsl::hlp::doWithSmSession([] { find_game(); });
+        constexpr std::uint32_t every_page = 0xFFFF;
+        tsl::swapTo<HomeGui>(SwapDepth(every_page));
     }
 
     // A refresh under test goes back as soon as the overlay is out of sight.

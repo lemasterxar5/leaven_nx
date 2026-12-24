@@ -31,7 +31,14 @@ namespace lsfg_switch {
 namespace protocol = lsfg::protocol;
 
 inline protocol::ControlBlock g_control{};
-inline bool g_control_loaded = false;
+// The process of the game g_control was read from: each start has its own.
+inline std::uint64_t g_control_process = 0;
+
+// The process of the game that is open, 0 with none.
+inline std::uint64_t game_process() {
+    std::uint64_t process = 0;
+    return R_SUCCEEDED(pmdmntGetApplicationProcessId(&process)) ? process : 0;
+}
 
 // The runtime reserves the block in SaltyNX's shared memory; find it by magic.
 inline protocol::LinkBlock* link() {
@@ -75,18 +82,20 @@ inline bool read_status(protocol::StatusBlock& out) {
 inline void load_control() {
     protocol::LinkBlock* const block = link();
     if (block != nullptr && read_block(block->control, g_control)) {
-        g_control_loaded = true;
+        g_control_process = game_process();
     }
 }
 
 // Frames until a setting still being chosen is published (0: none waits).
 inline std::uint32_t g_push_in = 0;
 
-// Publishes g_control with the seqlock the runtime reads.
+// Publishes g_control with the seqlock the runtime reads. All of it goes, so
+// never what was read from another start of a game: those settings would
+// replace every one of this game's profile.
 inline void push_control() {
     g_push_in = 0;
     protocol::LinkBlock* const block = link();
-    if (block == nullptr || !lsfg::succeeded(protocol::validate(g_control))) {
+    if (block == nullptr || game_process() != g_control_process || !lsfg::succeeded(protocol::validate(g_control))) {
         return;
     }
     std::atomic_ref<std::uint64_t> sequence{block->control.sequence};
