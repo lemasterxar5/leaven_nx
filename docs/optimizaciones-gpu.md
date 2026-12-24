@@ -648,6 +648,19 @@ rama; la segunda es la que añadió la opción:
 | Del present del juego a la pantalla | 147,5 ms | 81,3 ms |
 | Mediana del «longest» de cada segundo | 52 ms | 36 ms |
 
-El coste: el present del juego espera a la generación. En un juego que no
-llega a su ritmo, o con la GPU sin margen, puede dar menos frames reales; eso
-no se ha medido. Tampoco portátil ni otros juegos.
+El coste: el present del juego espera a la generación, y sin margen de GPU se
+pierden pares. Medido en la misma partida con esta rama y el PR 1 juntos
+(Espada en dock, 1785/921/2133, flujo 1/2, en bici con turbo por el mismo
+recorrido, un volcado de cada caso):
+
+| | Dos huecos | Un hueco |
+|---|---|---|
+| Desvío del ritmo (RMS, últimos 2 s) | 4,9 ms | 0,6 ms |
+| Del present del juego a la pantalla | 133,6 ms | 110,8 ms |
+| Mediana del «longest» de cada segundo | 50 ms | 38 ms |
+| Pares tarde en 60 s, sin contar las cargas | 0 | 41 |
+| Segundos con menos de 30 reales, sin contar las cargas | 0 | 9 |
+
+Los 41 pares caen en tres tramos de 6 a 7 segundos, y el jugador notó que una
+parte del recorrido sufría. Por eso viene apagada: sirve con margen de GPU.
+Sin medir: portátil y otros juegos.
