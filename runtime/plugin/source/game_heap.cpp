@@ -115,6 +115,8 @@ constexpr std::size_t max_chunks = 128;
 // within this, the memory set aside (reserve_mb) gives, and the overlay's
 // "Plugin asks for" says how much.
 constexpr std::size_t game_margin = 16U << 20;
+// The same when what is asked for only makes things better (reserve_spare).
+constexpr std::size_t spare_margin = 24U << 20;
 constexpr std::uint64_t used_magic = 0x6c73666775736564ULL;
 
 // A block: its header, then what it serves. Free blocks link in address order.
@@ -182,18 +184,18 @@ void insert_free(Block* const block) noexcept {
 
 // A chunk of the game's memory into the pool: on an SDK thread only, and
 // never from an aligned_alloc that ends the game instead of failing. Locked.
-[[nodiscard]] bool add_chunk(const std::size_t at_least) noexcept {
+[[nodiscard]] bool add_chunk(const std::size_t at_least, const std::size_t left_to_game = game_margin) noexcept {
     if (g_chunks == max_chunks || g_aligned == nullptr || g_aligned_aborts || !on_sdk_thread()) {
         return false;
     }
     std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
     void* memory = nullptr;
     // Less when the game has not that much to spare, down to what is needed,
-    // and only while the game keeps game_margin besides.
+    // and only while the game keeps left_to_game besides.
     while (memory == nullptr) {
         memory = g_aligned(0x1000, size);
         if (memory != nullptr) {
-            void* const margin = g_aligned(0x1000, game_margin);
+            void* const margin = g_aligned(0x1000, left_to_game);
             if (margin != nullptr) {
                 g_free(margin);
             } else {
@@ -276,6 +278,27 @@ void give(void* const pointer) noexcept {
     insert_free(back->block);
 }
 
+// The largest free block, counting the one behind `reused` as free too, with
+// its free neighbours. Locked.
+[[nodiscard]] std::size_t largest_free(void* const reused) noexcept {
+    Back* const back = reused != nullptr ? back_of(reused) : nullptr;
+    const Block* const own = back != nullptr ? back->block : nullptr;
+    std::size_t merged = own != nullptr ? own->size : 0;
+    std::size_t largest = 0;
+    const auto end = [](const Block* const block) noexcept {
+        return reinterpret_cast<const std::byte*>(block) + block->size;
+    };
+    for (const Block* block = g_free_list; block != nullptr; block = block->next) {
+        largest = block->size > largest ? block->size : largest;
+        if (own != nullptr
+            && (end(block) == reinterpret_cast<const std::byte*>(own)
+                || end(own) == reinterpret_cast<const std::byte*>(block))) {
+            merged += block->size;
+        }
+    }
+    return merged > largest ? merged : largest;
+}
+
 [[nodiscard]] std::size_t usable(void* const pointer) noexcept {
     Back* const back = back_of(pointer);
     if (back == nullptr) {
@@ -319,6 +342,20 @@ bool reserve(const std::size_t bytes) noexcept {
         return true;
     }
     return add_chunk(bytes - g_free_bytes);
+}
+
+bool reserve_spare(const std::size_t bytes, const std::size_t block, void* const reused) noexcept {
+    if (!ready()) {
+        return false;
+    }
+    const Lock lock;
+    const std::size_t missing = g_free_bytes >= bytes ? 0 : bytes - g_free_bytes;
+    if (largest_free(reused) >= block) {
+        return missing == 0 || add_chunk(missing, spare_margin);
+    }
+    // Some of the build's smaller parts may land in the new chunk first.
+    const std::size_t whole = block + (4U << 20);
+    return add_chunk(missing > whole ? missing : whole, spare_margin);
 }
 
 std::size_t pool_bytes() noexcept {

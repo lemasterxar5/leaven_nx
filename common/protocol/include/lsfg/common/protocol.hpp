@@ -83,12 +83,17 @@ enum Optimization : std::uint32_t {
     // window by one filtered NVN copy, with no draw at the window's size
     // (docs/optimizaciones-gpu.md). Off by default.
     opt_scale_once = 1U << 17U,
+    // The bridge's second slot also from the game's memory, when the pool has
+    // no room for it and the game keeps plenty of its own besides: its
+    // present does not wait for the last frame's generation. Off by default:
+    // more of the game's memory, and more delay.
+    opt_two_frames = 1U << 18U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_scale_once << 1U) - 1U;
+inline constexpr std::uint32_t known_optimizations = (opt_two_frames << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {

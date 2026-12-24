@@ -78,6 +78,8 @@ struct Build {
     bool mako_direct{};
     // One slot in the bridge, whatever the pool has (opt_one_frame).
     bool one_frame{};
+    // Two, asked of the game when the pool has no room (opt_two_frames).
+    bool two_frames{};
     // The bridge has an image NVN scales to the window (opt_scale_once).
     bool scale_once{};
     friend bool operator==(const Build&, const Build&) = default;
@@ -598,6 +600,36 @@ bool g_scaled_refused{};
     return bytes;
 }
 
+// What a build with two slots in the bridge needs free in the pool, the
+// bridge's own memory included (made again, it frees that first): build_bytes
+// without its one-slot bridge, then the two-slot bridge whole.
+[[nodiscard]] std::size_t two_slot_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format, std::size_t* const bridge = nullptr) noexcept {
+    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    const std::size_t rest = build_bytes(wanted, window_width, window_height, window_format);
+    const std::size_t counted = bridge_bytes(wanted, window_width, window_height, window_format);
+    const std::size_t two = 2U
+        * NvnBridge::slot_bytes(window_width, window_height, wanted.upscale ? 2U : 1U, scaled.width, scaled.height);
+    if (bridge != nullptr) {
+        *bridge = two;
+    }
+    return rest - std::min(rest, counted) + two + (4U << 20U);
+}
+
+// opt_two_frames, ahead of a build: what the second slot lacks, from the
+// game's memory when the game keeps plenty besides. Without it the build
+// makes one slot, as it does with the option off.
+void make_room_for_two(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
+    const std::uint32_t window_format) noexcept {
+    if (!wanted.generate || !wanted.two_frames) {
+        return;
+    }
+    std::size_t bridge = 0;
+    const std::size_t need = two_slot_bytes(wanted, window_width, window_height, window_format, &bridge);
+    static_cast<void>(game_heap::reserve_spare(
+        need - std::min(need, g_bridge.storage_bytes()), bridge + (128U << 10U), g_bridge.storage()));
+}
+
 // Whether the game draws into less than its window: Mako runs then only.
 [[nodiscard]] bool game_cropped() noexcept {
     return g_game_crop.width > 0 && g_game_crop.height > 0
@@ -628,6 +660,7 @@ bool g_scaled_refused{};
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
             && (wanted.upscale || !game_cropped());
     }
@@ -663,23 +696,18 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // The real frame's output only with Mako: without it the real frame goes
     // back from the capture (3.5 MiB at 720p).
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
-    // A second slot from what the pool has spare, never more of the game's
-    // memory for it: then the game's present does not wait for the last
-    // frame's generation (frames in flight). The bridge's own pool counts as
-    // spare, since a bridge made again frees it first.
+    // A second slot from what the pool has spare: then the game's present
+    // does not wait for the last frame's generation (frames in flight). More
+    // of the game's memory for it only with opt_two_frames (make_room_for_two,
+    // before this build). The bridge's own pool counts as spare, since a
+    // bridge made again frees it first.
     const policy::Extent scaled
         = scaled_extent(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
     std::uint32_t slots = 1;
     if (wanted.generate && !wanted.one_frame && game_heap::ready()) {
         const std::uint32_t width = map.textures[0].width;
         const std::uint32_t height = map.textures[0].height;
-        // What the rest of the build takes: build_bytes without its one-slot
-        // bridge (the same estimate it makes), then the two-slot bridge whole.
-        const std::size_t rest = build_bytes(wanted, width, height, map.textures[0].format);
-        const std::size_t counted = bridge_bytes(wanted, width, height, map.textures[0].format);
-        const std::size_t need = rest - std::min(rest, counted)
-            + 2U * NvnBridge::slot_bytes(width, height, outputs, scaled.width, scaled.height)
-            + (4U << 20U);
+        const std::size_t need = two_slot_bytes(wanted, width, height, map.textures[0].format);
         const std::size_t spare = game_heap::free_bytes() + g_bridge.storage_bytes();
         slots = spare >= need ? 2U : 1U;
     }
@@ -2710,6 +2738,7 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         // A game that drew into less than its window, without Mako, may do
         // so again: this window keeps the output the draw needs, rather than
         // make the bridge again each time the resolution changes.
@@ -2757,6 +2786,8 @@ bool planned(const nvn::Window* const window) noexcept {
             // The worker cannot take the game's memory itself: the present
             // thread sets enough aside first. reserve() takes nothing when
             // the pool already has it free.
+            make_room_for_two(
+                wanted, g_map.textures[0].width, g_map.textures[0].height, g_map.textures[0].format);
             const bool enough
                 = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                     g_map.textures[0].format));

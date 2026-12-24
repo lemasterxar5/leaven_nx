@@ -23,6 +23,11 @@ void enable() noexcept;
 // Grows the pool to at least bytes free, from the game's memory. Only an SDK
 // thread can grow it (the game's present thread, ahead of a build).
 [[nodiscard]] bool reserve(std::size_t bytes) noexcept;
+// The same for what the plugin can do without (the bridge's second slot):
+// block of it in one piece once `reused`, a pointer the pool gave, is freed,
+// and only from a game that keeps spare_margin of its own besides, more than
+// a build leaves it. Nothing is taken when it cannot be had.
+[[nodiscard]] bool reserve_spare(std::size_t bytes, std::size_t block, void* reused) noexcept;
 // What the pool holds of the game's memory.
 [[nodiscard]] std::size_t pool_bytes() noexcept;
 [[nodiscard]] std::size_t free_bytes() noexcept;

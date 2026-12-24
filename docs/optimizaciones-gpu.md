@@ -701,3 +701,32 @@ con las dos opciones encendidas, repite el resultado en el mismo recorrido: 1
 par tarde en 60 s sin contar las cargas, 0 segundos con menos de 30 reales,
 5,0 ms de lista de GPU y 115,3 ms del present a la pantalla. Sin medir:
 portátil y otros juegos.
+
+# Sitio para dos cuadros (`opt_two_frames`)
+
+El puente solo hacía su segundo hueco con lo que le sobrara al pool del
+plugin, sin pedirle nada más al juego. Donde no sobra, cada present del juego
+espera a que termine la generación del frame anterior: su hilo se para aunque
+la GPU tenga tiempo libre. Con `opt_two_frames` («LSFG: Room for two frames»,
+apagada por defecto) el plugin le pide al juego lo que falta para ese hueco.
+
+- Solo si al juego le quedan además 24 MB suyos; si no, no toma nada y se
+  queda en un hueco. A un juego que se cierra cuando su asignador no puede dar
+  memoria no se le pide.
+- A 1080p sin Mako son unos 20 MB más, encendida desde que abre el juego. Si
+  se enciende con el juego en marcha son unos 36, porque el hueco viejo no
+  sirve para el puente nuevo: mejor guardarla en el perfil y reabrir.
+- Apagarla en marcha no devuelve la memoria: vuelve a un hueco al reabrir el
+  juego, o en el momento con «One frame at a time», que manda sobre esta.
+- No cambia ningún píxel. Hay un frame más entre el present y la pantalla.
+
+Burnout Paradise en dock (120 Hz, x2, generador a 720, flujo 1/4, sin Mako),
+del volcado del 24 de diciembre a las 14:06, con un hueco: 19,2 ms entre
+frames reales, 9,4 de ellos con el hilo del juego parado (7,7 esperando a la
+generación), y solo 40 de 105 frames a 2 refrescos justos. El 23, antes de
+unir ningún PR, ya eran 12,1 ms de 18.
+
+Un modelo ajustado a ese volcado da, con dos huecos, de 88 a 102 frames de
+cada 105 a 2 refrescos en cuatro de los cinco ajustes, entre 54 y 60 reales
+(51 a 56 con uno) y unos 17 a 21 ms más hasta la pantalla. Es un modelo: sin
+medir en consola.

@@ -127,6 +127,11 @@ public:
         return slots_;
     }
     // The pool's bytes, all of it the plugin's (freed by create and destroy).
+    // Its images' memory, for the pool to count as free: made again, the
+    // bridge gives it back first.
+    [[nodiscard]] void* storage() const noexcept {
+        return storage_;
+    }
     [[nodiscard]] std::size_t storage_bytes() const noexcept {
         return (storage_ != nullptr ? storage_size_ : 0U) + (control_ != nullptr ? control_bytes_ : 0U);
     }

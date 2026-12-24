@@ -446,6 +446,11 @@ public:
         // delay; without GPU time to spare the game's present waits more.
         list->addItem(new tsl::elm::CategoryHeader("Steadier pace, less delay (needs GPU to spare)"));
         add(Entry{"LSFG: One frame at a time", protocol::opt_one_frame});
+        // The second slot also from the game's memory: a game whose pool had
+        // no room for it waited in its present for each generation, the GPU
+        // with time to spare. One frame at a time wins over it.
+        list->addItem(new tsl::elm::CategoryHeader("Less waiting, more delay (takes game memory)"));
+        add(Entry{"LSFG: Room for two frames", protocol::opt_two_frames});
         frame->setContent(list);
         return frame;
     }
@@ -1084,6 +1089,10 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
         std::fprintf(file, "LSFG one frame at a time (Optimizations): %s\n",
             (control.optimizations & protocol::opt_one_frame) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG room for two frames (Optimizations): %s\n",
+            (control.optimizations & protocol::opt_two_frames) == 0  ? "off"
+            : (control.optimizations & protocol::opt_one_frame) != 0 ? "on, but one frame at a time is on too"
+                                                                     : "on (with bridge slots 1 above: the game had no memory for it)");
         std::fprintf(file, "generated frame scaled once (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"

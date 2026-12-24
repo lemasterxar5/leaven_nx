@@ -521,6 +521,7 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
     require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
+    require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;
