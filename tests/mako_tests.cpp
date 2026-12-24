@@ -15,7 +15,9 @@
 //     2x2 range, the result inside MAKO's envelope and never below 0;
 //   - the fast form's rewrite does the same single-precision arithmetic: its
 //     whole-texel tap positions and clamp bounds are the old ones bit for
-//     bit, and its group's tile holds every texel its pixels fetch;
+//     bit, and the group table the CPU works out (mako_params.hpp) puts
+//     every texel its pixels fetch in the group's tile up to 1.4 times the
+//     output;
 //   - a pixel whose four texels are one colour stores that colour: the whole
 //     filter in single precision, in every order a compiler may take, rounds
 //     to the same 8-bit value for all 256 of them;
@@ -34,7 +36,11 @@
 #include <string_view>
 #include <vector>
 
+#include "framegen/mako_params.hpp"
+
 namespace {
+
+namespace mako = lsfg::plugin::framegen::mako;
 
 int g_failures = 0;
 
@@ -513,13 +519,7 @@ std::size_t count(const std::string& text, const std::string_view what) {
     return n;
 }
 
-// The fast form's rewrite, in the shader's own single precision (fmaf for
-// the MAD the GPU fuses).
-int base_of(const int o, const float out_inv, const float size) {
-    const float uv = (static_cast<float>(o) + 0.5F) * out_inv;
-    return static_cast<int>(std::floor(std::fmaf(uv, size, -0.5F)));
-}
-
+// The fast form's rewrite, in the shader's own single precision.
 void test_fast_rewrite_exact() {
     // The taps at -1 and +2 with their + 0.5: ((b - 1) + origin) + 0.5 and
     // ((b + 2) + origin) + 0.5 were three additions, b + (origin - 0.5) and
@@ -548,8 +548,11 @@ void test_fast_rewrite_exact() {
     require(same, "whole-texel taps and clamp bounds are the old values bit for bit");
 
     // Every pixel's two texels per axis inside its group's tile, from the
-    // group's first pixel's base texel: what the tile holds is what it
-    // fetched, and up to 1.4 times the output none falls outside.
+    // table Gpu::upscale pushes (mako_params.hpp): the tile holds every texel
+    // from the group's base, each clamped to the crop, and a pixel takes it
+    // from there when its base texel and the next are inside the span. Up to
+    // 1.4 times the output none falls outside. Nothing but the speed depends
+    // on it: a pixel outside fetches its own texels.
     struct Scale {
         int crop;
         int out;
@@ -557,22 +560,26 @@ void test_fast_rewrite_exact() {
     };
     int outside = 0;
     int below = 0;
+    bool spans = true;
     for (const Scale scale : {Scale{1280, 1920, true}, Scale{960, 1920, true}, Scale{720, 1080, true},
              Scale{1280, 1280, true}, Scale{1600, 1920, true}, Scale{1792, 1280, true}, Scale{1920, 1280, true}, Scale{2560, 1280, false},
-             Scale{1366, 1920, true}, Scale{1, 1920, true}}) {
-        const float out_inv = 1.0F / static_cast<float>(scale.out);
-        const float size = static_cast<float>(scale.crop);
-        const int last = scale.crop - 1;
+             Scale{1366, 1920, true}, Scale{1, 1920, true}, Scale{900, 1080, true}, Scale{540, 1080, true}}) {
+        const auto crop = static_cast<std::uint32_t>(scale.crop);
+        const auto out = static_cast<std::uint32_t>(scale.out);
+        const mako::Params params = mako::params(mako::Inputs{0, 0, crop, crop, crop, crop, out, out, 0.5F, 0.0F, 0});
+        const mako::GroupTable table = mako::groups(params);
         int scale_outside = 0;
-        for (int g0 = 0; g0 < scale.out; g0 += 8) {
-            const int first = std::clamp(base_of(g0, out_inv, size), 0, last);
-            const int extent = std::min(std::clamp(base_of(g0 + 7, out_inv, size) + 1, 0, last) - first + 1, 12);
-            for (int o = g0; o < g0 + 8 && o < scale.out; ++o) {
-                const int b = base_of(o, out_inv, size);
-                const int a0 = std::clamp(b, 0, last) - first;
-                const int a1 = std::clamp(b + 1, 0, last) - first;
-                below += a0 < 0 ? 1 : 0;
-                scale_outside += a0 >= 0 && a1 < extent ? 0 : 1;
+        for (std::uint32_t group = 0; group * 8U < out; ++group) {
+            const mako::GroupLine& line = table[group];
+            spans = spans && line.column_span <= mako::tile && line.column_span == line.row_span
+                && line.column_base == line.row_base;
+            for (std::uint32_t o = group * 8U; o < group * 8U + 8U && o < out; ++o) {
+                // The shader's base texel: the product, then the fused
+                // multiply-add (its final code's mad).
+                const int b = mako::base_texel(o, params.out_inv[0], params.src_size[0]);
+                const int a = b - line.column_base;
+                below += a < 0 ? 1 : 0;
+                scale_outside += a >= 0 && a + 1 < line.column_span ? 0 : 1;
             }
         }
         if (scale.fits) {
@@ -581,8 +588,19 @@ void test_fast_rewrite_exact() {
             require(scale_outside > 0, "at twice the output some pixels fetch for themselves");
         }
     }
+    require(spans, "a group's span fits the tile, the same for its column and its row");
     require(below == 0, "no pixel's base texel is before its group's first");
     require(outside == 0, "the tile holds every texel up to 1.4 times the output");
+    // The table Gpu::upscale pushes: as many entries as the dispatch has
+    // group columns or rows, at most the 256 of the shader's MakoGroups (a
+    // wider output's last groups read zeros: a span of 0, every pixel
+    // fetches for itself).
+    const mako::Params wide = mako::params(mako::Inputs{0, 0, 1400, 600, 1400, 600, 2100, 900, 0.5F, 0.0F, 0});
+    require(mako::group_lines(wide) == mako::table_lines && mako::groups(wide)[255].column_span > 0,
+        "a 2100-wide output pushes the whole table");
+    const mako::Params hd = mako::params(mako::Inputs{0, 0, 1280, 720, 1280, 720, 1920, 1080, 0.5F, 0.0F, 0});
+    require(mako::group_lines(hd) == 240 && mako::groups(hd)[134].row_span > 0 && mako::groups(hd)[135].row_span == 0,
+        "1080p pushes 240 entries: 240 group columns, 135 group rows");
     // 3 * sharpness from the CPU: the product the shader made, at every
     // slider step.
     bool product = true;
@@ -692,12 +710,22 @@ void test_sources() {
             "the second store in B, G, R order with both 2");
     }
     // The one-colour store before any tap or weight.
-    for (const std::string* const source : {&fast, &fp16}) {
-        const std::size_t exit = source->find("if (all(equal(lmin, lmax))) {\n        put(o + p.out_origin, t00);");
+    {
+        const std::size_t exit = fp16.find("if (all(equal(lmin, lmax))) {\n        put(o + p.out_origin, t00);");
         require(exit != std::string::npos, "the one-colour store");
-        require(exit < source->find("vec4 bilinear = mix(") && exit < source->find("makoCubicWeights(fr")
-                && exit < source->find("vec4 centre = mix("),
+        require(exit < fp16.find("vec4 bilinear = mix(") && exit < fp16.find("makoCubicWeights(fr")
+                && exit < fp16.find("vec4 centre = mix("),
             "the one-colour store comes before the bilinear mix, the weights and the taps");
+    }
+    {
+        // The fast form's weights are the group's (worked out before the
+        // tile's barrier): a pixel reads them after its one-colour store.
+        const std::size_t exit = fast.find("if (all(equal(lmin, lmax))) {\n        put(o, t00);");
+        require(exit != std::string::npos, "the fast form's one-colour store");
+        require(exit < fast.find("vec4 cw = line_weights[l.x];") && exit < fast.find("textureLod(src")
+                && exit < fast.find("vec3 centre = mix(") && exit < fast.find("vec4 centre = mix(")
+                && exit < fast.find("vec3 bilinear = mix(") && fast.find("makoCubicWeights(wfr)") < fast.find("barrier();"),
+            "the fast form's one-colour store comes before its pixel reads a weight or takes a tap");
     }
     for (const std::string* const source : {&fast, &fp16}) {
         require(count(*source, "uniform sampler2D src;") == 1, "a bound texture (TEXS / TLDS)");
@@ -713,12 +741,28 @@ void test_sources() {
     // The fast form: the group's tile (one load each) and the pixels' own
     // four loads for a tile too small; 3 * sharpness from the CPU.
     require(count(fast, "texelFetch(src") == 5, "the tile's load and four of a pixel's own");
-    require(fast.find("shared vec4 tile_texel[") != std::string::npos && count(fast, "barrier();") == 1,
-        "the fast form's tile, loaded before one barrier");
+    require(fast.find("shared float tile_r[tile * tile];") != std::string::npos && count(fast, "barrier();") == 1,
+        "the fast form's tile by channel, loaded before one barrier");
+    // What the CPU's table and the shader agree on.
+    require(fast.find("const int tile = " + std::to_string(mako::tile) + ";") != std::string::npos,
+        "the shader's tile is mako_params.hpp's");
+    require(fast.find("layout(std140, binding = 1) uniform MakoGroups {\n    ivec4 group["
+                + std::to_string(mako::table_lines) + "];") != std::string::npos,
+        "the group table at uniform binding 1, as long as mako_params.hpp's");
+    require(fast.find("    int both;           // the real frame's output (dst2) takes every store too: 1 as is, 2 in B, G, R order\n"
+                "    // By axis") != std::string::npos
+            && fast.find("    vec4 axis_scale[2];  // out_inv, src_size, src_origin, tex_inv\n    vec4 axis_taps[2];")
+                != std::string::npos,
+        "the values by axis follow both (std140 offsets 112 and 144)");
+    // The alpha sum only where a warp has a pixel whose alphas differ.
+    require(fast.find("#extension GL_ARB_shader_group_vote : require") != std::string::npos
+            && count(fast, "if (allInvocationsARB(lmin.a == lmax.a)) {") == 1,
+        "the alpha sum skipped by a warp's vote");
     require(fast.find("float gain = p.sharpen * mix(0.18, 0.32, confidence)") != std::string::npos,
         "the fast form's gain from 3 * sharpness");
     require(fast.find("if (p.flat_threshold > 0.0) {") != std::string::npos, "the flat test only when on");
-    require(count(fast, "rec += tap(") == 8, "the fast form sums eight taps");
+    require(count(fast, "rgb += textureLod(src") == 8 && count(fast, "rec += textureLod(src") == 8,
+        "the fast form sums eight taps on either path");
     require(fast.find("dk_h2op(") == std::string::npos, "the FP32 form has no packed halves");
     require(count(fp16, "MAKO_TAP(") + count(fp16, "MAKO_TAP_FIRST(") == 10, "the FP16 form sums eight taps");
     require(fp16.find("rec = clamp(rec, lmin, lmax);") != std::string::npos, "the FP16 clamps stay in f32");

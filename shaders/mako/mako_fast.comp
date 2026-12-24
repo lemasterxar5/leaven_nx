@@ -42,8 +42,37 @@
 //   - the real frame's output is the second image (both): the copy of
 //     Mako's image into it after the chain was the same store again, the
 //     same RGBA8 format, where it read and wrote the whole window once more.
+//
+// And less again (round 6, the same bits: an interpreter of the final code
+// ran this build and the one before on 16 sizes, crops and settings, both
+// answers of the vote, and compared every store and every filtered tap):
+//   - where each group's tile starts and how far it goes, per group column
+//     and per group row, come from the CPU (MakoGroups): no invocation works
+//     out two pixels' base texels any more. No result depends on that table:
+//     a pixel whose texels the tile lacks fetches them itself;
+//   - the tile holds every texel clamped to the crop, so a pixel's four
+//     texels are always its first one, the next, the one below and the next
+//     to that (no clamps, no indices per pixel);
+//   - per column and per row, once a group (16 invocations of one warp, one
+//     axis each, no divergence): the base texel, its fraction, the offset in
+//     the tile, the eight filtered taps' coordinates (clamped and scaled) and
+//     the cubic weights, with the very expressions a pixel used; the pixels
+//     read them;
+//   - the tile is kept by channel: four floats a texel apart, where a vec4
+//     put the same channel of neighbouring texels in the same bank of the
+//     shared memory (two to three cycles a read; about one now);
+//   - the ringing blend with the bilinear mix and its gain factor only where
+//     ringingRisk is above 0: below, mix(x, y, 0) is x and mix(1, 0.55, 0)
+//     is 1;
+//   - where every pixel of a warp has its four alphas alike (a vote, so the
+//     warp keeps to one path), the sum of the alphas is not made:
+//     clamp(x, m, m) is m whatever x is;
+//   - no clamp of the alpha stored: it lies between two texels' alphas;
+//   - no out_origin added to the store's position (it is always 0);
+//   - the fetch coordinates of a pixel outside the tile only in that pixel.
 
 #version 460
+#extension GL_ARB_shader_group_vote : require
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -53,7 +82,7 @@ layout(std140, binding = 0) uniform MakoParams {
     vec2 tex_inv;       // 1 / the source texture's size
     vec2 out_inv;       // 1 / the output's size
     ivec2 out_size;
-    ivec2 out_origin;
+    ivec2 out_origin;   // always 0 (unread here, kept for the layout)
     float sharpness;    // renut_mako_sharpness, 0 to 1
     float flat_threshold; // renut_mako_flat, 0 disables the early exit
     vec2 tap_lo;        // src_origin + 0.5
@@ -64,29 +93,39 @@ layout(std140, binding = 0) uniform MakoParams {
     ivec2 last;         // ivec2(src_size) - 1
     float sharpen;      // 3.0 * sharpness
     int both;           // the real frame's output (dst2) takes every store too: 1 as is, 2 in B, G, R order
+    // By axis (0 x, 1 y), for the invocations that work out the columns and
+    // the rows in one piece of code:
+    vec4 axis_scale[2];  // out_inv, src_size, src_origin, tex_inv
+    vec4 axis_taps[2];   // tap_lo, tap_hi, edge_lo, edge_hi
+    ivec4 axis_texel[2]; // origin, last (unread here, kept for the layout)
 } p;
 
-// The group's texels, clamped to the crop, from its first pixel's base texel:
-// 8 pixels span at most floor(7 r) + 3 texels at a crop r times the output,
-// so every crop up to 1.4 times the output fits; a pixel whose texels fall
-// outside fetches them itself.
+// Entry i: group column i's first base texel and the texels its pixels span
+// (x, y), group row i's (z, w). An entry past the table reads 0: those
+// groups' pixels fetch their texels themselves.
+layout(std140, binding = 1) uniform MakoGroups {
+    ivec4 group[256];
+} g;
+
+// The group's texels from its first pixel's base texel, each clamped to the
+// crop: 8 pixels span at most floor(7 r) + 3 texels at a crop r times the
+// output, so every crop up to 1.4 times the output fits.
 const int tile = 12;
-shared vec4 tile_texel[tile * tile];
+shared float tile_r[tile * tile];
+shared float tile_g[tile * tile];
+shared float tile_b[tile * tile];
+shared float tile_a[tile * tile];
 shared float tile_luma[tile * tile];
-// Per column: the weight at -1, the middle pair's sum, the weight at +2, and
-// where the middle pair's bilinear tap falls; per row the same.
-shared vec4 column_weights[8];
-shared vec4 row_weights[8];
+// Columns at [l.x], rows at [8 + l.y].
+shared vec4 line_weights[16];  // the cubic weights: -1, the middle two summed, +2; the middle tap's mix
+shared vec4 line_taps[16];     // the taps at -1, the middle and +2 (texture coordinates); the fraction
+shared int line_offset[16];    // the base texel's offset in the tile (rows: tile rows), or far below 0
+shared int line_base[16];      // the base texel
 
 layout(binding = 0) uniform sampler2D src;
 layout(binding = 0, rgba8) uniform writeonly image2D dst;
 layout(binding = 1, rgba8) uniform writeonly image2D dst2;
 
-// Mako's image, and with both the real frame's output: the copy of the one
-// into the other was this same store again (both RGBA8, so the same bytes).
-// A BGRX8 or BGRA8 window's output is seen as RGBA8 (deko3d's BGRX8 takes
-// no stores): the pixel in B, G, R order puts each byte where its format
-// reads it, the same conversion of the same values.
 void put(ivec2 at, vec4 v)
 {
     imageStore(dst, at, v);
@@ -100,7 +139,6 @@ float makoLuma(vec3 c)
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// MAKO's sharpenedCubicWeights (tension 0.8) for the taps at -1, 0, 1, 2.
 vec4 makoCubicWeights(float f)
 {
     const float t = 0.8;
@@ -112,65 +150,61 @@ vec4 makoCubicWeights(float f)
                 t * (-f2 + f3));
 }
 
-// c: the sample position in texels, its + 0.5 included.
-vec4 tap(vec2 c)
-{
-    return textureLod(src, clamp(c, p.tap_lo, p.tap_hi) * p.tex_inv, 0.0);
-}
-
-// A pixel's base texel, as main() works it out.
-ivec2 baseOf(ivec2 o)
-{
-    vec2 uv = (vec2(o) + 0.5) * p.out_inv;
-    return ivec2(floor(uv * p.src_size - 0.5));
-}
-
 void main()
 {
-    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
-
-    // The group's texels: from its first pixel's clamped base texel to its
-    // last pixel's clamped next one (the base texel only grows with o).
-    ivec2 g0 = ivec2(gl_WorkGroupID.xy) * 8;
-    ivec2 first = clamp(baseOf(g0), ivec2(0), p.last);
-    ivec2 extent = min(clamp(baseOf(g0 + 7) + 1, ivec2(0), p.last) - first + 1, ivec2(tile));
-    // Each invocation its column and row, then 8 further (no integer
-    // division: the GPU has none and emulates it in floating point).
     ivec2 l = ivec2(gl_LocalInvocationID.xy);
-    if (l.y == 0) {
-        // Column l.x's weights from x, row l.x's from y: main()'s own
-        // arithmetic, component by component.
-        ivec2 w = g0 + ivec2(l.x);
-        vec2 wuv = (vec2(w) + 0.5) * p.out_inv;
-        vec2 wpos = wuv * p.src_size - 0.5;
-        vec2 wfr = wpos - floor(wpos);
-        vec4 wx = makoCubicWeights(wfr.x);
-        vec4 wy = makoCubicWeights(wfr.y);
-        float hw1 = wx.y + wx.z;  // 1 + 0.8 f (1 - f): at least 1
-        float vw1 = wy.y + wy.z;
-        column_weights[l.x] = vec4(wx.x, hw1, wx.w, wx.z / hw1);
-        row_weights[l.x] = vec4(wy.x, vw1, wy.w, wy.z / vw1);
+    ivec2 gid = ivec2(gl_WorkGroupID.xy);
+    ivec4 column_group = g.group[gid.x];
+    ivec4 row_group = g.group[gid.y];
+    ivec2 base = ivec2(column_group.x, row_group.z);
+    ivec2 span = min(ivec2(column_group.y, row_group.w), ivec2(tile));
+    if (l.y < 2) {
+        int axis = l.y;
+        vec4 s = p.axis_scale[axis];
+        vec4 t = p.axis_taps[axis];
+        int w = gid[axis] * 8 + l.x;
+        float wuv = (float(w) + 0.5) * s.x;
+        float wpos = wuv * s.y - 0.5;
+        float wbf = floor(wpos);
+        float wfr = wpos - wbf;
+        vec4 wt = makoCubicWeights(wfr);
+        float w1 = wt.y + wt.z;
+        float mid = wt.z / w1;
+        int line = axis * 8 + l.x;
+        line_weights[line] = vec4(wt.x, w1, wt.w, mid);
+        line_taps[line] = vec4(clamp(wbf + t.z, t.x, t.y) * s.w,
+                               clamp(((wbf + mid) + s.z) + 0.5, t.x, t.y) * s.w,
+                               clamp(wbf + t.w, t.x, t.y) * s.w,
+                               wfr);
+        int b = int(wbf);
+        int a = b - base[axis];
+        bool inside = a >= 0 && a + 1 < span[axis];
+        // a row's offset counts whole tile rows
+        int offset = axis == 0 ? a : (a << 3) + (a << 2);
+        line_offset[line] = inside ? offset : -65536;
+        line_base[line] = b;
     }
-    for (int y = l.y; y < extent.y; y += 8) {
-        for (int x = l.x; x < extent.x; x += 8) {
-            vec4 v = texelFetch(src, first + ivec2(x, y) + p.origin, 0);
-            tile_texel[y * tile + x] = v;
-            tile_luma[y * tile + x] = makoLuma(v.rgb);
+    // span is at most 12: two steps of 8 cover it.
+    for (int y = l.y; y < span.y; y += 8) {
+        int sy = clamp(base.y + y, 0, p.last.y) + p.origin.y;
+        for (int x = l.x; x < span.x; x += 8) {
+            vec4 v = texelFetch(src, ivec2(clamp(base.x + x, 0, p.last.x) + p.origin.x, sy), 0);
+            int at = y * tile + x;
+            tile_r[at] = v.r;
+            tile_g[at] = v.g;
+            tile_b[at] = v.b;
+            tile_a[at] = v.a;
+            tile_luma[at] = makoLuma(v.rgb);
         }
     }
     barrier();
 
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
     if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
         return;
     }
 
-    vec2 uv = (vec2(o) + 0.5) * p.out_inv;
-    vec2 pos = uv * p.src_size - 0.5;
-    vec2 bf = floor(pos);
-    vec2 fr = pos - bf;
-    ivec2 b = ivec2(bf);
-    ivec2 k0 = clamp(b, ivec2(0), p.last);
-    ivec2 k1 = clamp(b + 1, ivec2(0), p.last);
+    int at = line_offset[l.x] + line_offset[8 + l.y];
     vec4 t00;
     vec4 t10;
     vec4 t01;
@@ -179,24 +213,23 @@ void main()
     float l10;
     float l01;
     float l11;
-    ivec2 a0 = k0 - first;
-    ivec2 a1 = k1 - first;
-    if (all(greaterThanEqual(a0, ivec2(0))) && all(lessThan(a1, extent))) {
-        t00 = tile_texel[a0.y * tile + a0.x];
-        t10 = tile_texel[a0.y * tile + a1.x];
-        t01 = tile_texel[a1.y * tile + a0.x];
-        t11 = tile_texel[a1.y * tile + a1.x];
-        l00 = tile_luma[a0.y * tile + a0.x];
-        l10 = tile_luma[a0.y * tile + a1.x];
-        l01 = tile_luma[a1.y * tile + a0.x];
-        l11 = tile_luma[a1.y * tile + a1.x];
+    if (at >= 0) {
+        t00 = vec4(tile_r[at], tile_g[at], tile_b[at], tile_a[at]);
+        t10 = vec4(tile_r[at + 1], tile_g[at + 1], tile_b[at + 1], tile_a[at + 1]);
+        t01 = vec4(tile_r[at + tile], tile_g[at + tile], tile_b[at + tile], tile_a[at + tile]);
+        t11 = vec4(tile_r[at + tile + 1], tile_g[at + tile + 1], tile_b[at + tile + 1], tile_a[at + tile + 1]);
+        l00 = tile_luma[at];
+        l10 = tile_luma[at + 1];
+        l01 = tile_luma[at + tile];
+        l11 = tile_luma[at + tile + 1];
     } else {
-        ivec2 c0 = k0 + p.origin;
-        ivec2 c1 = k1 + p.origin;
-        t00 = texelFetch(src, c0, 0);
-        t10 = texelFetch(src, ivec2(c1.x, c0.y), 0);
-        t01 = texelFetch(src, ivec2(c0.x, c1.y), 0);
-        t11 = texelFetch(src, c1, 0);
+        ivec2 b = ivec2(line_base[l.x], line_base[8 + l.y]);
+        ivec2 k0 = clamp(b, ivec2(0), p.last) + p.origin;
+        ivec2 k1 = clamp(b + 1, ivec2(0), p.last) + p.origin;
+        t00 = texelFetch(src, k0, 0);
+        t10 = texelFetch(src, ivec2(k1.x, k0.y), 0);
+        t01 = texelFetch(src, ivec2(k0.x, k1.y), 0);
+        t11 = texelFetch(src, k1, 0);
         l00 = makoLuma(t00.rgb);
         l10 = makoLuma(t10.rgb);
         l01 = makoLuma(t01.rgb);
@@ -204,53 +237,71 @@ void main()
     }
     vec4 lmin = min(min(t00, t10), min(t01, t11));
     vec4 lmax = max(max(t00, t10), max(t01, t11));
-    // One colour: what the whole filter gives back, byte for byte (above).
     if (all(equal(lmin, lmax))) {
-        put(o + p.out_origin, t00);
+        put(o, t00);
         return;
     }
-    vec4 bilinear = mix(mix(t00, t10, fr.x), mix(t01, t11, fr.x), fr.y);
+    vec4 cx = line_taps[l.x];
+    vec4 ry = line_taps[8 + l.y];
     if (p.flat_threshold > 0.0) {
         vec3 range = lmax.rgb - lmin.rgb;
         if (max(max(range.r, range.g), range.b) < p.flat_threshold) {
-            put(o + p.out_origin, bilinear);
+            put(o, mix(mix(t00, t10, cx.w), mix(t01, t11, cx.w), ry.w));
             return;
         }
     }
 
-    vec4 cw = column_weights[l.x];
-    vec4 rw = row_weights[l.y];
+    vec4 cw = line_weights[l.x];
+    vec4 rw = line_weights[8 + l.y];
     float hw1 = cw.y;
     float vw1 = rw.y;
     float tx = cw.w;
     float ty = rw.w;
-    vec4 centre = mix(mix(t00, t10, tx), mix(t01, t11, tx), ty);
-    // The sample positions with their + 0.5: the taps at -1 and +2 are whole
-    // texels ((b - 1) + origin + 0.5 is b + (origin - 0.5) exactly), the
-    // middle one is worked out as before.
-    vec3 hx = vec3(bf.x + p.edge_lo.x, ((bf.x + tx) + p.src_origin.x) + 0.5, bf.x + p.edge_hi.x);
-    vec3 vy = vec3(bf.y + p.edge_lo.y, ((bf.y + ty) + p.src_origin.y) + 0.5, bf.y + p.edge_hi.y);
-    vec4 rec = centre * (hw1 * vw1);
-    rec += tap(vec2(hx.x, vy.x)) * (cw.x * rw.x);
-    rec += tap(vec2(hx.y, vy.x)) * (hw1 * rw.x);
-    rec += tap(vec2(hx.z, vy.x)) * (cw.z * rw.x);
-    rec += tap(vec2(hx.x, vy.y)) * (cw.x * vw1);
-    rec += tap(vec2(hx.z, vy.y)) * (cw.z * vw1);
-    rec += tap(vec2(hx.x, vy.z)) * (cw.x * rw.z);
-    rec += tap(vec2(hx.y, vy.z)) * (hw1 * rw.z);
-    rec += tap(vec2(hx.z, vy.z)) * (cw.z * rw.z);
-    rec = clamp(rec, lmin, lmax);
+    vec4 rec;
+    // clamp(x, m, m) is m whatever x is: where every pixel of the warp has
+    // its four alphas alike, the sum of the alphas cannot change a store.
+    // The vote keeps the warp on one path (no divergence).
+    if (allInvocationsARB(lmin.a == lmax.a)) {
+        vec3 centre = mix(mix(t00.rgb, t10.rgb, tx), mix(t01.rgb, t11.rgb, tx), ty);
+        vec3 rgb = centre * (hw1 * vw1);
+        rgb += textureLod(src, vec2(cx.x, ry.x), 0.0).rgb * (cw.x * rw.x);
+        rgb += textureLod(src, vec2(cx.y, ry.x), 0.0).rgb * (hw1 * rw.x);
+        rgb += textureLod(src, vec2(cx.z, ry.x), 0.0).rgb * (cw.z * rw.x);
+        rgb += textureLod(src, vec2(cx.x, ry.y), 0.0).rgb * (cw.x * vw1);
+        rgb += textureLod(src, vec2(cx.z, ry.y), 0.0).rgb * (cw.z * vw1);
+        rgb += textureLod(src, vec2(cx.x, ry.z), 0.0).rgb * (cw.x * rw.z);
+        rgb += textureLod(src, vec2(cx.y, ry.z), 0.0).rgb * (hw1 * rw.z);
+        rgb += textureLod(src, vec2(cx.z, ry.z), 0.0).rgb * (cw.z * rw.z);
+        rec = vec4(clamp(rgb, lmin.rgb, lmax.rgb), lmin.a);
+    } else {
+        vec4 centre = mix(mix(t00, t10, tx), mix(t01, t11, tx), ty);
+        rec = centre * (hw1 * vw1);
+        rec += textureLod(src, vec2(cx.x, ry.x), 0.0) * (cw.x * rw.x);
+        rec += textureLod(src, vec2(cx.y, ry.x), 0.0) * (hw1 * rw.x);
+        rec += textureLod(src, vec2(cx.z, ry.x), 0.0) * (cw.z * rw.x);
+        rec += textureLod(src, vec2(cx.x, ry.y), 0.0) * (cw.x * vw1);
+        rec += textureLod(src, vec2(cx.z, ry.y), 0.0) * (cw.z * vw1);
+        rec += textureLod(src, vec2(cx.x, ry.z), 0.0) * (cw.x * rw.z);
+        rec += textureLod(src, vec2(cx.y, ry.z), 0.0) * (hw1 * rw.z);
+        rec += textureLod(src, vec2(cx.z, ry.z), 0.0) * (cw.z * rw.z);
+        rec = clamp(rec, lmin, lmax);
+    }
 
     float contrast = max(max(l00, l10), max(l01, l11)) - min(min(l00, l10), min(l01, l11));
     float ringingRisk = smoothstep(0.06, 0.30, contrast);
-    vec3 baseColor = mix(rec.rgb, bilinear.rgb, ringingRisk * 0.22);
     vec3 localAverage = 0.25 * (t00.rgb + t10.rgb + t01.rgb + t11.rgb);
     float horizontalEdge = abs(l10 - l00) + abs(l11 - l01);
     float verticalEdge = abs(l01 - l00) + abs(l11 - l10);
     float confidence = abs(horizontalEdge - verticalEdge) / (horizontalEdge + verticalEdge + 0.0001);
-    float gain = p.sharpen * mix(0.18, 0.32, confidence) * mix(1.0, 0.55, ringingRisk);
+    vec3 baseColor = rec.rgb;
+    float gain = p.sharpen * mix(0.18, 0.32, confidence);
+    if (ringingRisk > 0.0) {
+        vec3 bilinear = mix(mix(t00.rgb, t10.rgb, cx.w), mix(t01.rgb, t11.rgb, cx.w), ry.w);
+        baseColor = mix(rec.rgb, bilinear, ringingRisk * 0.22);
+        gain = gain * mix(1.0, 0.55, ringingRisk);
+    }
     vec3 sharpened = baseColor + (baseColor - localAverage) * gain;
     float envelope = 3.0 * (0.02 + contrast * 0.08);
     sharpened = clamp(sharpened, lmin.rgb - envelope, lmax.rgb + envelope);
-    put(o + p.out_origin, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
+    put(o, vec4(max(sharpened, 0.0), rec.a));
 }

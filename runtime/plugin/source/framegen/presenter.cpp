@@ -110,7 +110,12 @@ std::atomic<DirectCheck> g_lsfg_direct{};
 [[nodiscard]] std::atomic<DirectCheck>& mako_direct(const MakoStore store) noexcept {
     return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
 }
-// GPU timestamps around the whole list (0 to 3: Mako and the chain).
+// GPU timestamps: 1 Mako's end and the chain's start, 3 the chain's end,
+// 4 and 5 around the whole list. The list's start is also Mako's (Mako is
+// its first work) or, without Mako, the chain's: nothing is recorded
+// between them (0 and 2 were the same moment written once more).
+constexpr std::uint32_t timestamp_mako_end = 1;
+constexpr std::uint32_t timestamp_chain_end = 3;
 constexpr std::uint32_t timestamp_list_start = 4;
 constexpr std::uint32_t timestamp_list_end = 5;
 
@@ -1103,6 +1108,9 @@ struct Pending {
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
     MakoStore mako_check{};       // Mako's own store against the copy (generate_frame), by way
     bool lsfg_check{};            // LSFG's own store against the draw (generate_frame)
+    // The chain's last timestamp: its own, or the list's end when nothing
+    // follows the chain (LSFG's own store, no draw, no copy of Mako's image).
+    std::uint32_t chain_end{timestamp_chain_end};
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1258,11 +1266,11 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     Before before = Before::nothing;
     if (frame.upscale) {
         mako = into_input ? &gen->input() : mako_alone ? mako_output : &g_upscaled->image();
-        g_gpu.timestamp(commands, 0);
-        // The list's first work: its tables bound with no invalidation (the
-        // submission's start invalidated every descriptor cache), and its
-        // parameters pushed only when they changed. With the generator, the
-        // real frame's output is the second image every store goes to.
+        // The list's first work (its start is the list's timestamp): its
+        // tables bound with no invalidation (the submission's start
+        // invalidated every descriptor cache), and its parameters pushed only
+        // when they changed. With the generator, the real frame's output is
+        // the second image every store goes to.
         g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
             frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output, store == MakoStore::bgr);
         // Into the generator's input, its begin() barrier follows at once
@@ -1277,10 +1285,12 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                 Rect{0, 0, width, height});
         }
         // Also the chain's start: nothing is recorded between the two.
-        g_gpu.timestamp(commands, 1);
+        g_gpu.timestamp(commands, timestamp_mako_end);
         real = mako;
         real_rect = Rect{0, 0, width, height};
-        before = Before::tables;
+        // Into the generator's input with nothing after it, the chain follows
+        // Mako's dispatch as one wave follows another (Before::compute).
+        before = into_input && !mako_check ? Before::compute : Before::tables;
     }
 
     // The generated frame's size in its output: the window's with Mako, the
@@ -1293,11 +1303,10 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     bool lsfg_direct = false;
     bool lsfg_check = false;
     float timestamp = 0.5F;
+    std::uint32_t chain_end = timestamp_chain_end;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
-        if (!frame.upscale) {
-            g_gpu.timestamp(commands, 2);
-        }
+        // Without Mako the chain's start is the list's timestamp.
         if (g_draw_into_history == 0 && !into_input) {
             if (has(opts, protocol::opt_blit_copies)) {
                 g_gpu.blit(commands, *real, real_rect, gen->input(), Rect{0, 0, config.width, config.height});
@@ -1374,11 +1383,16 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         const bool valid = gen->advance();
         g_history_valid.store(valid, std::memory_order_relaxed);
         if (valid && frame.show_generated && !record.prepass_only && !mako_check) {
-            // renut_lsfg_present_light_barrier (646): the chain done and the
-            // texture cache invalidated, the tables left as they are. With
-            // LSFG's own store nothing is drawn: the chain's last timestamp
-            // waits behind this barrier.
-            gen->end_for_present(commands);
+            // renut_lsfg_present_light_barrier (646): the chain done, as
+            // between two waves, the tables left as they are. With LSFG's own
+            // store nothing is drawn and, but for a copy of Mako's image,
+            // nothing else follows the chain: the list's last barrier waits
+            // for it, and the list's end is the chain's.
+            if (lsfg_direct && !lsfg_check && !(frame.upscale && mako_output == nullptr)) {
+                chain_end = timestamp_list_end;
+            } else {
+                gen->end_for_present(commands);
+            }
             // The check's input draw bound the runtime's tables again.
             const bool chain_tables = !checked_input;
             const Rect from{0, 0, config.width, config.height};
@@ -1414,7 +1428,9 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         }
         // renut_lsfg_one_closing_barrier (644): nothing drawn after the
         // chain, no barrier closes it but the list's last.
-        g_gpu.timestamp(commands, 3);
+        if (chain_end == timestamp_chain_end) {
+            g_gpu.timestamp(commands, timestamp_chain_end);
+        }
     }
     // The real frame's output: stored by Mako itself, or Mako's image copied.
     if (frame.upscale && mako_output == nullptr) {
@@ -1434,7 +1450,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     g_gpu.submit(false);
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
-            mako_check ? store : MakoStore::copy, lsfg_check};
+            mako_check ? store : MakoStore::copy, lsfg_check, chain_end};
     g_pending_valid = true;
 }
 
@@ -1573,6 +1589,7 @@ void finish_frame_body() noexcept {
     const float timestamp = g_pending.timestamp;
     const MakoStore mako_check = g_pending.mako_check;
     const bool lsfg_check = g_pending.lsfg_check;
+    const std::uint32_t chain_end = g_pending.chain_end;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1606,9 +1623,10 @@ void finish_frame_body() noexcept {
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
     if (gen != nullptr && !late && (shown || checking)) {
-        const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
-        average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(frame.upscale ? 1U : 2U),
-            g_gpu.timestamp_ns(3));
+        const std::uint32_t chain_start = frame.upscale ? timestamp_mako_end : timestamp_list_start;
+        const std::uint64_t spent = g_gpu.timestamp_ns(chain_end) - g_gpu.timestamp_ns(chain_start);
+        average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(chain_start),
+            g_gpu.timestamp_ns(chain_end));
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
@@ -1648,9 +1666,11 @@ void finish_frame_body() noexcept {
         }
     }
     if (frame.upscale && !late) {
-        g_upscale_time_us.store(
-            static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
-        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(0), g_gpu.timestamp_ns(1));
+        g_upscale_time_us.store(static_cast<std::uint32_t>(
+                                    (g_gpu.timestamp_ns(timestamp_mako_end) - g_gpu.timestamp_ns(timestamp_list_start)) / 1000U),
+            std::memory_order_relaxed);
+        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
+            g_gpu.timestamp_ns(timestamp_mako_end));
     }
 
     // The first generated frame goes into the game's own texture and is

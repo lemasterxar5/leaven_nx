@@ -3,6 +3,8 @@
 
 #include "gpu.hpp"
 
+#include "mako_params.hpp"
+
 #include <bilinear_dksh.h>
 #include <mako_fast_dksh.h>
 #include <present_frag_dksh.h>
@@ -25,40 +27,18 @@ namespace {
 constexpr std::uint32_t descriptor_size = sizeof(DkImageDescriptor);
 // Two uniform regions (a binding's address is 256-byte aligned): the
 // present draw's at 0, Mako's at uniform_size, so Mako's parameters stay in
-// the buffer from frame to frame.
+// the buffer from frame to frame. After them Mako's group table (binding 1).
 constexpr std::uint32_t uniform_size = 0x100;
 constexpr std::uint32_t uniform_regions = 2;
+constexpr std::uint32_t table_offset = uniform_size * uniform_regions;
+constexpr std::uint32_t table_size = sizeof(mako::GroupTable);
 
 // std140, as the MakoParams of mako_fast.comp, mako_fp16.comp and
-// bilinear.comp (the last two read the first eight members and both).
-struct UpscaleParams {
-    float src_size[2];
-    float src_origin[2];
-    float tex_inv[2];
-    float out_inv[2];
-    std::int32_t out_size[2];
-    std::int32_t out_origin[2];
-    float sharpness;
-    float flat_threshold;
-    // Worked out once here instead of in every invocation: the texel values
-    // are whole or half texels, exact in single precision in any order, and
-    // the product is the one the shader made.
-    float tap_lo[2];       // src_origin + 0.5
-    float tap_hi[2];       // src_origin + src_size - 0.5
-    float edge_lo[2];      // src_origin - 0.5: the tap at -1 is (b - 1) + src_origin + 0.5
-    float edge_hi[2];      // src_origin + 2.5: the tap at +2
-    std::int32_t origin[2];  // int(src_origin)
-    std::int32_t last[2];    // int(src_size) - 1
-    float sharpen;           // 3 * sharpness, the same single-precision product
-    std::int32_t both;       // the second image (the real frame's output) takes every store too: 1 as is, 2 B, G, R
-};
+// bilinear.comp (the last two read the first members and both).
+using UpscaleParams = mako::Params;
 static_assert(sizeof(UpscaleParams) <= uniform_size);
-static_assert(sizeof(UpscaleParams) <= 128, "Gpu::Pushed holds it");
-static_assert(sizeof(UpscaleParams) % 16 == 0);
-// The std140 offsets mako_fast.comp reads them at.
-static_assert(offsetof(UpscaleParams, tap_lo) == 56 && offsetof(UpscaleParams, origin) == 88
-    && offsetof(UpscaleParams, last) == 96 && offsetof(UpscaleParams, sharpen) == 104
-    && offsetof(UpscaleParams, both) == 108);
+static_assert(sizeof(UpscaleParams) <= 256, "Gpu::Pushed holds it");
+static_assert(table_size % 0x100 == 0 && table_size <= 0x10000, "a uniform buffer's size");
 
 struct PresentParams {
     float src_origin[2];
@@ -221,7 +201,7 @@ ErrorCode Gpu::create() noexcept {
 
     if (!image_descriptors_.create(device_, descriptor_count * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !sampler_descriptors_.create(device_, descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-        || !uniforms_.create(device_, uniform_size * uniform_regions, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
+        || !uniforms_.create(device_, table_offset + table_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !timestamps_.create(device_, timestamp_slots * 16U, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
         return ErrorCode::out_of_memory;
     }
@@ -422,35 +402,23 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     }
     // FSR 1 is not ported yet: it takes the bilinear pass.
     dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
-    const float origin_x = static_cast<float>(crop.x);
-    const float origin_y = static_cast<float>(crop.y);
-    const float size_x = static_cast<float>(crop.width);
-    const float size_y = static_cast<float>(crop.height);
-    const UpscaleParams params{
-        {size_x, size_y},
-        {origin_x, origin_y},
-        {1.0F / static_cast<float>(src_width), 1.0F / static_cast<float>(src_height)},
-        {1.0F / static_cast<float>(dst_width), 1.0F / static_cast<float>(dst_height)},
-        {static_cast<std::int32_t>(dst_width), static_cast<std::int32_t>(dst_height)},
-        {0, 0},
-        sharpness,
-        flat,
-        {origin_x + 0.5F, origin_y + 0.5F},
-        {origin_x + size_x - 0.5F, origin_y + size_y - 0.5F},
-        {origin_x - 0.5F, origin_y - 0.5F},
-        {origin_x + 2.5F, origin_y + 2.5F},
-        {static_cast<std::int32_t>(crop.x), static_cast<std::int32_t>(crop.y)},
-        {static_cast<std::int32_t>(crop.width) - 1, static_cast<std::int32_t>(crop.height) - 1},
-        3.0F * sharpness,
-        also == nullptr ? 0 : also_bgr ? 2 : 1,
-    };
+    const UpscaleParams params = mako::params(mako::Inputs{crop.x, crop.y, crop.width, crop.height, src_width,
+        src_height, dst_width, dst_height, sharpness, flat, also == nullptr ? 0 : also_bgr ? 2 : 1});
     // Mako's own region: pushed again only when a value changed (the crop,
-    // the sizes, the sliders); the buffer keeps it between frames.
+    // the sizes, the sliders); the buffer keeps it between frames. The group
+    // table follows from those values alone: it goes with them, as many
+    // entries as the dispatch has group columns or rows (bilinear.comp reads
+    // neither the table nor what comes after both).
     const DkGpuAddr region = uniforms_.gpu() + uniform_size;
+    const DkGpuAddr groups = uniforms_.gpu() + table_offset;
     dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 0, region, uniform_size);
+    dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 1, groups, table_size);
     const Pushed& known = upscale_list_.size != 0 ? upscale_list_ : upscale_buffer_;
     if (known.size != sizeof(params) || std::memcmp(known.bytes.data(), &params, sizeof(params)) != 0) {
         dkCmdBufPushConstants(commands, region, uniform_size, 0, sizeof(params), &params);
+        const mako::GroupTable table = mako::groups(params);
+        dkCmdBufPushConstants(commands, groups, table_size, 0,
+            mako::group_lines(params) * static_cast<std::uint32_t>(sizeof(mako::GroupLine)), table.data());
         std::memcpy(upscale_list_.bytes.data(), &params, sizeof(params));
         upscale_list_.size = sizeof(params);
     }

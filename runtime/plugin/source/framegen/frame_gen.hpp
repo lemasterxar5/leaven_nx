@@ -117,6 +117,7 @@ enum class Before : std::uint8_t {
     nothing,  // the chain is the list's first work: deko3d invalidated every cache at the submission
     copy,     // the 2D engine wrote the input: wait
     tables,   // the runtime's own descriptor tables were bound (Mako, a draw): wait, descriptor caches
+    compute,  // Mako's dispatch wrote the input, its tables bound: wait as between waves, descriptor caches
     check,    // renut_lsfg_check's second run: everything, the texture cache and the L2 too
 };
 

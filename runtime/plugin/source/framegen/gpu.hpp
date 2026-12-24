@@ -140,9 +140,10 @@ private:
     Tables tables_{};
     // Mako's parameters in its own uniform region: as the submitted lists
     // left them, and as the list being recorded pushed them. The same ones
-    // again are not pushed (they stay in the buffer).
+    // again are not pushed (they stay in the buffer, with the group table
+    // that follows from them).
     struct Pushed {
-        std::array<std::uint8_t, 128> bytes{};
+        std::array<std::uint8_t, 256> bytes{};
         std::uint32_t size{};
     };
     Pushed upscale_buffer_;

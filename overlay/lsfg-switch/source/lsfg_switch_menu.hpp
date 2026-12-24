@@ -402,8 +402,8 @@ public:
         // image: checked once a game against the copy, which stays if they
         // differ (the dump's "upscaler:" line). Off: always the copy.
         static constexpr Entry mako_entries[] = {
-            {"RGBA8 games", protocol::opt_mako_direct},
-            {"BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
+            {"Mako: RGBA8 games", protocol::opt_mako_direct},
+            {"Mako: BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
         };
         // renut's direct out under the bridge: LSFG's last pass writes the
         // generated frame's output itself, with no draw after the chain,
@@ -411,7 +411,7 @@ public:
         // of it. Checked once a game against the draw, kept if they differ
         // (the dump's "generated frame's output:" line). Off: always the draw.
         static constexpr Entry lsfg_entries[] = {
-            {"RGBA8 games (Direct out 641)", protocol::opt_direct_out},
+            {"LSFG: RGBA8 games (Direct out 641)", protocol::opt_direct_out},
         };
         const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
