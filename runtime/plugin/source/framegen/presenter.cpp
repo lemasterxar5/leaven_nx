@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <sys/reent.h>
 
 namespace lsfg::plugin::framegen {
@@ -369,6 +370,14 @@ nvn::Window* g_active_window{};
 protocol::ControlBlock g_control{};
 policy::AutoController g_auto;
 policy::Pacing g_pacing;
+// The same without the waits for a window texture, which the pace itself
+// makes: x2_pace taken from the whole period kept a game at the rate a slow
+// moment had left it. Pokemon Sword docked, back from a loading screen: 2 + 1
+// held each pair 50 ms, so 50 ms were measured, and one late frame a second
+// was enough to never go back to 1 + 1: 20 real fps, and a game whose speed
+// is its frame rate in slow motion. Waits on the GPU stay in it.
+policy::Pacing g_own_pacing;
+std::uint64_t g_display_held_ns{};
 GenerationMode g_mode{GenerationMode::off};
 bool g_docked{};
 std::uint64_t g_last_submit_ns{};
@@ -609,7 +618,8 @@ bool g_scaled_refused{};
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
-            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
+            g_control.flow_denominator);
         const policy::Extent extent = policy::generator_extent(policy::Extent{width, height}, max_height);
         wanted.width = extent.width;
         wanted.height = extent.height;
@@ -875,6 +885,27 @@ int pace_present(nvn::Window* const window, const Shown shown) noexcept {
     return interval;
 }
 
+// This second's, for the overlay's dump (protocol::diag_history).
+protocol::Second g_second{};
+std::uint64_t g_second_start{};
+
+void note_second(const std::uint64_t now, const std::uint64_t period) noexcept {
+    if (g_second_start == 0) {
+        g_second_start = now;
+    }
+    ++g_second.reals;
+    g_second.longest_ms = std::max(g_second.longest_ms, static_cast<std::uint32_t>(period / 1'000'000U));
+    if (now - g_second_start < 1'000'000'000ULL) {
+        return;
+    }
+    static std::uint32_t written = 0;
+    link::set(static_cast<protocol::DiagCounter>(protocol::diag_history + written % protocol::history_length),
+        protocol::pack_second(g_second));
+    link::set(protocol::diag_history_seconds, ++written);
+    g_second = {};
+    g_second_start = now;
+}
+
 // The steady pace's model follows every present the runtime makes on the
 // game's present thread; one with an interval not the runtime's (the game's
 // own frames, a window not active) drops its grid.
@@ -892,6 +923,13 @@ void steady_presented(const std::uint64_t at, const int interval, const Shown sh
     const Kind kind = shown == Shown::generated ? Kind::generated
         : shown == Shown::real_after          ? Kind::real_after
                                               : Kind::alone;
+    if (kind != Kind::real_after && g_steady.anchored()
+        && at + policy::SteadyPace::latch_ns > g_steady.boundary()) {
+        ++g_second.late;
+    }
+    if (kind == Kind::generated) {
+        ++g_second.generated;
+    }
     const std::uint64_t begin
         = g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind);
     // Low latency follows each pair's first present; the real frame's start
@@ -1051,6 +1089,7 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
         static std::uint64_t start = 0;
         const std::uint64_t waited = now_ns() - asked;
         add(g_timing.acquires, waited);
+        g_display_held_ns += waited;
         max_per_second(protocol::diag_present_wait_max_us, worst, start, static_cast<std::uint32_t>(waited / 1000U));
     }
     if (!got) {
@@ -1203,7 +1242,7 @@ void run_frame(const Frame& frame) noexcept {
         return own;
     }
     const std::uint64_t refresh = g_refresh_ns;
-    const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
+    const auto period = static_cast<std::uint64_t>(g_own_pacing.average_ns());
     const auto generated = static_cast<std::uint32_t>(std::max(g_pace_generated, 1));
     const auto least = static_cast<std::uint32_t>(std::max(g_pace_real, 1));
     if (!policy::SteadyPace::has_room(period, generated, least, refresh)) {
@@ -1819,11 +1858,13 @@ void finish_frame_body() noexcept {
             const std::uint64_t game_ns = frame.submitted_ns;
             if (game_ns != 0 && at > game_ns) {
                 g_steady.note_delay(at - game_ns);
+                g_second.delay_ms
+                    = std::max(g_second.delay_ms, static_cast<std::uint32_t>((at - game_ns) / 1'000'000U));
             }
             if (generating_ns != 0 && at > generating_ns) {
                 g_present_lead_ns = (g_present_lead_ns * 7U + (at - generating_ns)) / 8U;
             }
-            const auto period = static_cast<std::uint64_t>(g_pacing.average_ns());
+            const auto period = static_cast<std::uint64_t>(g_own_pacing.average_ns());
             if (period > steady_low_enter_ns) {
                 g_steady_low = true;
             } else if (period < steady_low_leave_ns) {
@@ -1862,6 +1903,7 @@ void finish_frame_body() noexcept {
                 static std::uint32_t worst = 0;
                 const std::uint64_t got = now_ns();
                 add(g_timing.acquires, got - asked);
+                g_display_held_ns += got - asked;
                 const auto waited = static_cast<std::uint32_t>((got - asked) / 1000U);
                 worst = std::max(worst, waited);
                 if (got - window_start > 1'000'000'000ULL) {
@@ -2117,8 +2159,10 @@ void request_build(const Build& wanted) noexcept {
         return;
     }
     mutexLock(&g_state_lock);
-    // No frame runs on the old build while the new one is made.
+    // No frame runs on the old build while the new one is made, and the
+    // overlay no longer shows why the one before it failed.
     g_build_ok = false;
+    g_failure = "making the generator for these settings";
     g_wanted_build = wanted;
     g_build_pending = true;
     g_busy = true;
@@ -2347,6 +2391,8 @@ void deactivate() noexcept {
         g_gen->reset();
     }
     g_pacing.reset();
+    g_own_pacing.reset();
+    g_display_held_ns = 0;
 }
 
 } // namespace
@@ -2651,7 +2697,8 @@ bool planned(const nvn::Window* const window) noexcept {
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
-            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
+            g_control.flow_denominator);
         // The generator's size from the window, not from the crop, so a
         // dynamic resolution does not rebuild it (the input is drawn to it).
         const policy::Extent source{g_map.textures[0].width, g_map.textures[0].height};
@@ -2776,7 +2823,7 @@ bool planned(const nvn::Window* const window) noexcept {
         int alone = 1;
         if (mode != GenerationMode::off) {
             const policy::X2Pace pace = policy::x2_pace(
-                static_cast<std::uint64_t>(g_pacing.average_ns()), refresh, limiter::fps_lock(docked));
+                static_cast<std::uint64_t>(g_own_pacing.average_ns()), refresh, limiter::fps_lock(docked));
             generated = static_cast<int>(pace.generated);
             real = static_cast<int>(pace.real);
             // A real frame without its generated one (warming, late) keeps
@@ -3021,6 +3068,10 @@ void hold_release() noexcept {
         if (release > at) {
             stage(23);
             svcSleepThread(static_cast<s64>(release - at));
+            // For the display, not the game: left in the game's own period,
+            // this hold kept x2_pace at the rate it was itself making
+            // (g_own_pacing). The wait for the capture above stays in it.
+            g_display_held_ns += now_ns() - at;
         }
     }
     const std::uint64_t back = now_ns();
@@ -3055,6 +3106,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
         static std::uint64_t start = 0;
         max_per_second(protocol::diag_hook_max_us, worst, start, static_cast<std::uint32_t>(g_hook_ns / 1000U));
         time_frame(begin, begin - last, g_hook_ns);
+        note_second(begin, begin - last);
     }
     last = begin;
     g_hook_ns = 0;
@@ -3076,6 +3128,10 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // The acquire's sync is the game's again (acquire_wait).
     g_game_sync.store(nullptr, std::memory_order_release);
     static_cast<void>(g_pacing.on_real(now));
+    static_cast<void>(g_own_pacing.on_real(now, std::exchange(g_display_held_ns, 0)));
+    // Status Monitor clears NX-FPS's mark and gives it 100 ms to come back:
+    // every frame, not with the status every status_period.
+    limiter::mark_active();
     // Auto measures the game's own work: from the end of the last wait to this
     // present, which leaves out the limiter's hold.
     if (g_last_idle_ns != 0 && now > g_last_idle_ns) {

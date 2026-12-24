@@ -181,12 +181,14 @@ std::uint32_t generator_max_height(
     const bool docked,
     const std::uint32_t height_docked,
     const std::uint32_t height_handheld,
-    const std::uint32_t max_height) noexcept {
+    const std::uint32_t max_height,
+    const std::uint32_t flow_denominator) noexcept {
     std::uint32_t lines = docked ? height_docked : height_handheld;
     if (lines < 360 || lines > 1080) {
         lines = max_height;
     }
-    return std::clamp(lines, 360U, 1080U);
+    const std::uint32_t least = flow_denominator >= 3U ? 512U : 360U;
+    return std::clamp(lines, least, 1080U);
 }
 
 Extent generator_extent(const Extent output, const std::uint32_t max_height) noexcept {
@@ -198,14 +200,14 @@ Extent generator_extent(const Extent output, const std::uint32_t max_height) noe
     return {width, max_height};
 }
 
-bool Pacing::on_real(const std::uint64_t now_ns) noexcept {
+bool Pacing::on_real(const std::uint64_t now_ns, const std::uint64_t held_ns) noexcept {
     bool restart = false;
     if (last_ns_ != 0) {
         const std::uint64_t gap = now_ns - last_ns_;
         // renut compared the capped interval with 250 ms, which it can never
         // reach; the gap itself is what restarts history.
         restart = gap >= 250'000'000ULL;
-        const double interval = std::min(100e6, static_cast<double>(gap));
+        const double interval = std::min(100e6, static_cast<double>(gap - std::min(gap, held_ns)));
         average_ns_ = average_ns_ > 0.0 ? (average_ns_ * 0.85) + (interval * 0.15) : interval;
     }
     last_ns_ = now_ns;

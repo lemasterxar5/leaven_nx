@@ -505,7 +505,10 @@ std::string read_file(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     std::stringstream text;
     text << file.rdbuf();
-    return text.str();
+    std::string read = text.str();
+    // A Windows checkout ends its lines in CR LF.
+    std::erase(read, '\r');
+    return read;
 }
 
 std::size_t count(const std::string& text, const std::string_view what) {

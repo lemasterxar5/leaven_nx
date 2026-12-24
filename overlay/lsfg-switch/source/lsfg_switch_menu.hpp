@@ -8,9 +8,13 @@
 // profile. main.cpp maps SaltyNX's shared memory as _sharedmemory before
 // including this.
 
+#include "clocks.hpp"
+#include "thread_check.hpp"
+
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -75,8 +79,12 @@ inline void load_control() {
     }
 }
 
+// Frames until a setting still being chosen is published (0: none waits).
+inline std::uint32_t g_push_in = 0;
+
 // Publishes g_control with the seqlock the runtime reads.
 inline void push_control() {
+    g_push_in = 0;
     protocol::LinkBlock* const block = link();
     if (block == nullptr || !lsfg::succeeded(protocol::validate(g_control))) {
         return;
@@ -152,6 +160,16 @@ inline T next_of(const T value, const T (&values)[N]) {
     for (std::size_t index = 0; index < N; ++index) {
         if (values[index] == value) {
             return values[(index + 1) % N];
+        }
+    }
+    return values[0];
+}
+
+template <typename T, std::size_t N>
+inline T previous_of(const T value, const T (&values)[N]) {
+    for (std::size_t index = 0; index < N; ++index) {
+        if (values[index] == value) {
+            return values[(index + N - 1) % N];
         }
     }
     return values[0];
@@ -310,6 +328,43 @@ inline tsl::elm::ListItem* cycle_item(const char* const label, std::function<std
     return item;
 }
 
+// Published now if a setting waits: the overlay goes out of sight.
+inline void push_waiting() {
+    if (g_push_in != 0) {
+        push_control();
+    }
+}
+
+// The generator's height, A for the next and Y for the one before, published
+// a second after the last press: each one published makes the generator
+// again, and going past 900 to reach 540 made it at 900 too.
+inline tsl::elm::ListItem* height_item(const char* const label, std::uint16_t& height, const bool docked) {
+    const auto text = [&height] { return number_or(height, "Max"); };
+    auto* const item = new tsl::elm::ListItem(label, text());
+    item->setClickListener([item, text, &height, docked](const u64 keys) {
+        if ((keys & (HidNpadButton_A | HidNpadButton_Y)) == 0) {
+            return false;
+        }
+        static constexpr std::uint16_t in_dock[] = {0, 360, 480, 512, 540, 720, 900, 1080};
+        static constexpr std::uint16_t in_hand[] = {0, 360, 480, 512, 540, 720};
+        const auto step = [&](const auto& heights) {
+            // Those too low for this flow would run at 512 all the same.
+            do {
+                height = (keys & HidNpadButton_A) != 0 ? next_of(height, heights) : previous_of(height, heights);
+            } while (height != 0 && height < 512 && g_control.flow_denominator >= 3);
+        };
+        if (docked) {
+            step(in_dock);
+        } else {
+            step(in_hand);
+        }
+        g_push_in = 60;
+        item->setValue(text());
+        return true;
+    });
+    return item;
+}
+
 inline tsl::elm::ToggleListItem* toggle_item(const char* const label, std::uint8_t& flag) {
     auto* const item = new tsl::elm::ToggleListItem(label, flag != 0);
     item->setStateChangedListener([&flag](const bool state) {
@@ -324,7 +379,7 @@ inline tsl::elm::ToggleListItem* toggle_item(const char* const label, std::uint8
 class OptimizationsGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Optimisations");
+        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Optimizations");
         auto* const list = new tsl::elm::List();
         struct Entry {
             const char* name;
@@ -369,7 +424,7 @@ public:
             });
             list->addItem(item);
         };
-        list->addItem(new tsl::elm::CategoryHeader("renut's optimisations (A/B checked)"));
+        list->addItem(new tsl::elm::CategoryHeader("renut's optimizations (A/B checked)"));
         for (const Entry& entry : entries) {
             add(entry);
         }
@@ -433,8 +488,30 @@ private:
     bool docked_;
 };
 
-inline void write_dump(bool game_running, std::uint64_t title_id,
+inline bool write_dump(bool game_running, std::uint64_t title_id,
     const char* path = "sdmc:/switch/lsfg-switch/overlay-dump.txt");
+
+// A dump kept apart, dump-01.txt to dump-99.txt, the first name free: its
+// number, 0 when none was written.
+inline unsigned save_numbered_dump(const std::uint64_t title_id) {
+    char path[64];
+    for (unsigned number = 1; number <= 99; ++number) {
+        std::snprintf(path, sizeof(path), "sdmc:/switch/lsfg-switch/dump-%02u.txt", number);
+        if (FILE* const taken = std::fopen(path, "rb"); taken != nullptr) {
+            std::fclose(taken);
+            continue;
+        }
+        if (!write_dump(true, title_id, path)) {
+            return 0;
+        }
+        if (FILE* const file = std::fopen(path, "ab"); file != nullptr) {
+            thread_check::write(file);
+            std::fclose(file);
+        }
+        return number;
+    }
+    return 0;
+}
 
 class MainGui : public tsl::Gui {
 public:
@@ -450,8 +527,20 @@ public:
             renderer->drawString(status_[0], false, x, y + 20, 18, renderer->a(0xFFFF));
             renderer->drawString(status_[1], false, x, y + 42, 18, renderer->a(0xFFFF));
             renderer->drawString(status_[2], false, x, y + 64, 18, renderer->a(0xFFFF));
-            renderer->drawString(status_[3], false, x, y + 86, 18, renderer->a(0xF88F));
-        }), 100);
+            renderer->drawString(clocks_, false, x, y + 86, 18, renderer->a(0xFFFF));
+            renderer->drawString(status_[3], false, x, y + 108, 18, renderer->a(0xF88F));
+        }), 122);
+
+        auto* const dump = new tsl::elm::ListItem("Save a dump now", "A");
+        dump->setClickListener([this, dump](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0) {
+                return false;
+            }
+            const unsigned number = save_numbered_dump(title_id_);
+            dump->setValue(number != 0 ? "Saved: dump " + std::to_string(number) : std::string("Not saved"));
+            return true;
+        });
+        list->addItem(dump);
 
         list->addItem(new tsl::elm::CategoryHeader("Generation"));
         list->addItem(toggle_item("Enabled in this game", g_control.enabled));
@@ -470,14 +559,10 @@ public:
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
 
-        list->addItem(cycle_item("Generator height, docked", [] { return number_or(g_control.height_docked, "Max"); }, [] {
-            static constexpr std::uint16_t heights[] = {0, 360, 480, 540, 720, 900, 1080};
-            g_control.height_docked = next_of(g_control.height_docked, heights);
-        }));
-        list->addItem(cycle_item("Generator height, handheld", [] { return number_or(g_control.height_handheld, "Max"); }, [] {
-            static constexpr std::uint16_t heights[] = {0, 360, 480, 540, 720};
-            g_control.height_handheld = next_of(g_control.height_handheld, heights);
-        }));
+        list->addItem(new tsl::elm::CategoryHeader("Generator height (A more, Y less)"));
+        list->addItem(height_item("Docked", g_control.height_docked, true));
+        list->addItem(height_item("Handheld", g_control.height_handheld, false));
+        list->addItem(new tsl::elm::CategoryHeader("Pace"));
         // Under 30 real fps with the window's queue holding the pairs, the
         // game's present comes back when its pair goes on screen
         // (policy::SteadyRelease): steadier real frames, less latency.
@@ -514,7 +599,7 @@ public:
         }));
 
         list->addItem(new tsl::elm::CategoryHeader("More"));
-        auto* const optimizations = new tsl::elm::ListItem("Optimisations");
+        auto* const optimizations = new tsl::elm::ListItem("Optimizations");
         optimizations->setClickListener([](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
                 return false;
@@ -565,15 +650,27 @@ public:
         return frame;
     }
 
+    ~MainGui() override {
+        push_waiting();
+    }
+
     void update() override {
-        if (++tick_ % 120 == 0) {
-            write_dump(true, title_id_);
+        if (g_push_in != 0 && --g_push_in == 0) {
+            push_control();
         }
+        ++tick_;
+        clocks::sample();
         if (tick_ % 15 != 0) {
             return;
         }
+        clocks::describe(clocks_, sizeof(clocks_));
         protocol::StatusBlock status;
-        if (!read_status(status)) {
+        const bool answering = read_status(status);
+        // Not once the game is gone: the last dump is what tells why.
+        if (answering && tick_ % 120 == 0) {
+            write_dump(true, title_id_);
+        }
+        if (!answering) {
             std::snprintf(status_[0], sizeof(status_[0]), "Runtime: not answering");
             status_[1][0] = status_[2][0] = status_[3][0] = '\0';
             return;
@@ -638,6 +735,7 @@ private:
     std::uint64_t title_id_;
     std::uint32_t tick_{};
     char status_[4][96]{};
+    char clocks_[96]{};
     tsl::elm::ListItem* suggested_{};
     std::uint32_t needed_mb_{};
     bool asked_{};
@@ -684,11 +782,11 @@ public:
 
 // What the overlay sees of the runtime, written to the SD card each time
 // the main page opens: so a test on the console can be read afterwards.
-inline void write_dump(const bool game_running, const std::uint64_t title_id, const char* const path) {
+inline bool write_dump(const bool game_running, const std::uint64_t title_id, const char* const path) {
     mkdir("sdmc:/switch/lsfg-switch", 0777);
     FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
-        return;
+        return false;
     }
     const auto base = reinterpret_cast<std::uintptr_t>(shmemGetAddr(&_sharedmemory));
     std::fprintf(file, "game_running %d title %016lX shmem 0x%lx\n", game_running ? 1 : 0, title_id,
@@ -696,7 +794,7 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
     if (base != 0) {
         const auto* const bytes = reinterpret_cast<const std::uint8_t*>(base);
         // The link block, then NX-FPS's after it (its refresh fields too).
-        for (std::size_t row = 0; row < 0x3a0; row += 32) {
+        for (std::size_t row = 0; row < 0x4a0; row += 32) {
             std::fprintf(file, "%03zx:", row);
             for (std::size_t i = 0; i < 32; ++i) {
                 std::fprintf(file, " %02x", bytes[row + i]);
@@ -714,6 +812,11 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
                     protocol::link_valid(*block) ? 1 : 0);
             }
         }
+    }
+    {
+        char clocks[96];
+        clocks::describe(clocks, sizeof(clocks));
+        std::fprintf(file, "%s\n", clocks);
     }
     protocol::StatusBlock status;
     if (read_status(status)) {
@@ -929,6 +1032,19 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
                 static_cast<double>(low(finishing)) / 10.0,
                 static_cast<double>(static_cast<std::int16_t>(static_cast<std::uint16_t>(finishing >> 16U))) / 10.0);
         }
+        {
+            const std::uint32_t seconds = counters[protocol::diag_history_seconds];
+            const std::uint32_t kept = std::min(seconds, protocol::history_length);
+            std::fprintf(file, "last %u seconds of generation, oldest first:\n", static_cast<unsigned>(kept));
+            for (std::uint32_t back = kept; back > 0; --back) {
+                const protocol::Second second = protocol::unpack_second(
+                    counters[protocol::diag_history + (seconds - back) % protocol::history_length]);
+                std::fprintf(file, "  -%02u: real %u, generated %u, late %u, longest %u ms, delay %u ms\n",
+                    static_cast<unsigned>(back), static_cast<unsigned>(second.reals),
+                    static_cast<unsigned>(second.generated), static_cast<unsigned>(second.late),
+                    static_cast<unsigned>(second.longest_ms), static_cast<unsigned>(second.delay_ms));
+            }
+        }
         char bootstrap_name[17] = {};
         for (std::uint32_t word = 0; word < 4; ++word) {
             const std::uint32_t value = std::atomic_ref<std::uint32_t>{
@@ -961,14 +1077,14 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
         };
         upscaler("docked", control.upscale_docked);
         upscaler("handheld", control.upscale_handheld);
-        std::fprintf(file, "Mako writes the real frame itself (Optimisations): RGBA8 games %s, BGRX/BGRA games %s\n",
+        std::fprintf(file, "Mako writes the real frame itself (Optimizations): RGBA8 games %s, BGRX/BGRA games %s\n",
             (control.optimizations & protocol::opt_mako_direct) != 0 ? "on" : "off",
             (control.optimizations & protocol::opt_mako_direct_bgr) != 0 ? "on" : "off");
-        std::fprintf(file, "LSFG writes its frame itself (Optimisations, Direct out 641): %s\n",
+        std::fprintf(file, "LSFG writes its frame itself (Optimizations, Direct out 641): %s\n",
             (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
-        std::fprintf(file, "LSFG one frame at a time (Optimisations): %s\n",
+        std::fprintf(file, "LSFG one frame at a time (Optimizations): %s\n",
             (control.optimizations & protocol::opt_one_frame) != 0 ? "on" : "off");
-        std::fprintf(file, "generated frame scaled once (Optimisations): %s, %s\n",
+        std::fprintf(file, "generated frame scaled once (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"
             : (status.flags & protocol::status_scaled_refused) != 0 ? "refused: NVN's layout is another"
@@ -976,7 +1092,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
     }
     // The console's, with or without a game.
     gpu_services::write(file);
-    std::fclose(file);
+    const bool written = std::ferror(file) == 0;
+    return std::fclose(file) == 0 && written;
 }
 
 } // namespace lsfg_switch

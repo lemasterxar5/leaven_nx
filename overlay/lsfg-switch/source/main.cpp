@@ -116,9 +116,11 @@ public:
             g_mapped = map_shared_memory();
         }
         find_game();
+        lsfg_switch::clocks::open();
     }
 
     void exitServices() override {
+        lsfg_switch::clocks::close();
         lsfg_switch::refresh::abort_test();
         if (g_mapped) {
             shmemClose(&_sharedmemory);
@@ -127,6 +129,7 @@ public:
 
     // A refresh under test goes back as soon as the overlay is out of sight.
     void onHide() override {
+        lsfg_switch::push_waiting();
         lsfg_switch::refresh::abort_test();
     }
 

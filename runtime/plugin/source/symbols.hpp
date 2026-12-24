@@ -19,9 +19,17 @@ namespace lsfg::plugin::symbols {
 [[nodiscard]] bool executable(std::uintptr_t address, std::uintptr_t* start = nullptr,
     std::size_t* size = nullptr) noexcept;
 
+// Whether address is in the code of the module named name ("nnSdk"), from
+// the name at the start of its read-only data, where Atmosphere reads it too.
+// Not from the module of one of its functions: SaltyNX's lookup may give the
+// game's own stub for that function, in the game's module.
+[[nodiscard]] bool in_module(std::uintptr_t address, const char* name) noexcept;
+
 // Whether the code at function calls (bl, directly or through its module's
-// PLT stub) one of targets within its first instructions.
+// PLT stub) one of targets, or imports one of names there, within its first
+// instructions. By name too since plugins load before the game's rtld has
+// filled the stubs' slots: until then they hold no function's address.
 [[nodiscard]] bool calls_any(std::uintptr_t function, std::size_t instructions, const std::uintptr_t* targets,
-    std::size_t count) noexcept;
+    const char* const* names, std::size_t count) noexcept;
 
 } // namespace lsfg::plugin::symbols

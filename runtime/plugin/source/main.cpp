@@ -313,7 +313,9 @@ int main() {
             reserved += nv_bytes;
             extra -= nv_bytes;
         }
-        lsfg::plugin::game_heap::donate(reserved, extra);
+        const std::size_t asked
+            = reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U;
+        lsfg::plugin::game_heap::donate(reserved, extra, asked != 0 && extra >= asked);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,
             static_cast<std::uint32_t>(lsfg::plugin::preload::bytes() >> 10));

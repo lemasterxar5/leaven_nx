@@ -29,7 +29,8 @@ void enable() noexcept;
 
 // Memory the plugin set aside itself (the profile's reserve_mb), into the
 // pool as one chunk: for a game whose allocator has nothing to spare, it is
-// all the plugin has, on any thread.
-void donate(void* memory, std::size_t size) noexcept;
+// all the plugin has, on any thread. set_aside: the profile's reserve_mb is in
+// it, not only what the shader caches left of theirs.
+void donate(void* memory, std::size_t size, bool set_aside) noexcept;
 
 } // namespace lsfg::plugin::game_heap

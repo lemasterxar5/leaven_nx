@@ -7,7 +7,7 @@ están vacías hasta medirlas con el método de abajo.
 ## Método
 
 1. Activa el juego con un modo fijo (x2 @30 dock, generador a 720p, Performance, flow 1/4).
-2. En el overlay, *Optimisations*: todas activadas. Anota `Gen` (media y máximo, en ms de GPU entre los timestamps
+2. En el overlay, *Optimizations*: todas activadas. Anota `Gen` (media y máximo, en ms de GPU entre los timestamps
    de la cadena) tras 30 s.
 3. Desactiva **una** optimización, espera 30 s y anota. Vuelve a activarla. Repite para cada una.
 4. Con *A/B check* a 5 s, deja correr un minuto con cada optimización activada: el estado debe decir
