@@ -1064,6 +1064,7 @@ struct Pending {
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
     MakoStore mako_check{};       // Mako's own store against the copy (generate_frame), by way
     bool lsfg_check{};            // LSFG's own store against the draw (generate_frame)
+    bool lsfg_direct{};           // LSFG stored the generated frame into its output itself
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1395,7 +1396,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     g_gpu.submit(false);
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
-            mako_check ? store : MakoStore::copy, lsfg_check};
+            mako_check ? store : MakoStore::copy, lsfg_check, lsfg_direct};
     g_pending_valid = true;
 }
 
@@ -1431,6 +1432,63 @@ void average_into(const protocol::DiagCounter counter, float& average, const std
 float g_mako_avg_us{};
 float g_chain_avg_us{};
 float g_list_avg_us{};
+
+// The overlay's A/B by option (diag_ab_*): every real frame recorded under
+// each of the last two optimisation words, its GPU times summed whole. An
+// option switched back and forth in one spot is compared over all the
+// frames of each setting, not over the last 128 (which a change of scene,
+// or a look at the overlay soon after the switch, moves). The frames whose
+// generated frame LSFG stored itself are counted as well: an option that
+// changes nothing on this window leaves both sides the same there.
+struct AbSide {
+    std::uint32_t word{~0U};
+    std::uint64_t chain_us{};
+    std::uint64_t list_us{};
+    std::uint32_t chain_frames{};
+    std::uint32_t list_frames{};
+    std::uint32_t frames{};
+    std::uint32_t direct{};
+};
+std::array<AbSide, 2> g_ab{};
+std::uint32_t g_ab_last{};
+
+void note_ab(const std::uint32_t optimizations, const std::uint64_t chain_ns, const std::uint64_t list_ns,
+    const bool lsfg_direct) noexcept {
+    const std::uint32_t word = optimizations & 0xFFFFU;
+    std::uint32_t side = g_ab[0].word == word ? 0U : g_ab[1].word == word ? 1U : 2U;
+    // A third word takes the side not used last.
+    if (side == 2U) {
+        side = 1U - g_ab_last;
+        g_ab[side] = AbSide{};
+        g_ab[side].word = word;
+    }
+    g_ab_last = side;
+    AbSide& ab = g_ab[side];
+    ++ab.frames;
+    ab.direct += lsfg_direct ? 1U : 0U;
+    // A time over a second is a slot not written or a late list.
+    if (chain_ns != 0 && chain_ns <= 1'000'000'000ULL) {
+        ab.chain_us += chain_ns / 1000U;
+        ++ab.chain_frames;
+    }
+    if (list_ns != 0 && list_ns <= 1'000'000'000ULL) {
+        ab.list_us += list_ns / 1000U;
+        ++ab.list_frames;
+    }
+    const auto mean = [](const std::uint64_t sum, const std::uint32_t frames) noexcept {
+        return frames == 0 ? 0U : static_cast<std::uint32_t>(std::min<std::uint64_t>(sum / frames, 0xFFFFU));
+    };
+    const auto low = [](const std::uint32_t value) noexcept {
+        return std::min(value, 0xFFFFU);
+    };
+    link::set(protocol::diag_ab_words, (g_ab[0].word & 0xFFFFU) | ((g_ab[1].word & 0xFFFFU) << 16U));
+    link::set(protocol::diag_ab_first,
+        mean(g_ab[0].chain_us, g_ab[0].chain_frames) | (mean(g_ab[0].list_us, g_ab[0].list_frames) << 16U));
+    link::set(protocol::diag_ab_second,
+        mean(g_ab[1].chain_us, g_ab[1].chain_frames) | (mean(g_ab[1].list_us, g_ab[1].list_frames) << 16U));
+    link::set(protocol::diag_ab_frames, low(g_ab[0].frames) | (low(g_ab[1].frames) << 16U));
+    link::set(protocol::diag_ab_direct, low(g_ab[0].direct) | (low(g_ab[1].direct) << 16U));
+}
 
 // Moves the frames in flight on: generation once the capture is done, the
 // presents once the generation is. none: what is ready only; head: the
@@ -1534,6 +1592,7 @@ void finish_frame_body() noexcept {
     const float timestamp = g_pending.timestamp;
     const MakoStore mako_check = g_pending.mako_check;
     const bool lsfg_check = g_pending.lsfg_check;
+    const bool lsfg_direct = g_pending.lsfg_direct;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1559,15 +1618,20 @@ void finish_frame_body() noexcept {
     if (late) {
         shown = false;
     }
+    std::uint64_t list_ns = 0;
     if (!late) {
-        average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
-            g_gpu.timestamp_ns(timestamp_list_end));
+        const std::uint64_t list_from = g_gpu.timestamp_ns(timestamp_list_start);
+        const std::uint64_t list_to = g_gpu.timestamp_ns(timestamp_list_end);
+        average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, list_from, list_to);
+        list_ns = list_to > list_from ? list_to - list_from : 0U;
     }
 
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
+    std::uint64_t chain_ns = 0;
     if (gen != nullptr && !late && (shown || checking)) {
         const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
+        chain_ns = g_gpu.timestamp_ns(3) > g_gpu.timestamp_ns(frame.upscale ? 1U : 2U) ? spent : 0U;
         average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(frame.upscale ? 1U : 2U),
             g_gpu.timestamp_ns(3));
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
@@ -1580,6 +1644,10 @@ void finish_frame_body() noexcept {
             g_missed.fetch_add(1, std::memory_order_relaxed);
             shown = false;
         }
+    }
+    // The A/B by option, without the checks' frames (they run more work).
+    if (!checking && !lsfg_check && mako_check == MakoStore::copy) {
+        note_ab(frame.optimizations, chain_ns, list_ns, lsfg_direct);
     }
     if (checking && !late) {
         // The submit waited: the read-backs are in memory.

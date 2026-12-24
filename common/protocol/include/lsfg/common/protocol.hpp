@@ -481,9 +481,22 @@ enum DiagCounter : std::uint32_t {
     diag_gpu_mako_avg_us,
     diag_gpu_chain_avg_us,
     diag_gpu_list_avg_us,
+    // The overlay's A/B by option (finish_frame_body's note_ab): every real
+    // frame recorded under each of the last two optimisation words, summed
+    // whole, not over the last 128. ab_words: the two words (low 16 bits
+    // each, the first side's in the low half). ab_first, ab_second: each
+    // side's mean LSFG chain (low half) and whole list (high half), us.
+    // ab_frames: each side's real frames. ab_direct: those whose generated
+    // frame LSFG stored into its output itself. 16 bits each, saturating; a
+    // side with no frames is not in use. The checks' frames are left out.
+    diag_ab_words,
+    diag_ab_first,
+    diag_ab_second,
+    diag_ab_frames,
+    diag_ab_direct,
     diag_count_ = 96,
 };
-static_assert(diag_gpu_list_avg_us < diag_count_);
+static_assert(diag_ab_direct < diag_count_);
 
 struct alignas(8) DiagBlock {
     std::array<std::uint32_t, diag_count_> counters{};

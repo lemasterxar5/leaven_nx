@@ -11,6 +11,8 @@
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -317,6 +319,99 @@ inline tsl::elm::ToggleListItem* toggle_item(const char* const label, std::uint8
     return item;
 }
 
+// ---- the optimisations and their A/B --------------------------------------
+
+struct OptionEntry {
+    const char* name;
+    protocol::Optimization bit;
+};
+inline constexpr OptionEntry renut_options[] = {
+    {"Waves (640)", protocol::opt_waves},
+    {"Real from history (642)", protocol::opt_real_from_history},
+    {"Scale at present (649)", protocol::opt_scale_at_present},
+    {"Draw into history (650)", protocol::opt_draw_into_history},
+    {"Draw into slot (652)", protocol::opt_draw_into_slot},
+    {"2D blit copies (653)", protocol::opt_blit_copies},
+    {"Skip L2 flush (643)", protocol::opt_skip_l2_flush},
+    {"One closing barrier (644)", protocol::opt_one_closing_barrier},
+    {"One flush (645)", protocol::opt_one_flush},
+    {"Light present barrier (646)", protocol::opt_present_light_barrier},
+    {"Base-level samplers (647)", protocol::opt_sampler_base_level},
+    {"Skip unshown work (648)", protocol::opt_skip_unshown},
+    {"Per-pass profile", protocol::opt_profile_passes},
+};
+// Mako writes the real frame's output itself, with no copy of its image:
+// checked once a game against the copy, which stays if they differ (the
+// dump's "upscaler:" line). Off: always the copy.
+inline constexpr OptionEntry mako_options[] = {
+    {"Mako: RGBA8 games", protocol::opt_mako_direct},
+    {"Mako: BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
+};
+// renut's direct out under the bridge: LSFG's last pass writes the generated
+// frame's output itself, with no draw after the chain, when the generator is
+// at the window's size and the game draws all of it. Checked once a game
+// against the draw, kept if they differ (the dump's "generated frame's
+// output:" line). Off: always the draw.
+inline constexpr OptionEntry lsfg_options[] = {
+    {"LSFG: RGBA8 games (Direct out 641)", protocol::opt_direct_out},
+};
+
+// The names of the options in bits, comma separated.
+inline void option_names(const std::uint32_t bits, char* const out, const std::size_t size) {
+    out[0] = '\0';
+    std::size_t used = 0;
+    const auto add = [&](const OptionEntry& entry) {
+        if ((bits & static_cast<std::uint32_t>(entry.bit)) == 0 || used + 1U >= size) {
+            return;
+        }
+        const int wrote = std::snprintf(out + used, size - used, "%s%s", used == 0 ? "" : ", ", entry.name);
+        if (wrote > 0) {
+            used = std::min(size - 1U, used + static_cast<std::size_t>(wrote));
+        }
+    };
+    for (const OptionEntry& entry : renut_options) {
+        add(entry);
+    }
+    for (const OptionEntry& entry : mako_options) {
+        add(entry);
+    }
+    for (const OptionEntry& entry : lsfg_options) {
+        add(entry);
+    }
+    if (used == 0) {
+        std::snprintf(out, size, "nothing");
+    }
+}
+
+// The A/B by option (the plugin's note_ab): every real frame of each of the
+// last two settings, the one set now first.
+struct AbSide {
+    std::uint32_t word{};
+    std::uint32_t chain_us{};
+    std::uint32_t list_us{};
+    std::uint32_t frames{};
+    std::uint32_t direct{};
+};
+inline bool read_ab(const std::uint32_t current, AbSide& now, AbSide& before) {
+    const protocol::LinkBlock* const block = link();
+    if (block == nullptr) {
+        return false;
+    }
+    const auto& counters = block->diag.counters;
+    std::array<AbSide, 2> sides{};
+    for (std::uint32_t index = 0; index < 2U; ++index) {
+        const std::uint32_t shift = index * 16U;
+        const std::uint32_t times = counters[index == 0 ? protocol::diag_ab_first : protocol::diag_ab_second];
+        sides[index] = AbSide{(counters[protocol::diag_ab_words] >> shift) & 0xFFFFU, times & 0xFFFFU, times >> 16U,
+            (counters[protocol::diag_ab_frames] >> shift) & 0xFFFFU,
+            (counters[protocol::diag_ab_direct] >> shift) & 0xFFFFU};
+    }
+    const std::size_t at = sides[1].frames != 0 && sides[1].word == (current & 0xFFFFU) ? 1U : 0U;
+    now = sides[at];
+    before = sides[1U - at];
+    return now.frames != 0;
+}
+
 // ---- pages ----------------------------------------------------------------
 
 class OptimizationsGui : public tsl::Gui {
@@ -324,41 +419,15 @@ public:
     tsl::elm::Element* createUI() override {
         auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Optimisations");
         auto* const list = new tsl::elm::List();
-        struct Entry {
-            const char* name;
-            protocol::Optimization bit;
-        };
-        static constexpr Entry entries[] = {
-            {"Waves (640)", protocol::opt_waves},
-            {"Real from history (642)", protocol::opt_real_from_history},
-            {"Scale at present (649)", protocol::opt_scale_at_present},
-            {"Draw into history (650)", protocol::opt_draw_into_history},
-            {"Draw into slot (652)", protocol::opt_draw_into_slot},
-            {"2D blit copies (653)", protocol::opt_blit_copies},
-            {"Skip L2 flush (643)", protocol::opt_skip_l2_flush},
-            {"One closing barrier (644)", protocol::opt_one_closing_barrier},
-            {"One flush (645)", protocol::opt_one_flush},
-            {"Light present barrier (646)", protocol::opt_present_light_barrier},
-            {"Base-level samplers (647)", protocol::opt_sampler_base_level},
-            {"Skip unshown work (648)", protocol::opt_skip_unshown},
-            {"Per-pass profile", protocol::opt_profile_passes},
-        };
-        // Mako writes the real frame's output itself, with no copy of its
-        // image: checked once a game against the copy, which stays if they
-        // differ (the dump's "upscaler:" line). Off: always the copy.
-        static constexpr Entry mako_entries[] = {
-            {"RGBA8 games", protocol::opt_mako_direct},
-            {"BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
-        };
-        // renut's direct out under the bridge: LSFG's last pass writes the
-        // generated frame's output itself, with no draw after the chain,
-        // when the generator is at the window's size and the game draws all
-        // of it. Checked once a game against the draw, kept if they differ
-        // (the dump's "generated frame's output:" line). Off: always the draw.
-        static constexpr Entry lsfg_entries[] = {
-            {"RGBA8 games (Direct out 641)", protocol::opt_direct_out},
-        };
-        const auto add = [list](const Entry& entry) {
+        // Switch an option and back, in one spot: both settings, each over
+        // all of its frames (the plugin's sums, not the last 128).
+        list->addItem(new tsl::elm::CategoryHeader("A/B: every real frame of each setting"));
+        list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+            for (std::size_t line = 0; line < 4U; ++line) {
+                renderer->drawString(ab_[line], false, x, y + 18 + static_cast<s32>(line) * 21, 16, renderer->a(0xFFFF));
+            }
+        }), 92);
+        const auto add = [list](const OptionEntry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
             auto* const item = new tsl::elm::ToggleListItem(entry.name, (g_control.optimizations & bit) != 0);
             item->setStateChangedListener([bit](const bool state) {
@@ -368,20 +437,60 @@ public:
             list->addItem(item);
         };
         list->addItem(new tsl::elm::CategoryHeader("renut's optimisations (A/B checked)"));
-        for (const Entry& entry : entries) {
+        for (const OptionEntry& entry : renut_options) {
             add(entry);
         }
         list->addItem(new tsl::elm::CategoryHeader("Mako writes the real frame itself (no copy)"));
-        for (const Entry& entry : mako_entries) {
+        for (const OptionEntry& entry : mako_options) {
             add(entry);
         }
         list->addItem(new tsl::elm::CategoryHeader("LSFG writes its frame itself (no draw, same size)"));
-        for (const Entry& entry : lsfg_entries) {
+        for (const OptionEntry& entry : lsfg_options) {
             add(entry);
         }
         frame->setContent(list);
         return frame;
     }
+
+    void update() override {
+        if (tick_++ % 15 != 0) {
+            return;
+        }
+        AbSide now;
+        AbSide before;
+        if (!read_ab(g_control.optimizations, now, before)) {
+            std::snprintf(ab_[0], sizeof(ab_[0]), "No frames counted yet");
+            ab_[1][0] = ab_[2][0] = ab_[3][0] = '\0';
+            return;
+        }
+        side_line(ab_[0], "Now", now);
+        if (before.frames == 0) {
+            std::snprintf(ab_[1], sizeof(ab_[1]), "Before: switch an option, then read both");
+            ab_[2][0] = '\0';
+        } else {
+            side_line(ab_[1], "Before", before);
+            char names[80];
+            option_names(now.word ^ before.word, names, sizeof(names));
+            std::snprintf(ab_[2], sizeof(ab_[2]), "Changed: %s", names);
+        }
+        std::snprintf(ab_[3], sizeof(ab_[3]), "Frames LSFG stored itself: %u now, %u before",
+            static_cast<unsigned>(now.direct), static_cast<unsigned>(before.direct));
+    }
+
+private:
+    static void side_line(char (&out)[96], const char* const label, const AbSide& side) {
+        if (side.chain_us == 0) {
+            std::snprintf(out, sizeof(out), "%s: all %u.%02u ms (%u frames)", label, side.list_us / 1000U,
+                (side.list_us % 1000U) / 10U, static_cast<unsigned>(side.frames));
+            return;
+        }
+        std::snprintf(out, sizeof(out), "%s: Gen %u.%02u ms, all %u.%02u ms (%u frames)", label,
+            side.chain_us / 1000U, (side.chain_us % 1000U) / 10U, side.list_us / 1000U, (side.list_us % 1000U) / 10U,
+            static_cast<unsigned>(side.frames));
+    }
+
+    std::uint32_t tick_{};
+    char ab_[4][96]{};
 };
 
 class UpscaleGui : public tsl::Gui {
@@ -781,6 +890,29 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_mako_avg_us]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_chain_avg_us]),
             static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_list_avg_us]));
+        {
+            // The A/B by option: the setting now against the one before it.
+            protocol::ControlBlock current;
+            const std::uint32_t word
+                = read_block(block->control, current) ? current.optimizations : g_control.optimizations;
+            AbSide now;
+            AbSide before;
+            if (read_ab(word, now, before)) {
+                char names[200];
+                option_names(now.word ^ before.word, names, sizeof(names));
+                std::fprintf(file,
+                    "A/B by Optimisations, every real frame of each of the last two settings (checks left out):"
+                    " now 0x%04x, %u frames: LSFG chain %u us, whole list %u us, LSFG stored its frame in %u;"
+                    " before 0x%04x, %u frames: LSFG chain %u us, whole list %u us, LSFG stored its frame in %u;"
+                    " they differ in: %s\n",
+                    static_cast<unsigned>(now.word), static_cast<unsigned>(now.frames),
+                    static_cast<unsigned>(now.chain_us), static_cast<unsigned>(now.list_us),
+                    static_cast<unsigned>(now.direct), static_cast<unsigned>(before.word),
+                    static_cast<unsigned>(before.frames), static_cast<unsigned>(before.chain_us),
+                    static_cast<unsigned>(before.list_us), static_cast<unsigned>(before.direct),
+                    before.frames != 0 ? names : "(no frames before yet)");
+            }
+        }
         std::fprintf(file,
             "heap: pool %u KiB, free after build %u KiB, free now %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),

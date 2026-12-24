@@ -502,3 +502,43 @@ Cómo probarlo:
 
 La imagen propia del frame generado (3,5 MiB a 720p) sigue reservada. La
 necesitan la comprobación y el dibujo si se apaga la opción.
+
+## A/B por ajuste, contado por el plugin (23-12, después de la prueba en dock)
+
+Prueba del usuario en Burnout en dock: «Gen» da 9,6 ms con «Direct out
+641» apagada y 11,6 ms encendida, con la misma diferencia cada vez que la
+cambiaba. El volcado de las 21:47, tomado con la opción encendida, dice
+que la opción no llegó a actuar:
+
+- ventana 1920x1080 y generador 1280x720: «drawn (the generator is
+  smaller than the window: the draw scales)»;
+- la comprobación sin hacer: «not checked yet».
+
+Con el generador más pequeño que la ventana, la opción no cambia ninguna
+orden de la GPU.
+
+Para no depender de cuándo se mira el overlay, el plugin suma ahora cada
+frame real bajo cada uno de los dos últimos ajustes de Optimisations
+(contadores 91 a 95, `note_ab`). De cada ajuste lleva:
+
+- la media de la cadena («Gen») y de la lista entera («all») sobre todos
+  sus frames;
+- cuántos frames son;
+- en cuántos escribió LSFG su frame él mismo.
+
+Los frames de las comprobaciones (el A/B de renut, la de Mako y la de
+LSFG) no cuentan, porque hacen trabajo de más.
+
+Se ve arriba de la página Optimisations, en «A/B: every real frame of
+each setting». Ahí salen «Now» y «Before», la opción que cambió entre
+los dos y los frames que LSFG escribió él mismo en cada uno. El volcado
+trae la misma información en la línea «A/B by Optimisations».
+
+Cómo usarlo: quieto en un sitio, cambiar la opción, esperar unos 10
+segundos, volver a cambiarla y repetir un par de veces. Cada ajuste
+acumula sus frames aunque se alterne, así que los cambios de escena se
+reparten entre los dos.
+
+Los interruptores llevan ahora delante «Mako:» o «LSFG:». En la página
+había dos llamados «RGBA8 games», y el de Mako sí cambia el trabajo de la
+GPU en dock.
