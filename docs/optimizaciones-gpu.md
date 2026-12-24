@@ -726,7 +726,8 @@ frames reales, 9,4 de ellos con el hilo del juego parado (7,7 esperando a la
 generación), y solo 40 de 105 frames a 2 refrescos justos. El 23, antes de
 unir ningún PR, ya eran 12,1 ms de 18.
 
-Un modelo ajustado a ese volcado da, con dos huecos, de 88 a 102 frames de
-cada 105 a 2 refrescos en cuatro de los cinco ajustes, entre 54 y 60 reales
-(51 a 56 con uno) y unos 17 a 21 ms más hasta la pantalla. Es un modelo: sin
-medir en consola.
+Un modelo ajustado a ese volcado da, con dos huecos, entre 54 y 60 reales (51
+a 56 con uno) y de 16 a 22 ms más hasta la pantalla. En cuatro de los cinco
+ajustes quedan de 88 a 102 frames de cada 105 a 2 refrescos (44 a 67 con uno).
+En el quinto empeora, de 99 a 81, aunque ese no reproduce el ritmo desparejo
+del volcado. Es un modelo: sin medir en consola.
