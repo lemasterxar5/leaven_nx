@@ -628,3 +628,76 @@ lista.
 Mira «Mako» y «all» en el overlay, quieto en el mismo sitio, con esta
 versión y con la anterior (las medias son de unos 128 frames reales).
 Mako tiene que dar la misma imagen.
+
+# Un cuadro a la vez (`opt_one_frame`)
+
+Con memoria de sobra el puente tiene dos huecos: el present del juego no
+espera a la generación del frame anterior, pero entre ese present y la
+pantalla hay hasta dos frames. Con `opt_one_frame` («LSFG: One frame at a
+time» en «Optimisations») el puente se queda en un hueco aunque quepan dos.
+Viene apagada. Se puede cambiar con el juego en marcha: el puente se rehace.
+
+Medido en consola con Pokémon Espada en dock (OLED, 1785/921/1600, juego a
+30, x2, generador a 540, flujo 1/4, el jugador quieto, 0 pares tarde en los
+últimos 60 s). Es una sola medida de cada caso, con dos compilaciones de otra
+rama; la segunda es la que añadió la opción:
+
+| | Dos huecos | Un hueco |
+|---|---|---|
+| Desvío del ritmo (RMS) | 5,9 ms | 1,0 ms |
+| Del present del juego a la pantalla | 147,5 ms | 81,3 ms |
+| Mediana del «longest» de cada segundo | 52 ms | 36 ms |
+
+El coste: el present del juego espera a la generación, y sin margen de GPU se
+pierden pares. Medido en la misma partida con esta rama y el PR 1 juntos
+(Espada en dock, 1785/921/2133, flujo 1/2, en bici con turbo por el mismo
+recorrido, un volcado de cada caso):
+
+| | Dos huecos | Un hueco |
+|---|---|---|
+| Desvío del ritmo (RMS, últimos 2 s) | 4,9 ms | 0,6 ms |
+| Del present del juego a la pantalla | 133,6 ms | 110,8 ms |
+| Mediana del «longest» de cada segundo | 50 ms | 38 ms |
+| Pares tarde en 60 s, sin contar las cargas | 0 | 41 |
+| Segundos con menos de 30 reales, sin contar las cargas | 0 | 9 |
+
+Los 41 pares caen en tres tramos de 6 a 7 segundos, y el jugador notó que una
+parte del recorrido sufría. Por eso viene apagada: sirve con margen de GPU.
+Sin medir: portátil y otros juegos.
+
+# El generado ampliado una sola vez (`opt_scale_once`)
+
+Con el generador menor que la ventana, el frame generado se escribía dos veces
+a tamaño de ventana: un dibujo que lo amplía a la salida del puente y una
+copia de NVN de esa salida a la ventana. Con `opt_scale_once` («LSFG: Scale
+generated frame once» en «Optimisations», apagada por defecto) el último pase
+de LSFG guarda en una imagen por bloques del tamaño del generador, compartida
+entre NVN y deko3d, y la copia filtrada de NVN la amplía en la ventana.
+
+- Actúa en ventanas RGBA8 y RGBA8 sRGB, con el generador menor que la ventana
+  y el juego dibujándola entera. En los demás casos sigue el dibujo.
+- Dónde pone NVN cada píxel se comprueba al construir: escribe unas franjas
+  con la CPU y se buscan en memoria. Si no coincide con una sola altura de
+  bloque, se usa el dibujo y el volcado dice «refused».
+- El filtro es el de la copia de NVN: la imagen generada no es idéntica bit a
+  bit a la de antes.
+- Sin Mako no se hace la salida a tamaño de ventana. A 1080p con el generador
+  a 540, un hueco baja de unos 17 a 11 MB.
+
+Medido en consola con Pokémon Espada (dock, 1785/921/2133, generador a 540,
+flujo 1/2, en bici con turbo por el mismo recorrido, `opt_one_frame`
+encendida, la misma compilación y sesión, un volcado de cada caso):
+
+| | Apagada | Encendida |
+|---|---|---|
+| Pares tarde en 60 s, sin contar las cargas | 28 | 1 |
+| Segundos con menos de 30 reales, sin contar las cargas | 7 | 0 |
+| Lista de GPU del plugin por frame real | 7,8 ms | 5,1 ms |
+| Espera a la generación | 13,2 ms | 7,9 ms |
+| Del present del juego a la pantalla | 121,0 ms | 108,3 ms |
+
+Esas medidas son de otra rama con el mismo cambio. Esta, junto con el PR 1 y
+con las dos opciones encendidas, repite el resultado en el mismo recorrido: 1
+par tarde en 60 s sin contar las cargas, 0 segundos con menos de 30 reales,
+5,0 ms de lista de GPU y 115,3 ms del present a la pantalla. Sin medir:
+portátil y otros juegos.

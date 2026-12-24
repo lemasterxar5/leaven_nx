@@ -73,12 +73,21 @@ enum Optimization : std::uint32_t {
     // BGRX8 or BGRA8 one's through an RGBA8 view of its bytes.
     opt_mako_direct = 1U << 14U,
     opt_mako_direct_bgr = 1U << 15U,
+    // One slot in the NVN bridge even when the pool has room for two: one
+    // frame between the game's present and the screen's, a steadier pace and
+    // less delay, and the game's present waits for the generation. Off by
+    // default.
+    opt_one_frame = 1U << 16U,
+    // The generated frame stored at the generator's size and scaled to the
+    // window by one filtered NVN copy, with no draw at the window's size
+    // (docs/optimizaciones-gpu.md). Off by default.
+    opt_scale_once = 1U << 17U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_mako_direct_bgr << 1U) - 1U;
+inline constexpr std::uint32_t known_optimizations = (opt_scale_once << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {
@@ -219,6 +228,10 @@ enum StatusFlag : std::uint32_t {
     status_lsfg_output = 1U << 10U,
     status_lsfg_checked = 1U << 11U,
     status_lsfg_check_failed = 1U << 12U,
+    // opt_scale_once: NVN scaled the last generated frame shown; or the
+    // bridge could not make its image (NVN lays it out in another way).
+    status_scaled_output = 1U << 13U,
+    status_scaled_refused = 1U << 14U,
 };
 
 // Written by the runtime, read by the overlay.

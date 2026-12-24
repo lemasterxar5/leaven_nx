@@ -3,6 +3,8 @@
 
 #include "nvn_bridge.hpp"
 
+#include <lsfg/common/block_linear.hpp>
+
 #include <cstdlib>
 #include <cstring>
 
@@ -20,6 +22,8 @@ constexpr std::uint32_t texture_alignment = 0x10000;
 constexpr std::uint32_t stride_alignment = 0x100;
 constexpr std::uint32_t command_memory = 0x10000;
 constexpr std::uint32_t control_memory = 0x4000;
+constexpr int copy_linear_filter = 1;
+constexpr int barrier_invalidate_texture = 0x10;
 
 struct CopyRegion {
     int x;
@@ -52,6 +56,9 @@ using CmdBegin = void (*)(void*);
 using CmdEnd = std::uint64_t (*)(void*);
 using CmdCopy = void (*)(void*, const void*, const void*, const CopyRegion*, const void*, const void*,
     const CopyRegion*, int);
+using CmdBarrier = void (*)(void*, int);
+using TexBuilderStorageSize = std::size_t (*)(const void*);
+using TexWriteTexels = void (*)(const void*, const void*, const CopyRegion*, const void*);
 using SyncInitialize = int (*)(void*, nvn::Device*);
 using SyncFinalize = void (*)(void*);
 
@@ -139,6 +146,14 @@ void NvnBridge::destroy() noexcept {
             drop(output);
         }
     }
+    for (Shared& image : scaled_) {
+        drop(image);
+    }
+    scaled_ready_ = false;
+    scaled_shown_ = {};
+    scaled_width_ = 0;
+    scaled_height_ = 0;
+    scaled_commands_ = {};
     for (std::uint32_t slot = 0; slot < max_slots; ++slot) {
         if (sync_ready_[slot]) {
             fn<SyncFinalize>(procs_.sync_finalize)(syncs_[slot].bytes.data());
@@ -204,15 +219,23 @@ bool NvnBridge::init_like_output(DkImageLayout& layout, DkImage& image, const Dk
     return true;
 }
 
-std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs) noexcept {
+std::size_t NvnBridge::scaled_bytes(const std::uint32_t width, const std::uint32_t height) noexcept {
+    // The tallest blocks take the most.
+    return width == 0 || height == 0 ? 0U : align_up(block_linear::size(width * 4U, height, 16), texture_alignment);
+}
+
+std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs,
+    const std::uint32_t scaled_width, const std::uint32_t scaled_height) noexcept {
     const std::uint32_t stride = align_up(std::uint64_t{width} * 4U, stride_alignment);
     const std::uint32_t image_size = align_up(std::uint64_t{stride} * height, texture_alignment);
-    return std::size_t{image_size} * (1U + outputs) + command_memory + control_memory;
+    const std::size_t scaled = scaled_bytes(scaled_width, scaled_height);
+    return std::size_t{image_size} * images_per_slot(outputs, scaled != 0) + scaled + command_memory + control_memory;
 }
 
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
     const nvn::Texture* const* const window_textures, const std::uint32_t texture_count, const CropRect crop,
-    const char*& why, const std::uint32_t format, const std::uint32_t outputs, const std::uint32_t slots) noexcept {
+    const char*& why, const std::uint32_t format, const std::uint32_t outputs, const std::uint32_t slots,
+    const std::uint32_t scaled_width, const std::uint32_t scaled_height) noexcept {
     destroy();
     if (outputs == 0 || outputs > max_outputs) {
         why = "unexpected output count";
@@ -223,6 +246,8 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         return false;
     }
     output_count_ = outputs;
+    scaled_refused_ = false;
+    first_output_ = images_per_slot(outputs, scaled_bytes(scaled_width, scaled_height) != 0) == outputs ? 1U : 0U;
     slots_ = slots;
     format_ = format != 0 ? format : nvn_format_rgba8;
     if (!procs.complete()) {
@@ -250,15 +275,21 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     const std::uint32_t image_size = align_up(std::uint64_t{stride_} * height, texture_alignment);
     command_bytes_ = command_memory * slots_;
     control_bytes_ = control_memory * slots_;
-    const std::uint32_t per_slot = 1U + output_count_;
+    const std::uint32_t per_slot = 1U + output_count_ - first_output_;
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
         captures_[slot].offset = command_bytes_ + slot * per_slot * image_size;
-        for (std::uint32_t index = 0; index < output_count_; ++index) {
-            outputs_[slot][index].offset = command_bytes_ + (slot * per_slot + 1U + index) * image_size;
+        for (std::uint32_t index = first_output_; index < output_count_; ++index) {
+            outputs_[slot][index].offset = command_bytes_ + (slot * per_slot + 1U + index - first_output_) * image_size;
         }
     }
-    storage_size_ = align_up(
-        std::uint64_t{command_bytes_} + std::uint64_t{image_size} * per_slot * slots_, pool_alignment);
+    scaled_width_ = scaled_width;
+    scaled_height_ = scaled_height;
+    const std::uint64_t images_end = std::uint64_t{command_bytes_} + std::uint64_t{image_size} * per_slot * slots_;
+    const std::size_t scaled_size = scaled_bytes(scaled_width, scaled_height);
+    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        scaled_[slot].offset = static_cast<std::uint32_t>(images_end + slot * scaled_size);
+    }
+    storage_size_ = align_up(images_end + std::uint64_t{scaled_size} * slots_, pool_alignment);
     storage_ = std::aligned_alloc(texture_alignment, storage_size_);
     control_ = std::aligned_alloc(16, control_bytes_);
     if (storage_ == nullptr || control_ == nullptr) {
@@ -342,7 +373,7 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
             destroy();
             return false;
         }
-        for (std::uint32_t index = 0; index < output_count_; ++index) {
+        for (std::uint32_t index = first_output_; index < output_count_; ++index) {
             if (!make(outputs_[slot][index])) {
                 why = "NVN refused an output image";
                 destroy();
@@ -356,6 +387,13 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
             return false;
         }
     }
+    if (scaled_size != 0 && !make_scaled()) {
+        why = "NVN lays the scaled image out in another way";
+        scaled_refused_ = true;
+        destroy();
+        return false;
+    }
+    scaled_ready_ = scaled_size != 0;
     if (!record()) {
         why = "the bridge's copies could not be recorded";
         destroy();
@@ -363,6 +401,100 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     }
     valid_ = true;
     return true;
+}
+
+bool NvnBridge::make_scaled() noexcept {
+    if (procs_.texture_builder_get_storage_size == nullptr || procs_.texture_write_texels == nullptr) {
+        return false;
+    }
+    const std::uint32_t row_bytes = scaled_width_ * 4U;
+    const std::size_t room = scaled_bytes(scaled_width_, scaled_height_);
+    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        NvnObject builder;
+        void* const tb = builder.bytes.data();
+        fn<TexBuilderDefaults>(procs_.texture_builder_set_defaults)(tb);
+        fn<TexBuilderDevice>(procs_.texture_builder_set_device)(tb, procs_.device);
+        fn<TexBuilderInt>(procs_.texture_builder_set_target)(tb, texture_target_2d);
+        fn<TexBuilderInt>(procs_.texture_builder_set_format)(tb, static_cast<int>(format_));
+        fn<TexBuilderSize2D>(procs_.texture_builder_set_size_2d)(tb, static_cast<int>(scaled_width_),
+            static_cast<int>(scaled_height_));
+        if (fn<TexBuilderStorageSize>(procs_.texture_builder_get_storage_size)(tb) > room) {
+            return false;
+        }
+        fn<TexBuilderStorage>(procs_.texture_builder_set_storage)(tb, pool_.bytes.data(),
+            static_cast<std::ptrdiff_t>(scaled_[slot].offset));
+        scaled_[slot].nvn_ready = fn<TexInitialize>(procs_.texture_initialize)(scaled_[slot].texture.bytes.data(), tb) != 0;
+        if (!scaled_[slot].nvn_ready) {
+            return false;
+        }
+    }
+    // Where NVN puts each texel, seen rather than assumed: strips of texels
+    // that all differ, written by NVN's CPU copy, looked for in memory (CPU
+    // uncached) with every block height until one holds them all.
+    constexpr std::uint32_t strip = 8;
+    auto* const texels = static_cast<std::uint32_t*>(std::malloc(std::size_t{row_bytes} * strip));
+    if (texels == nullptr) {
+        return false;
+    }
+    const auto mark = [](const std::uint32_t x, const std::uint32_t y) noexcept {
+        return 0x80000000U | (y << 16U) | x;
+    };
+    std::uint32_t possible = 0x1F;  // bit n: blocks of 1 << n GOBs
+    for (std::uint32_t y = 0; y + strip <= scaled_height_ && possible != 0; y += strip * 7U) {
+        for (std::uint32_t row = 0; row < strip; ++row) {
+            for (std::uint32_t x = 0; x < scaled_width_; ++x) {
+                texels[row * scaled_width_ + x] = mark(x, y + row);
+            }
+        }
+        const CopyRegion region{0, static_cast<int>(y), 0, static_cast<int>(scaled_width_), static_cast<int>(strip), 1};
+        fn<TexWriteTexels>(procs_.texture_write_texels)(scaled_[0].texture.bytes.data(), nullptr, &region, texels);
+        __asm__ volatile("dsb ish" ::: "memory");
+        const auto* const image = static_cast<const std::uint8_t*>(storage_) + scaled_[0].offset;
+        for (std::uint32_t shift = 0; shift < 5; ++shift) {
+            for (std::uint32_t row = 0; row < strip && (possible & (1U << shift)) != 0; ++row) {
+                for (std::uint32_t x = 0; x < scaled_width_; ++x) {
+                    const std::size_t at = block_linear::offset(x * 4U, y + row, row_bytes, 1U << shift);
+                    if (*reinterpret_cast<const volatile std::uint32_t*>(image + at) != mark(x, y + row)) {
+                        possible &= ~(1U << shift);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    std::free(texels);
+    // One height, and only one: the image is tall enough to tell them apart.
+    if (possible == 0 || (possible & (possible - 1U)) != 0) {
+        return false;
+    }
+    const auto shift = static_cast<std::uint32_t>(__builtin_ctz(possible));
+    scaled_gobs_ = 1U << shift;
+    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        DkImageLayoutMaker maker;
+        dkImageLayoutMakerDefaults(&maker, dk_);
+        maker.flags = DkImageFlags_BlockLinear | DkImageFlags_CustomTileSize | DkImageFlags_UsageLoadStore;
+        // The window's bytes, whatever its format makes of them (sRGB).
+        maker.format = DkImageFormat_RGBA8_Unorm;
+        maker.dimensions[0] = scaled_width_;
+        maker.dimensions[1] = scaled_height_;
+        maker.tileSize = static_cast<DkTileSize>(DkTileSize_OneGob + shift);
+        dkImageLayoutInitialize(&scaled_[slot].layout, &maker);
+        if (dkImageLayoutGetSize(&scaled_[slot].layout) > room) {
+            return false;
+        }
+        dkImageInitialize(&scaled_[slot].image, &scaled_[slot].layout, dk_memory_, scaled_[slot].offset);
+    }
+    return true;
+}
+
+std::uint32_t NvnBridge::scaled_texel(const std::uint32_t slot, const std::uint32_t x, const std::uint32_t y) const noexcept {
+    if (storage_ == nullptr || x >= width_ || y >= height_) {
+        return 0;
+    }
+    const std::size_t at = block_linear::offset(
+        x * scaled_width_ / width_ * 4U, y * scaled_height_ / height_, scaled_width_ * 4U, scaled_gobs_);
+    return *reinterpret_cast<const volatile std::uint32_t*>(
+        static_cast<const std::uint8_t*>(storage_) + scaled_[slot].offset + at);
 }
 
 namespace {
@@ -441,7 +573,7 @@ bool NvnBridge::record() noexcept {
             copy(commands, captures_[slot].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr,
                 &whole, 0);
             restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
-            for (std::uint32_t output = 0; output < output_count_; ++output) {
+            for (std::uint32_t output = first_output_; output < output_count_; ++output) {
                 fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
                 // Unfiltered, as the capture is copied (the same size needs
                 // no filter): the filtered copy out of a pitch-linear image
@@ -449,6 +581,17 @@ bool NvnBridge::record() noexcept {
                 copy(commands, outputs_[slot][output].texture.bytes.data(), nullptr, &out_region, window_[texture],
                     nullptr, &out_region, 0);
                 present_commands_[slot][output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            }
+            if (scaled_ready_) {
+                const CopyRegion from{0, 0, 0, static_cast<int>(scaled_width_), static_cast<int>(scaled_height_), 1};
+                fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+                // Written by deko3d: nothing of the last frame's texels.
+                if (procs_.command_buffer_barrier != nullptr) {
+                    fn<CmdBarrier>(procs_.command_buffer_barrier)(commands, barrier_invalidate_texture);
+                }
+                copy(commands, scaled_[slot].texture.bytes.data(), nullptr, &from, window_[texture], nullptr,
+                    &texture_whole, copy_linear_filter);
+                scaled_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             }
         }
     }
