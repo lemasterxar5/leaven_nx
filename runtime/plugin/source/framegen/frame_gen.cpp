@@ -512,6 +512,14 @@ void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
     case Before::tables:
         dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Descriptors);
         break;
+    case Before::compute:
+        // A dispatch wrote the input, as one wave writes what the next reads:
+        // the same wait as between waves (the 3D engine's WaitForIdle, which
+        // the waves rely on for compute), not the host's (DkBarrier_Full's
+        // SetReference and the stop of the command prefetch). The texture
+        // cache as above: nothing sampled the input in this submission.
+        dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Descriptors);
+        break;
     case Before::check:
         dkCmdBufBarrier(commands, DkBarrier_Full,
             DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors | DkInvalidateFlags_L2Cache);

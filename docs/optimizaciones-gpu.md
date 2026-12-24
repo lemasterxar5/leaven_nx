@@ -502,3 +502,129 @@ Cómo probarlo:
 
 La imagen propia del frame generado (3,5 MiB a 720p) sigue reservada. La
 necesitan la comprobación y el dibujo si se apaga la opción.
+
+# Sexta ronda: Mako con menos trabajo por grupo, y tres de LSFG (24-12)
+
+Se pidieron 20 de LSFG y 20 de Mako, idénticas píxel a píxel. Salen 13 de
+Mako y 3 de LSFG. Las de LSFG ahorran microsegundos: en la cadena no queda
+nada grande que quitar sin tocar los shaders de Lossless (ver las
+descartadas).
+
+## Cómo se comprobó que Mako da los mismos bits
+
+- Un intérprete del código final de uam (el IR de nouveau después de
+  todas sus pasadas, con `UAM_DEBUG=64`) ejecuta el shader de antes y el
+  nuevo invocación por invocación. Modela la memoria compartida, la
+  barrera, el voto del warp y las lecturas de textura: filtro bilineal con
+  8 bits de fracción, `texelFetch` como byte/255 y 0 fuera de la imagen.
+- Se validó contra una versión en C++ de la misma matemática: solo
+  difieren los redondeos de las sumas fusionadas, como mucho 9,4e-05.
+- 16 casos: 720p, 900p, 540p y 768p a 1080p; 1080p 1:1; recorte dentro de
+  una textura mayor; reducción 1080p a 720p; tamaños impares; x6;
+  diminuto; 2x2 a 17x13; 1x1 a 9x9; recorte desplazado con umbral plano
+  alto; reducción 4:1; ancho 2047; ancho 2100 (más allá de la tabla).
+- Cada caso con fuente de alfa variable y opaca, y con dos respuestas del
+  voto del warp: siempre falso, y el voto exacto de cada warp de 32.
+- Se comparan los bits de cada float guardado (también +0 y −0), los bytes
+  RGBA8, cuántas veces se escribe cada pixel y, por pixel, las coordenadas
+  de las 8 muestras filtradas.
+- Resultado: los 64 recorridos, idénticos.
+- El binario que sale de la compilación del proyecto es, byte a byte, el
+  comprobado.
+
+## Mako: 13 optimizaciones
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 1 | El CPU calcula, para cada columna y cada fila de grupos, el primer texel del tile y cuántos texels abarca (uniform binding 1, 16 bytes por entrada). Se sube solo cuando cambian los parámetros, junto con ellos | El preámbulo baja de 104 a 38 instrucciones de warp por grupo |
+| 2 | El tile guarda cada texel ya limitado al recorte: los 4 texels de un pixel son siempre el suyo, el siguiente, el de debajo y el de al lado de ese | Sin clamps ni índices por pixel en el camino del tile |
+| 3 | Texel base y fracción por columna y por fila, una vez por grupo | Antes, cada pixel los calculaba para los dos ejes |
+| 4 | Posición en el tile por columna y por fila, las filas ya multiplicadas por 12 | Una suma por pixel |
+| 5 | Coordenadas de las 8 muestras filtradas (clamp y escala) por columna y por fila | 6 lecturas de memoria compartida en vez de unas 28 operaciones por pixel |
+| 6 | La mezcla bilineal contra el ringing y la atenuación de la ganancia solo donde `ringingRisk` es mayor que 0 (`mix(x, y, 0)` es x y `mix(1, 0,55, 0)` es 1) | Unas 25 operaciones por pixel donde no hay contraste |
+| 7 | Sin clamp del alfa guardado: está entre los alfas de dos texels (las fuentes son RGBA8, BGRX8 o BGRA8 unorm) y la salida rgba8 lo limita igual | 1 o 2 operaciones por pixel |
+| 8 | Las columnas y las filas las calculan 16 invocaciones de un solo warp, sin ramas | Sin divergencia ni un segundo warp ocupado |
+| 9 | Sin sumar `out_origin` a cada escritura (siempre es 0) | 2 sumas por pixel |
+| 10 | Tile por canal (5 arrays de float en vez de un vec4 por texel): menos conflictos de bancos en la memoria compartida | Ciclos de memoria compartida por grupo: 156→106 (720p a 1080p), 188→136 (900p), 152→104 (540p) |
+| 11 | Las coordenadas de lectura de un pixel que no cabe en el tile, solo en ese pixel | Ninguna en el camino del tile |
+| 12 | Si todos los pixels de un warp tienen sus 4 alfas iguales (voto del warp, así el warp sigue un solo camino), no se suman los alfas: `clamp(x, m, m)` es m sea cual sea x | Unas 16 operaciones por pixel; registros de 55 a 54 |
+| 13 | La rama del umbral plano usa la fracción por columna y por fila | Sin recalcularla |
+
+Totales del intérprete, de antes a ahora:
+
+| Caso | Instrucciones por pixel | Instrucciones de warp por grupo, alfa variable | Por grupo, opaca |
+|---|---|---|---|
+| 720p a 1080p | 389,9 → 304,6 (−21,9 %) | 950 → 780 (−17,9 %) | 934 → 750 (−19,7 %) |
+| 900p a 1080p | 347,6 → 276,0 (−20,6 %) | 940 → 796 (−15,3 %) | 935 → 770 (−17,6 %) |
+| 540p a 1080p | 372,5 → 286,6 (−23,1 %) | 903 → 730 (−19,2 %) | 876 → 693 (−20,9 %) |
+| 768p a 1080p | 322,1 → 256,6 (−20,3 %) | 884 → 746 (−15,6 %) | 879 → 723 (−17,7 %) |
+| 1080p 1:1 | 404,4 → 319,3 (−21,0 %) | 1030 → 859 (−16,6 %) | 1009 → 826 (−18,2 %) |
+| Reducción 4:1 | 420,4 → 363,4 (−13,6 %) | 1101 → 980 (−11,0 %) | 1084 → 946 (−12,7 %) |
+
+En la reducción 4:1 gana menos porque muchos pixels no caben en el tile y
+leen sus texels ellos mismos (como antes).
+
+Coste: 4 KiB más de uniformes (la tabla) y 256 bytes más de memoria
+compartida por grupo (3584 B). La ocupación sigue en 18 grupos por SM,
+porque la limitan los registros. El binario pasa de 6656 a 7168 bytes. Se
+leen un 0,3 % más de texels, porque el tile se llena entero con los
+bordes repetidos.
+
+Lo que eso es en tiempo no está medido en la consola. Si a Mako lo limita
+la emisión de instrucciones, sería del orden de un 15-20 % menos (en
+Burnout en dock, 1600x900 a 1080p, Mako medía unos 7,5 ms).
+
+## La emisión doble del compilador de Mako
+
+Mako se compila con el uam 1.1.0 de devkitPro, que emite parejas de
+instrucciones en el mismo ciclo. El fork de uam que compila la cadena de
+LSFG (c0d76aa) añadió dos comprobaciones a esas parejas (8124659) y al
+día siguiente quitó la emisión doble. Así que se compiló Mako con un uam
+1.1.0 que informa de cada pareja que emite:
+
+- El binario de antes tiene 22 parejas. En 6, la segunda instrucción
+  escribe un registro que lee la primera. El nuevo tiene 40 y 16.
+- En todas esas, la segunda es una lectura de textura o una conversión.
+  Escribe su resultado muchos ciclos después de emitirse, cuando la
+  primera (una ALU de latencia fija) ya leyó sus operandos. Es el mismo
+  tipo de pareja que lleva el binario que ya funciona en la consola.
+- Ninguna pareja, en ninguno de los dos, lee dos constantes (la otra
+  comprobación del fork).
+
+## LSFG: 3 optimizaciones
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 1 | Una marca de tiempo menos: justo después de la del inicio de la lista se escribía otra en el mismo punto (el inicio de Mako con Mako, el de la cadena sin Mako). Ahora se lee la del inicio de la lista | 1 escritura de informe por frame |
+| 2 | Con «Direct out 641» actuando y nada detrás de la cadena (ni dibujo ni copia de la imagen de Mako), la cadena no lleva barrera propia: la última de la lista ya espera a todo, y su marca es el final de la cadena | 1 espera de GPU libre por frame generado en ese modo |
+| 3 | Con Mako escribiendo en la entrada del generador, la cadena empieza con la espera de entre olas (el `WaitForIdle` del 3D, la misma que separa sus olas) y no con la del host (`SetReference` de `DkBarrier_Full` y el corte de la precarga de comandos) | 1 espera del host y 1 corte de la precarga por frame |
+
+Por qué son idénticas: ninguna cambia un dato ni el orden de una lectura
+respecto a su escritura. La 2 deja la espera a la barrera final, que ya
+estaba. La 3 usa entre Mako y la cadena la misma espera que la cadena usa
+entre dos dispatches de compute, y la caché de texturas no puede tener la
+entrada vieja porque nada la muestreó en ese envío.
+
+Cambio en las medidas: «Mako» va ahora de la marca del inicio de la lista
+a la del final de Mako, y «Gen» sin Mako desde la del inicio de la lista.
+Con «Direct out 641» actuando, «Gen» termina en la marca del final de la
+lista.
+
+## Estudiadas y descartadas
+
+| Idea | Por qué no |
+|---|---|
+| Emisión doble en los shaders de LSFG (con las comprobaciones de 8124659) | El autor del fork la quitó un día después de añadirlas. Sin saber por qué, no se puede probar que da los mismos valores en la consola, y obliga a preparar de nuevo |
+| `textureSize` como constante en los 25 shaders de LSFG | Mismos enteros, pero hay que cambiar la traducción, la versión de la caché y volver a preparar, para quitar una consulta de textura por dispatch: del orden de 10 µs por frame |
+| Liberar la imagen propia del frame generado con «Direct out 641» (3,5 MiB a 720p) | La necesitan la comprobación y el dibujo si se apaga la opción; el direct out se queda como está |
+| Tabla de columnas y filas de Mako calculada en la GPU una sola vez (un pase cuando cambian los parámetros) | Ahorraría unas 40 de unas 750 instrucciones de warp por grupo (un 5 %). Las lecturas de un storage buffer salen escalares y con direcciones de 64 bits, y hace falta otro pase, otro buffer y otra barrera. Es la siguiente candidata |
+| Luma calculada en el pixel en vez de leída del tile | 12 operaciones por pixel a cambio de 4 lecturas de memoria compartida |
+| Llenado del tile desenrollado | Medido: 779 instrucciones de warp por grupo contra 750 |
+| Saltar la suma del alfa sin voto del warp | Sube los registros a 84: de 36 a 23 warps por SM |
+| Columnas en un warp y filas en otro | 200 instrucciones de warp por grupo contra 58: se comía el ahorro |
+
+## Cómo medirlo
+
+Mira «Mako» y «all» en el overlay, quieto en el mismo sitio, con esta
+versión y con la anterior (las medias son de unos 128 frames reales).
+Mako tiene que dar la misma imagen.
