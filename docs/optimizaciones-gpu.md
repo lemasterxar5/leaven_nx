@@ -539,6 +539,17 @@ segundos, volver a cambiarla y repetir un par de veces. Cada ajuste
 acumula sus frames aunque se alterne, así que los cambios de escena se
 reparten entre los dos.
 
+La cuenta empieza en el cambio que trae un ajuste que no estaba en
+ninguno de los dos lados. En ese momento el ajuste anterior conserva su
+nombre pero vuelve a cero, así que lo jugado antes, en otros sitios, no
+entra en ninguna media. Hasta volver a él, la página dice «Before: none
+yet, switch it back».
+
+Debajo de los interruptores de Mako y de LSFG, «Here now:» dice qué hace
+cada opción en esta ventana y, si no actúa, por qué. En dock, con el
+generador a 720p y la ventana a 1080p, la de LSFG dice «does nothing,
+the draw scales», con los dos tamaños debajo.
+
 Los interruptores llevan ahora delante «Mako:» o «LSFG:». En la página
 había dos llamados «RGBA8 games», y el de Mako sí cambia el trabajo de la
 GPU en dock.

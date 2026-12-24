@@ -1437,9 +1437,11 @@ float g_list_avg_us{};
 // each of the last two optimisation words, its GPU times summed whole. An
 // option switched back and forth in one spot is compared over all the
 // frames of each setting, not over the last 128 (which a change of scene,
-// or a look at the overlay soon after the switch, moves). The frames whose
-// generated frame LSFG stored itself are counted as well: an option that
-// changes nothing on this window leaves both sides the same there.
+// or a look at the overlay soon after the switch, moves). A word new to
+// both starts both again, so the play before that switch, elsewhere, is in
+// neither mean. The frames whose generated frame LSFG stored itself are
+// counted as well: an option that changes nothing on this window leaves
+// both sides the same there.
 struct AbSide {
     std::uint32_t word{~0U};
     std::uint64_t chain_us{};
@@ -1456,9 +1458,13 @@ void note_ab(const std::uint32_t optimizations, const std::uint64_t chain_ns, co
     const bool lsfg_direct) noexcept {
     const std::uint32_t word = optimizations & 0xFFFFU;
     std::uint32_t side = g_ab[0].word == word ? 0U : g_ab[1].word == word ? 1U : 2U;
-    // A third word takes the side not used last.
+    // A word new to both takes the side not used last; the side it follows
+    // keeps its word and starts again with no frames.
     if (side == 2U) {
         side = 1U - g_ab_last;
+        const std::uint32_t kept = g_ab[g_ab_last].word;
+        g_ab[g_ab_last] = AbSide{};
+        g_ab[g_ab_last].word = kept;
         g_ab[side] = AbSide{};
         g_ab[side].word = word;
     }

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -406,10 +407,21 @@ inline bool read_ab(const std::uint32_t current, AbSide& now, AbSide& before) {
             (counters[protocol::diag_ab_frames] >> shift) & 0xFFFFU,
             (counters[protocol::diag_ab_direct] >> shift) & 0xFFFFU};
     }
-    const std::size_t at = sides[1].frames != 0 && sides[1].word == (current & 0xFFFFU) ? 1U : 0U;
+    // The setting now: the side with its word and some frames (a side with
+    // none may hold any word: 0xFFFF before the first).
+    const std::uint32_t want = current & 0xFFFFU;
+    std::size_t at = 2U;
+    for (std::size_t index = 0; index < 2U; ++index) {
+        if (sides[index].frames != 0 && sides[index].word == want) {
+            at = index;
+        }
+    }
+    if (at == 2U) {
+        return false;
+    }
     now = sides[at];
     before = sides[1U - at];
-    return now.frames != 0;
+    return true;
 }
 
 // ---- pages ----------------------------------------------------------------
@@ -420,7 +432,8 @@ public:
         auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Optimisations");
         auto* const list = new tsl::elm::List();
         // Switch an option and back, in one spot: both settings, each over
-        // all of its frames (the plugin's sums, not the last 128).
+        // all of its frames since the switch (the plugin's sums, not the
+        // last 128).
         list->addItem(new tsl::elm::CategoryHeader("A/B: every real frame of each setting"));
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
             for (std::size_t line = 0; line < 4U; ++line) {
@@ -444,10 +457,19 @@ public:
         for (const OptionEntry& entry : mako_options) {
             add(entry);
         }
+        // What Mako's store does on this window now, and why it copies.
+        list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+            renderer->drawString(mako_now_, false, x, y + 18, 16, renderer->a(0xFFFF));
+        }), 28);
         list->addItem(new tsl::elm::CategoryHeader("LSFG writes its frame itself (no draw, same size)"));
         for (const OptionEntry& entry : lsfg_options) {
             add(entry);
         }
+        // What LSFG's store does on this window now, and why it draws.
+        list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+            renderer->drawString(lsfg_now_[0], false, x, y + 18, 16, renderer->a(0xFFFF));
+            renderer->drawString(lsfg_now_[1], false, x, y + 39, 16, renderer->a(0xFFFF));
+        }), 48);
         frame->setContent(list);
         return frame;
     }
@@ -456,41 +478,104 @@ public:
         if (tick_++ % 15 != 0) {
             return;
         }
+        ab_lines();
+        now_lines();
+    }
+
+private:
+    void ab_lines() {
         AbSide now;
         AbSide before;
+        ab_[1][0] = ab_[2][0] = ab_[3][0] = '\0';
         if (!read_ab(g_control.optimizations, now, before)) {
-            std::snprintf(ab_[0], sizeof(ab_[0]), "No frames counted yet");
-            ab_[1][0] = ab_[2][0] = ab_[3][0] = '\0';
+            std::snprintf(ab_[0], sizeof(ab_[0]), "No frames of this setting yet");
             return;
         }
         side_line(ab_[0], "Now", now);
         if (before.frames == 0) {
-            std::snprintf(ab_[1], sizeof(ab_[1]), "Before: switch an option, then read both");
-            ab_[2][0] = '\0';
+            std::snprintf(ab_[1], sizeof(ab_[1]), "Before: none yet, switch it back");
         } else {
             side_line(ab_[1], "Before", before);
-            char names[80];
-            option_names(now.word ^ before.word, names, sizeof(names));
-            std::snprintf(ab_[2], sizeof(ab_[2]), "Changed: %s", names);
+            const std::uint32_t changed = now.word ^ before.word;
+            if (std::popcount(changed) == 1) {
+                char name[64];
+                option_names(changed, name, sizeof(name));
+                std::snprintf(ab_[2], sizeof(ab_[2]), "Changed: %s", name);
+            } else {
+                std::snprintf(ab_[2], sizeof(ab_[2]), "Changed: %d options (the dump names them)",
+                    std::popcount(changed));
+            }
         }
-        std::snprintf(ab_[3], sizeof(ab_[3]), "Frames LSFG stored itself: %u now, %u before",
+        std::snprintf(ab_[3], sizeof(ab_[3]), "LSFG stored its frame: %u now, %u before",
             static_cast<unsigned>(now.direct), static_cast<unsigned>(before.direct));
     }
 
-private:
+    // What the options of Mako and LSFG do on this window now (the dump's
+    // "upscaler:" and "generated frame's output:" lines, shorter).
+    void now_lines() {
+        mako_now_[0] = lsfg_now_[0][0] = lsfg_now_[1][0] = '\0';
+        protocol::StatusBlock status;
+        if (!read_status(status)) {
+            return;
+        }
+        const std::uint32_t opts = g_control.optimizations;
+        const bool rgba8 = status.swapchain_format == 0U || status.swapchain_format == 37U;
+        const bool bgr = status.swapchain_format == 154U || status.swapchain_format == 155U;
+        const auto mako_bit = static_cast<std::uint32_t>(bgr ? protocol::opt_mako_direct_bgr : protocol::opt_mako_direct);
+        const char* const mako = (status.flags & protocol::status_upscale_active) == 0 ? "Mako is not active"
+            : (status.flags & protocol::status_mako_output) != 0 ? (bgr ? "Mako stores it (B-G-R view)" : "Mako stores it (no copy)")
+            : !rgba8 && !bgr                                            ? "copied (window format)"
+            : (opts & mako_bit) == 0                                    ? "copied (option off)"
+            : (status.flags & protocol::status_mako_check_failed) != 0 ? "copied (its store differed)"
+                                                                        : "copied (not checked yet)";
+        std::snprintf(mako_now_, sizeof(mako_now_), "Here now: %s", mako);
+
+        const bool same_size = status.generator_width == status.swapchain_width
+            && status.generator_height == status.swapchain_height;
+        const bool whole = (status.flags & protocol::status_upscale_active) != 0
+            || (status.render_width == status.swapchain_width && status.render_height == status.swapchain_height);
+        char (&first)[64] = lsfg_now_[0];
+        char (&second)[64] = lsfg_now_[1];
+        if (status.active_mode == protocol::GenerationMode::off) {
+            std::snprintf(first, sizeof(first), "Here now: no generation");
+        } else if ((status.flags & protocol::status_lsfg_output) != 0) {
+            std::snprintf(first, sizeof(first), "Here now: LSFG stores it (no draw)");
+        } else if (!rgba8) {
+            std::snprintf(first, sizeof(first), "Here now: does nothing, window not RGBA8");
+        } else if (!same_size) {
+            std::snprintf(first, sizeof(first), "Here now: does nothing, the draw scales");
+            std::snprintf(second, sizeof(second), "generator %ux%u, window %ux%u",
+                static_cast<unsigned>(status.generator_width), static_cast<unsigned>(status.generator_height),
+                static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height));
+        } else if (!whole) {
+            std::snprintf(first, sizeof(first), "Here now: does nothing, the draw scales");
+            std::snprintf(second, sizeof(second), "the game draws %ux%u of %ux%u",
+                static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
+                static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height));
+        } else if ((opts & static_cast<std::uint32_t>(protocol::opt_direct_out)) == 0) {
+            std::snprintf(first, sizeof(first), "Here now: drawn (option off)");
+        } else if ((status.flags & protocol::status_lsfg_check_failed) != 0) {
+            std::snprintf(first, sizeof(first), "Here now: drawn (its store differed)");
+        } else {
+            std::snprintf(first, sizeof(first), "Here now: drawn (not checked yet)");
+        }
+    }
+
     static void side_line(char (&out)[96], const char* const label, const AbSide& side) {
         if (side.chain_us == 0) {
             std::snprintf(out, sizeof(out), "%s: all %u.%02u ms (%u frames)", label, side.list_us / 1000U,
                 (side.list_us % 1000U) / 10U, static_cast<unsigned>(side.frames));
             return;
         }
-        std::snprintf(out, sizeof(out), "%s: Gen %u.%02u ms, all %u.%02u ms (%u frames)", label,
-            side.chain_us / 1000U, (side.chain_us % 1000U) / 10U, side.list_us / 1000U, (side.list_us % 1000U) / 10U,
+        std::snprintf(out, sizeof(out), "%s: Gen %u.%02u, all %u.%02u ms (%u frames)", label, side.chain_us / 1000U,
+            (side.chain_us % 1000U) / 10U, side.list_us / 1000U, (side.list_us % 1000U) / 10U,
             static_cast<unsigned>(side.frames));
     }
 
     std::uint32_t tick_{};
     char ab_[4][96]{};
+    char mako_now_[64]{};
+    char lsfg_now_[2][64]{};
 };
 
 class UpscaleGui : public tsl::Gui {
@@ -911,6 +996,8 @@ inline void write_dump(const bool game_running, const std::uint64_t title_id, co
                     static_cast<unsigned>(before.frames), static_cast<unsigned>(before.chain_us),
                     static_cast<unsigned>(before.list_us), static_cast<unsigned>(before.direct),
                     before.frames != 0 ? names : "(no frames before yet)");
+            } else {
+                std::fprintf(file, "A/B by Optimisations: no frames of the setting now yet\n");
             }
         }
         std::fprintf(file,
