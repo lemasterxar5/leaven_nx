@@ -359,9 +359,6 @@ public:
         // (the dump's "generated frame's output:" line). Off: always the draw.
         static constexpr Entry lsfg_entries[] = {
             {"LSFG: RGBA8 games (Direct out 641)", protocol::opt_direct_out},
-            // The generator smaller than the window: its frame scaled once,
-            // by NVN's copy into the window, with no draw before it.
-            {"LSFG: Scale generated frame once", protocol::opt_scale_once},
         };
         const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
@@ -384,6 +381,12 @@ public:
         for (const Entry& entry : lsfg_entries) {
             add(entry);
         }
+        // The generator smaller than the window: its frame scaled once, by
+        // NVN's copy into the window, with no draw before it. The filter is
+        // NVN's, not the draw's: the generated frame is not the same bit for
+        // bit, and the header says so.
+        list->addItem(new tsl::elm::CategoryHeader("Less GPU and memory (changes pixels slightly)"));
+        add(Entry{"LSFG: Scale generated frame once", protocol::opt_scale_once});
         // One slot in the bridge instead of two: a steadier pace and less
         // delay; without GPU time to spare the game's present waits more.
         list->addItem(new tsl::elm::CategoryHeader("Steadier pace, less delay (needs GPU to spare)"));
