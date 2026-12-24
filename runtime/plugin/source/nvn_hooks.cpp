@@ -19,6 +19,7 @@
 
 #include <switch.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <atomic>
@@ -299,6 +300,11 @@ void window_builder_set_textures(
             used_count = static_cast<int>(own_count);
             const Observe observe;
             for (std::uint32_t index = 0; index < own_count; ++index) {
+                // The game's own among them (a shared window) are known.
+                if (std::find(textures, textures + count, own[index]) != textures + count
+                    && observe->textures.find(handle_of(own[index])) != nullptr) {
+                    continue;
+                }
                 instrument::TextureRecord record = layout;
                 record.handle = handle_of(own[index]);
                 record.memory_pool = 0;
@@ -436,7 +442,8 @@ int window_acquire_texture(
     }
 
     // While frames run the window is the runtime's: the game gets its own
-    // next texture at once, whatever the last frame's presents are doing.
+    // next texture at once, whatever the last frame's presents are doing (in
+    // a shared window, its only one: once they are out).
     if (texture_index != nullptr && framegen::owns_acquire(window)) {
         const int game = framegen::acquire_for_game(sync);
         if (game >= 0) {

@@ -106,6 +106,7 @@ public:
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
     static constexpr std::uint32_t nvn_format_bgrx8 = 154;
     static constexpr std::uint32_t nvn_format_bgra8 = 155;
+    static constexpr std::uint32_t no_texture = ~0U;
 
     NvnBridge() noexcept = default;
     ~NvnBridge();
@@ -113,11 +114,14 @@ public:
     NvnBridge& operator=(const NvnBridge&) = delete;
 
     // Shared images at the window's size, and the copies between them and
-    // each window texture, recorded once.
+    // each window texture, recorded once. drawn: which of the textures the
+    // game draws every frame into, when it does not get it back before the
+    // frame's pair is out (virtual_window's shared one): then no image of
+    // the window's size is made (from_drawn).
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
         const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0,
         std::uint32_t outputs = max_outputs, std::uint32_t slots = 1, std::uint32_t scaled_width = 0,
-        std::uint32_t scaled_height = 0) noexcept;
+        std::uint32_t scaled_height = 0, std::uint32_t drawn = no_texture) noexcept;
     void destroy() noexcept;
 
     [[nodiscard]] bool valid() const noexcept {
@@ -137,7 +141,15 @@ public:
     }
     // What one slot takes, for a window of width x height and outputs.
     [[nodiscard]] static std::size_t slot_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t outputs,
-        std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0) noexcept;
+        std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0, bool from_drawn = false) noexcept;
+    // Without a capture: the real frame goes to the window straight from the
+    // texture the game drew it in, and the generator's input is that texture
+    // scaled by NVN's filtered copy into the scaled image, which holds the
+    // generated frame afterwards. One copy of the window's size fewer each
+    // frame, and its image (8 MiB at 1080p) not made.
+    [[nodiscard]] bool from_drawn() const noexcept {
+        return drawn_ != no_texture;
+    }
     // The generated frame at the generator's size, block-linear, one per
     // slot, scaled to the whole window by NVN's own filtered copy: in place
     // of a draw into the window-sized output and a copy of it. Block-linear,
@@ -210,14 +222,16 @@ public:
     // Copies recorded for another crop.
     [[nodiscard]] bool set_crop(CropRect crop) noexcept;
 
-    // deko3d's views of the shared images, by slot.
+    // deko3d's views of the shared images, by slot. The capture is of the
+    // window's size, or from_drawn of the scaled image's, and then only good
+    // until the generated frame is stored over it.
     [[nodiscard]] const DkImage& capture(std::uint32_t slot) const noexcept {
-        return captures_[slot].image;
+        return from_drawn() ? scaled_[slot].image : captures_[slot].image;
     }
     // A texel of a capture or an output, read by the CPU (the pool is CPU
-    // uncached): x, y in the image.
+    // uncached): x, y in the image. 0 for a capture not kept.
     [[nodiscard]] std::uint32_t capture_texel(std::uint32_t slot, std::uint32_t x, std::uint32_t y) const noexcept {
-        return texel(captures_[slot].offset, x, y);
+        return from_drawn() ? 0U : texel(captures_[slot].offset, x, y);
     }
     [[nodiscard]] std::uint32_t output_texel(std::uint32_t slot, std::uint32_t index, std::uint32_t x,
         std::uint32_t y) const noexcept {
@@ -268,7 +282,8 @@ public:
         return present_commands_[slot][output][texture];
     }
     // capture -> window texture, back into the game's crop: the real frame
-    // as NVN copied it out, with no deko3d step in between.
+    // as NVN copied it out, with no deko3d step in between. from_drawn: from
+    // the game's own texture.
     [[nodiscard]] std::uint64_t restore_from(std::uint32_t slot, std::uint32_t texture) const noexcept {
         return restore_commands_[slot][texture];
     }
@@ -291,6 +306,7 @@ private:
     };
 
     [[nodiscard]] bool record() noexcept;
+    void record_scaled(void* commands, std::uint32_t slot, std::uint32_t texture) noexcept;
     [[nodiscard]] bool make_scaled() noexcept;
     [[nodiscard]] std::uint32_t scaled_texel(std::uint32_t slot, std::uint32_t x, std::uint32_t y) const noexcept;
     [[nodiscard]] std::uint32_t texel(std::uint32_t offset, std::uint32_t x, std::uint32_t y) const noexcept {
@@ -345,6 +361,7 @@ private:
     bool scaled_ready_{};
     bool scaled_refused_{};
     std::uint32_t first_output_{};
+    std::uint32_t drawn_{no_texture};
     bool valid_{};
 };
 

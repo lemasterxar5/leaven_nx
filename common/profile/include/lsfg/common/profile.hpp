@@ -42,10 +42,14 @@ struct Presentation {
     // it fewer than generation needs (each frame presented needs one of its
     // own, plus the one held and the one on screen). auto = two plus the
     // frames the profile's mode generates (x2 and Auto: 3); off = never more
-    // than the game's; or 3 to 5. Read at boot: a change needs a restart.
+    // than the game's; or 3 to 5; shared = the game draws every frame into
+    // one of its own, and the window is made of its others and of one new
+    // texture for a game with three (two for one with two). Read at boot: a
+    // change needs a restart.
     std::uint8_t window_textures{window_textures_auto};
     static constexpr std::uint8_t window_textures_auto = 0xff;
     static constexpr std::uint8_t window_textures_off = 0;
+    static constexpr std::uint8_t window_textures_shared = 0xfe;
     // reserve_mb: memory set aside for the plugin before the game starts
     // (SaltyNX's reserved area): the window's textures, deko3d and the
     // generator's images, for games whose allocator has none to spare

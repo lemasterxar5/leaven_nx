@@ -1022,6 +1022,12 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             std::fprintf(file, "  game textures %u, window textures %u, bridge slots %u\n",
                 static_cast<unsigned>(layout & 0xFFU), static_cast<unsigned>((layout >> 8U) & 0xFFU),
                 static_cast<unsigned>((layout >> 16U) & 0xFFU));
+            if ((layout & protocol::layout_shared) != 0) {
+                std::fprintf(file, "  shared window: the game draws into one texture of its own, the rest are the window's; %s; its frames start %s\n",
+                    (layout & protocol::layout_from_drawn) != 0 ? "real frames straight from it, no full-size capture"
+                                                                : "with a full-size capture",
+                    (layout & protocol::layout_held) != 0 ? "a refresh later, having the time" : "at once");
+            }
             const std::uint32_t steady = counters[protocol::diag_t_steady];
             const std::uint32_t steady_pairs = counters[protocol::diag_t_steady_pairs];
             std::fprintf(file, "  steady pace: %s; steps on screen off the game's %u us (RMS); delay held for %.1f ms; pairs in time %u, late %u\n",

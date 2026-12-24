@@ -227,6 +227,8 @@ struct Seen {
             out.window_textures = Presentation::window_textures_auto;
         } else if (value == "off") {
             out.window_textures = Presentation::window_textures_off;
+        } else if (value == "shared") {
+            out.window_textures = Presentation::window_textures_shared;
         } else if (parse_number(value, 5U, number) && number >= 3U) {
             out.window_textures = static_cast<std::uint8_t>(number);
         } else {

@@ -154,6 +154,7 @@ void NvnBridge::destroy() noexcept {
     scaled_width_ = 0;
     scaled_height_ = 0;
     scaled_commands_ = {};
+    drawn_ = no_texture;
     for (std::uint32_t slot = 0; slot < max_slots; ++slot) {
         if (sync_ready_[slot]) {
             fn<SyncFinalize>(procs_.sync_finalize)(syncs_[slot].bytes.data());
@@ -225,17 +226,18 @@ std::size_t NvnBridge::scaled_bytes(const std::uint32_t width, const std::uint32
 }
 
 std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs,
-    const std::uint32_t scaled_width, const std::uint32_t scaled_height) noexcept {
+    const std::uint32_t scaled_width, const std::uint32_t scaled_height, const bool from_drawn) noexcept {
     const std::uint32_t stride = align_up(std::uint64_t{width} * 4U, stride_alignment);
     const std::uint32_t image_size = align_up(std::uint64_t{stride} * height, texture_alignment);
     const std::size_t scaled = scaled_bytes(scaled_width, scaled_height);
-    return std::size_t{image_size} * images_per_slot(outputs, scaled != 0) + scaled + command_memory + control_memory;
+    const std::uint32_t images = from_drawn ? 0U : images_per_slot(outputs, scaled != 0);
+    return std::size_t{image_size} * images + scaled + command_memory + control_memory;
 }
 
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
     const nvn::Texture* const* const window_textures, const std::uint32_t texture_count, const CropRect crop,
     const char*& why, const std::uint32_t format, const std::uint32_t outputs, const std::uint32_t slots,
-    const std::uint32_t scaled_width, const std::uint32_t scaled_height) noexcept {
+    const std::uint32_t scaled_width, const std::uint32_t scaled_height, const std::uint32_t drawn) noexcept {
     destroy();
     if (outputs == 0 || outputs > max_outputs) {
         why = "unexpected output count";
@@ -258,6 +260,11 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         why = "unexpected window";
         return false;
     }
+    if (drawn != no_texture && (drawn >= texture_count || outputs != 1U || scaled_bytes(scaled_width, scaled_height) == 0)) {
+        why = "no image to scale the game's texture into";
+        return false;
+    }
+    drawn_ = drawn;
     procs_ = procs;
     dk_ = dk;
     width_ = width;
@@ -275,7 +282,7 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     const std::uint32_t image_size = align_up(std::uint64_t{stride_} * height, texture_alignment);
     command_bytes_ = command_memory * slots_;
     control_bytes_ = control_memory * slots_;
-    const std::uint32_t per_slot = 1U + output_count_ - first_output_;
+    const std::uint32_t per_slot = from_drawn() ? 0U : 1U + output_count_ - first_output_;
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
         captures_[slot].offset = command_bytes_ + slot * per_slot * image_size;
         for (std::uint32_t index = first_output_; index < output_count_; ++index) {
@@ -368,7 +375,7 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         return true;
     };
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
-        if (!make(captures_[slot])) {
+        if (!from_drawn() && !make(captures_[slot])) {
             why = "NVN refused a capture image";
             destroy();
             return false;
@@ -472,7 +479,9 @@ bool NvnBridge::make_scaled() noexcept {
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
-        maker.flags = DkImageFlags_BlockLinear | DkImageFlags_CustomTileSize | DkImageFlags_UsageLoadStore;
+        // The 2D engine reads it as the capture: a flag deko3d only checks.
+        maker.flags = DkImageFlags_BlockLinear | DkImageFlags_CustomTileSize | DkImageFlags_UsageLoadStore
+            | (from_drawn() ? static_cast<std::uint32_t>(DkImageFlags_Usage2DEngine) : 0U);
         // The window's bytes, whatever its format makes of them (sRGB).
         maker.format = DkImageFormat_RGBA8_Unorm;
         maker.dimensions[0] = scaled_width_;
@@ -558,10 +567,38 @@ bool NvnBridge::record() noexcept {
     // than the texture cut the upscaled frames down to it.
     const CopyRegion texture_whole{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
     const CopyRegion& out_region = output_count_ > 1U ? texture_whole : whole;
+    const CopyRegion scaled_whole{0, 0, 0, static_cast<int>(scaled_width_), static_cast<int>(scaled_height_), 1};
     const auto copy = fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture);
-    for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
+    // The game draws every frame into the same texture: nothing of the last
+    // one's texels, which these copies read.
+    const auto fresh = [this, commands]() noexcept {
+        if (procs_.command_buffer_barrier != nullptr) {
+            fn<CmdBarrier>(procs_.command_buffer_barrier)(commands, barrier_invalidate_texture);
+        }
+    };
+    if (from_drawn()) {
         for (std::uint32_t slot = 0; slot < slots_; ++slot) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+            fresh();
+            copy(commands, window_[drawn_], nullptr, &texture_whole, scaled_[slot].texture.bytes.data(), nullptr,
+                &scaled_whole, copy_linear_filter);
+            capture_commands_[slot][drawn_] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+        }
+    }
+    for (std::uint32_t texture = 0; texture < window_count_; ++texture) {
+        // The game's own texture is no window texture: nothing goes into it.
+        if (texture == drawn_) {
+            continue;
+        }
+        for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+            fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+            if (from_drawn()) {
+                fresh();
+                copy(commands, window_[drawn_], nullptr, &texture_whole, window_[texture], nullptr, &texture_whole, 0);
+                restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+                record_scaled(commands, slot, texture);
+                continue;
+            }
             // The crop and a margin, in steps (copy_extent): a game that
             // changes its resolution as it runs (Pokemon Legends Arceus)
             // changes the crop all the time; the generator is not rebuilt
@@ -583,19 +620,24 @@ bool NvnBridge::record() noexcept {
                 present_commands_[slot][output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             }
             if (scaled_ready_) {
-                const CopyRegion from{0, 0, 0, static_cast<int>(scaled_width_), static_cast<int>(scaled_height_), 1};
-                fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-                // Written by deko3d: nothing of the last frame's texels.
-                if (procs_.command_buffer_barrier != nullptr) {
-                    fn<CmdBarrier>(procs_.command_buffer_barrier)(commands, barrier_invalidate_texture);
-                }
-                copy(commands, scaled_[slot].texture.bytes.data(), nullptr, &from, window_[texture], nullptr,
-                    &texture_whole, copy_linear_filter);
-                scaled_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+                record_scaled(commands, slot, texture);
             }
         }
     }
     return true;
+}
+
+void NvnBridge::record_scaled(void* const commands, const std::uint32_t slot, const std::uint32_t texture) noexcept {
+    const CopyRegion from{0, 0, 0, static_cast<int>(scaled_width_), static_cast<int>(scaled_height_), 1};
+    const CopyRegion to{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
+    fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
+    // Written by deko3d: nothing of the last frame's texels.
+    if (procs_.command_buffer_barrier != nullptr) {
+        fn<CmdBarrier>(procs_.command_buffer_barrier)(commands, barrier_invalidate_texture);
+    }
+    fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture)(commands, scaled_[slot].texture.bytes.data(), nullptr,
+        &from, window_[texture], nullptr, &to, copy_linear_filter);
+    scaled_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
 }
 
 } // namespace lsfg::plugin::framegen

@@ -472,6 +472,22 @@ void SteadyRelease::reset() noexcept {
     *this = SteadyRelease{};
 }
 
+void StartHold::frame(const std::uint64_t needed_ns, const std::uint64_t room_ns) noexcept {
+    if (needed_ns + leave_ns > room_ns) {
+        reset();
+        return;
+    }
+    if (holding_) {
+        return;
+    }
+    run_ = needed_ns + enter_ns <= room_ns ? run_ + 1U : 0U;
+    holding_ = run_ >= run_to_hold;
+}
+
+void StartHold::reset() noexcept {
+    *this = StartHold{};
+}
+
 std::array<std::string, 2> cache_directories(const bool performance) {
     const std::string_view mode = performance ? "/Performance" : "/Quality";
     return {std::string{shared_cache_root}.append(mode), std::string{own_cache_root}.append(mode)};

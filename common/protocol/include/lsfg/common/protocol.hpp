@@ -510,6 +510,14 @@ enum DiagCounter : std::uint32_t {
 inline constexpr std::uint32_t history_length = 60;
 static_assert(diag_history + history_length <= diag_count_);
 
+// diag_t_layout, above its three counts: the window shares the game's
+// textures (window_textures = shared); the bridge makes no image of the
+// window's size (NvnBridge::from_drawn); the game's frames start a refresh
+// later, having the time (policy::StartHold).
+inline constexpr std::uint32_t layout_shared = 1U << 24U;
+inline constexpr std::uint32_t layout_from_drawn = 1U << 25U;
+inline constexpr std::uint32_t layout_held = 1U << 26U;
+
 struct Second {
     std::uint32_t reals{};       // the game's presents
     std::uint32_t generated{};   // generated frames shown

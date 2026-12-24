@@ -80,8 +80,11 @@ struct State {
     instrument::TextureRecord layout{};
     std::array<NvnObject, max_textures> own{};
     std::array<bool, max_textures> own_ready{};
-    std::array<nvn::Texture*, max_textures> own_pointers{};
+    std::uint32_t made{};
+    // The window's: those, or in a shared one the game's others, then those.
+    std::array<nvn::Texture*, max_textures> textures{};
     std::uint32_t count{};
+    bool shared{};
 
     // Each texture in a pool of its own: five 1080p textures were one block
     // of 44 MiB the plugin's pool could not have in one piece.
@@ -131,6 +134,7 @@ void destroy() noexcept {
     std::free(s.control);
     s.command_storage = nullptr;
     s.control = nullptr;
+    s.made = 0;
     s.count = 0;
     s.copies = {};
     s.bound = false;
@@ -206,9 +210,8 @@ void destroy() noexcept {
             g_failure = Failure::texture;
             return false;
         }
-        s.own_pointers[index] = s.own[index].as<nvn::Texture>();
     }
-    s.count = wanted;
+    s.made = wanted;
     return true;
 }
 
@@ -233,7 +236,7 @@ void destroy() noexcept {
     for (std::uint32_t game = 0; game < s.game_count; ++game) {
         for (std::uint32_t real = 0; real < s.count; ++real) {
             fn<CmdBegin>(s.procs.command_buffer_begin_recording)(commands);
-            copy(commands, s.game[game], nullptr, &whole, s.own_pointers[real], nullptr, &whole, 0);
+            copy(commands, s.game[game], nullptr, &whole, s.textures[real], nullptr, &whole, 0);
             s.copies[game][real] = fn<CmdEnd>(s.procs.command_buffer_end_recording)(commands);
         }
     }
@@ -261,15 +264,18 @@ std::size_t bytes_for(const instrument::TextureRecord& layout, const std::uint32
 
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
-    nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave) noexcept {
+    nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave, const bool shared) noexcept {
     State& s = g_state;
     g_failure = Failure::none;
-    wanted = std::min(wanted, max_textures);
+    wanted = shared ? shared_textures : std::min(wanted, max_textures);
     if (!procs.complete()) {
         g_failure = Failure::procs;
         return false;
     }
-    if (game == nullptr || game_count == 0 || game_count > max_game_textures || game_count >= wanted) {
+    // The game's that stay in the window: in a shared one all but the first.
+    const std::uint32_t kept = shared && game_count > 1U ? game_count - 1U : 0U;
+    if (game == nullptr || game_count == 0 || game_count > max_game_textures
+        || (shared ? kept : game_count) >= wanted) {
         g_failure = Failure::game_textures;
         return false;
     }
@@ -280,16 +286,19 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     }
     // A rebuilt window of the same layout keeps the textures; the old window
     // is finalized by then. A game with little memory to spare gets fewer,
-    // down to what x2 needs (three plus one generated).
-    if (s.count == 0 || s.count > wanted || !same_layout(s.layout, layout)) {
-        const std::uint32_t fewest = std::max(game_count + 1U, min_textures);
+    // down to what x2 needs (three plus one generated). A shared one gets
+    // exactly those it lacks.
+    const std::uint32_t own = wanted - kept;
+    if (s.made == 0 || s.shared != shared || (shared ? s.made != own : s.made > own)
+        || !same_layout(s.layout, layout)) {
+        const std::uint32_t fewest = shared ? own : std::max(game_count + 1U, min_textures);
         // The most that leave the build its memory; failing that, the fewest
         // that could be made (the estimate is on the safe side, and the build
         // then says memory is short, not that the window has too few
         // textures).
         std::uint32_t least = 0;
         bool made = false;
-        for (std::uint32_t trying = wanted; trying >= fewest && !made; --trying) {
+        for (std::uint32_t trying = own; trying >= fewest && !made; --trying) {
             destroy();
             s.procs = procs;
             s.layout = layout;
@@ -300,7 +309,7 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
             made = !game_heap::ready() || game_heap::free_bytes() >= leave;
         }
         if (!made && least != 0) {
-            made = s.count == least;
+            made = s.made == least;
             if (!made) {
                 destroy();
                 s.procs = procs;
@@ -313,9 +322,18 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
             return false;
         }
     }
-    s.game_count = game_count;
-    for (std::uint32_t index = 0; index < game_count; ++index) {
+    // The textures the game draws into, and those the window shows.
+    s.shared = shared;
+    s.game_count = shared ? 1U : game_count;
+    for (std::uint32_t index = 0; index < s.game_count; ++index) {
         s.game[index] = game[index];
+    }
+    s.count = 0;
+    for (std::uint32_t index = 1; index <= kept; ++index) {
+        s.textures[s.count++] = game[index];
+    }
+    for (std::uint32_t index = 0; index < s.made; ++index) {
+        s.textures[s.count++] = s.own[index].as<nvn::Texture>();
     }
     if (!record()) {
         destroy();
@@ -326,7 +344,7 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     s.window = nullptr;
     s.real = {-1, -1, -1};
     s.next = 0;
-    textures = s.own_pointers.data();
+    textures = s.textures.data();
     count = s.count;
     return true;
 }
@@ -342,6 +360,10 @@ void on_window(const nvn::WindowBuilder* const builder, const nvn::Window* const
 
 bool owns(const nvn::Window* const window) noexcept {
     return g_state.bound && window != nullptr && window == g_state.window;
+}
+
+bool shared() noexcept {
+    return g_state.bound && g_state.shared;
 }
 
 std::uint32_t window_texture_count() noexcept {
@@ -369,14 +391,14 @@ int on_acquire(const int real) noexcept {
     return static_cast<int>(game);
 }
 
-int acquire_virtual() noexcept {
+int acquire_virtual(const int real) noexcept {
     State& s = g_state;
     if (s.game_count == 0) {
         return -1;
     }
     const std::uint32_t game = s.next;
     s.next = (s.next + 1U) % s.game_count;
-    s.real[game] = -1;
+    s.real[game] = real;
     return static_cast<int>(game);
 }
 

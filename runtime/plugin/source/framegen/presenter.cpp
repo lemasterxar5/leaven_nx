@@ -163,6 +163,8 @@ struct Frame {
 
 NvnProcs g_procs{};
 std::uint8_t g_window_textures{profile::Presentation::window_textures_auto};
+// The game's window was made sharing its textures (virtual_window's shared).
+bool g_shared_window{};
 NvnChain g_chain{};
 bool g_configured{};
 // Generation was off when the game started: nothing is built, whatever the
@@ -363,6 +365,15 @@ std::atomic<bool> g_release_holding{};
 // From a generation's submit to its pair's presents (an average): where the
 // generated frame's timestamp expects them.
 std::uint64_t g_present_lead_ns{4'000'000ULL};
+// A shared window (virtual_window::shared): when the game got its texture
+// for the frame it is on, and whether it gets the next one a refresh later
+// (policy::StartHold); whether the runtime's last window texture still has
+// its display's sync to wait for.
+policy::StartHold g_start_hold;
+std::uint64_t g_frame_start_ns{};
+bool g_release_unseen{};
+// diag_t_layout as the last build left it.
+std::uint32_t g_layout_word{};
 // The thread the game presents on: the frames run there.
 const void* g_present_thread{};
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
@@ -537,6 +548,19 @@ bool g_scaled_refused{};
     return policy::Extent{wanted.width, wanted.height};
 }
 
+// Whether the bridge does without images of the window's size: in a shared
+// window the real frame is copied there from the texture the game drew it
+// in, still whole, as the game gets it back only once the pair is out; and
+// that texture, scaled by NVN into the image of opt_scale_once, is the
+// generator's input before the generated frame takes the image. What they
+// took pays for the texture the shared window adds (Splatoon 2 docked, 22 MB
+// set aside in all: neither fitted with the other).
+[[nodiscard]] bool from_drawn(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    return g_shared_window && !wanted.upscale
+        && scaled_extent(wanted, window_width, window_height, window_format).width != 0;
+}
+
 // What the bridge takes of the pool in a build: one slot when it is made for
 // the first time (the second only from what is left), the difference when it
 // is made again for the image scaled once, nothing when it is kept.
@@ -544,14 +568,19 @@ bool g_scaled_refused{};
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
     const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    const bool drawn = from_drawn(wanted, window_width, window_height, window_format);
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
+        if (drawn) {
+            return NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height, true);
+        }
         const std::size_t image = std::size_t{window_width} * 4U * ((window_height + 127U) & ~127U) + (64U << 10U);
         return NvnBridge::images_per_slot(outputs, scaled.width != 0) * image
             + NvnBridge::scaled_bytes(scaled.width, scaled.height);
     }
-    if (g_bridge.scaled_width() != scaled.width || g_bridge.scaled_height() != scaled.height) {
-        const std::size_t whole
-            = g_bridge.slots() * NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height);
+    if (g_bridge.scaled_width() != scaled.width || g_bridge.scaled_height() != scaled.height
+        || g_bridge.from_drawn() != drawn) {
+        const std::size_t whole = g_bridge.slots()
+            * NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height, drawn);
         return whole - std::min(whole, g_bridge.storage_bytes());
     }
     return 0;
@@ -621,7 +650,8 @@ bool g_scaled_refused{};
 // makes one slot, as it does with the option off.
 void make_room_for_two(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
     const std::uint32_t window_format) noexcept {
-    if (!wanted.generate || !wanted.two_frames) {
+    // Nor in a shared window: its frames never overlap.
+    if (!wanted.generate || !wanted.two_frames || g_shared_window) {
         return;
     }
     std::size_t bridge = 0;
@@ -703,8 +733,13 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // bridge made again frees it first.
     const policy::Extent scaled
         = scaled_extent(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
+    const bool drawn
+        = from_drawn(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format)
+        && virtual_window::owns(reinterpret_cast<const nvn::Window*>(map.window));
+    // A shared window's pair goes out before the game's next frame starts:
+    // no frame is ever captured with another in flight.
     std::uint32_t slots = 1;
-    if (wanted.generate && !wanted.one_frame && game_heap::ready()) {
+    if (wanted.generate && !wanted.one_frame && !g_shared_window && game_heap::ready()) {
         const std::uint32_t width = map.textures[0].width;
         const std::uint32_t height = map.textures[0].height;
         const std::size_t need = two_slot_bytes(wanted, width, height, map.textures[0].format);
@@ -713,7 +748,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     }
     if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs
         || g_bridge.slots() != slots || g_bridge.scaled_width() != scaled.width
-        || g_bridge.scaled_height() != scaled.height) {
+        || g_bridge.scaled_height() != scaled.height || g_bridge.from_drawn() != drawn) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
         std::uint32_t count = 0;
         for (; count < map.texture_count && count < textures.size(); ++count) {
@@ -733,8 +768,11 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         // slots start again from the first.
         g_next_slot = 0;
         g_slot_fenced.fill(false);
+        // The game's textures come after the window's: the one it draws
+        // every frame into is the first of them.
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
-            textures.data(), count, reach, why, map.textures[0].format, outputs, slots, scaled.width, scaled.height);
+            textures.data(), count, reach, why, map.textures[0].format, outputs, slots, scaled.width, scaled.height,
+            drawn ? map.texture_count : NvnBridge::no_texture);
         // The pool's spare memory was not one block: one slot, as before.
         if (!made && slots > 1U && !g_bridge.scaled_refused()) {
             made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
@@ -753,8 +791,11 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_bridge_generation = map_generation;
         g_upscaled.reset();
     }
-    link::set(protocol::diag_t_layout, std::min(virtual_window::game_texture_count(), 255U)
-            | (std::min(map.texture_count, 255U) << 8U) | (g_bridge.slots() << 16U));
+    g_layout_word = std::min(virtual_window::game_texture_count(), 255U)
+        | (std::min(map.texture_count, 255U) << 8U) | (g_bridge.slots() << 16U)
+        | (g_shared_window ? protocol::layout_shared : 0U)
+        | (g_bridge.from_drawn() ? protocol::layout_from_drawn : 0U);
+    link::set(protocol::diag_t_layout, g_layout_word);
     if (!g_bridge.set_crop(reach)) {
         g_failure = "the bridge's copies could not be recorded";
         return;
@@ -1123,6 +1164,7 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
     if (!got) {
         return -1;
     }
+    g_release_unseen = true;
     if (g_chain.queue_wait_sync != nullptr) {
         using QueueWaitSync = int (*)(nvn::Queue*, const nvn::Sync*);
         reinterpret_cast<QueueWaitSync>(g_chain.queue_wait_sync)(queue, g_acquire_sync.as<nvn::Sync>());
@@ -1333,17 +1375,23 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     stage(12);
 
     const CropRect crop = frame.crop;
-    const Rect real_crop{0, 0, static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)};
     const std::uint32_t width = g_bridge.width();
     const std::uint32_t height = g_bridge.height();
+    // The capture: the game's crop, in an image of the window's size, or all
+    // of its texture scaled to the generator's (NvnBridge::from_drawn, never
+    // with Mako; a frame with a smaller crop is shown alone).
+    const bool drawn = g_bridge.from_drawn();
+    const Rect real_crop = drawn
+        ? Rect{0, 0, g_bridge.scaled_width(), g_bridge.scaled_height()}
+        : Rect{0, 0, static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)};
 
     DkCmdBuf commands = g_gpu.begin();
     // The list's first command: nothing is in flight before it to wait for.
     g_gpu.timestamp(commands, timestamp_list_start);
     const DkImage* real = &g_bridge.capture(capture);
     Rect real_rect = real_crop;
-    std::uint32_t real_width = width;
-    std::uint32_t real_height = height;
+    std::uint32_t real_width = drawn ? g_bridge.scaled_width() : width;
+    std::uint32_t real_height = drawn ? g_bridge.scaled_height() : height;
     const DkImage* mako = nullptr;
     // What the chain's begin() follows in this list.
     Before before = Before::nothing;
@@ -1378,8 +1426,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
 
     // The generated frame's size in its output: the window's with Mako, the
     // game's crop without (the window shows only that rectangle).
-    const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
-    const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
+    const std::uint32_t out_width = frame.upscale ? width : static_cast<std::uint32_t>(crop.width);
+    const std::uint32_t out_height = frame.upscale ? height : static_cast<std::uint32_t>(crop.height);
     bool shown = false;
     bool checking = false;
     bool checked_input = false;
@@ -1711,6 +1759,16 @@ void finish_frame_body() noexcept {
     if (late) {
         shown = false;
     }
+    // A shared window: what the frame took from its start to here, against
+    // the refreshes its pair stays, decides when the next one starts.
+    if (const std::uint64_t start = std::exchange(g_frame_start_ns, 0); start != 0) {
+        if (const std::uint64_t ready = now_ns(); late) {
+            g_start_hold.reset();
+        } else if (shown && ready > start) {
+            g_start_hold.frame(ready - start,
+                static_cast<std::uint64_t>(std::max(g_pace_generated, 1) + std::max(g_pace_real, 1)) * g_refresh_ns);
+        }
+    }
     if (!late) {
         average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
             g_gpu.timestamp_ns(timestamp_list_end));
@@ -1824,7 +1882,7 @@ void finish_frame_body() noexcept {
             static std::uint32_t every = 0;
             static std::uint64_t sums[3] = {};
             static std::uint32_t samples = 0;
-            if (every++ % 30 == 0) {
+            if (every++ % 30 == 0 && !g_bridge.from_drawn()) {
                 const auto cw = static_cast<std::uint32_t>(crop.width);
                 const auto ch = static_cast<std::uint32_t>(crop.height);
                 for (std::uint32_t gy = 1; gy < 18; ++gy) {
@@ -1926,6 +1984,7 @@ void finish_frame_body() noexcept {
                 || target < 0) {
                 break;
             }
+            g_release_unseen = true;
             {
                 static std::uint64_t window_start = 0;
                 static std::uint32_t worst = 0;
@@ -2414,6 +2473,9 @@ void deactivate() noexcept {
     g_crop_owned = false;
     g_active = false;
     g_active_window = nullptr;
+    g_start_hold.reset();
+    g_frame_start_ns = 0;
+    g_release_unseen = false;
     limiter::release(docked_now());
     if (g_gen) {
         g_gen->reset();
@@ -2452,6 +2514,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         link::set(protocol::diag_window_extend, 1);
         return false;
     }
+    g_shared_window = false;
     if (g_window_textures == profile::Presentation::window_textures_off) {
         link::set(protocol::diag_window_extend, 3);
         return false;
@@ -2464,14 +2527,19 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // came from the worker using the window; frames now run on the game's
     // thread.)
     std::uint32_t wanted = g_window_textures;
-    if (g_window_textures == profile::Presentation::window_textures_auto) {
+    // Or the game draws into one of its own and its others stay in the
+    // window (virtual_window::shared_textures): the runtime makes the rest.
+    const bool shared = g_window_textures == profile::Presentation::window_textures_shared;
+    if (shared) {
+        wanted = virtual_window::shared_textures;
+    } else if (g_window_textures == profile::Presentation::window_textures_auto) {
         // One more than the frames need: two frames' presents queued at once
         // (one late, the next on time) left none free, and the runtime's
         // acquire held the game's present for a refresh or two (Batman:
         // the plugin up to 62 ms in a frame, real frames over 40 ms).
         wanted = 4U + std::max(policy::generated_frames(g_control.mode), 1U);
     }
-    if (game_count >= wanted) {
+    if (!shared && game_count >= wanted) {
         link::set(protocol::diag_window_extend, 4U | (game_count << 8U));
         return false;
     }
@@ -2504,13 +2572,17 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         }
     }
     // As many textures as leave the build that follows its memory.
+    g_shared_window = shared;
     const std::size_t leave = build_bytes(expected, layout.width, layout.height, layout.format);
     const bool added
-        = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave);
+        = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave, shared);
     // No textures for want of memory: what all of them and the build need.
     if (!added && virtual_window::last_failure() == virtual_window::Failure::memory) {
-        note_short(virtual_window::bytes_for(layout, wanted) + leave);
+        const std::uint32_t made = shared ? wanted - std::min(wanted, game_count - 1U) : wanted;
+        note_short(virtual_window::bytes_for(layout, made) + leave);
     }
+    // Without them the window is the game's own, as with none asked for.
+    g_shared_window = shared && added;
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
             | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
@@ -3002,6 +3074,7 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
     link::set(protocol::diag_t_captures, ten_bits(g_timing.captures[0]) | (ten_bits(g_timing.captures[1]) << 10U)
             | (ten_bits(g_timing.captures[2]) << 20U));
     link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
+    link::set(protocol::diag_t_layout, g_layout_word | (g_start_hold.holding() ? protocol::layout_held : 0U));
     {
         // The steady pace: the steps on screen against the game's (RMS, us),
         // the delay it holds for (100 us), whether it held; pairs in time and late.
@@ -3319,9 +3392,47 @@ bool owns_acquire(const nvn::Window* const window) noexcept {
         && !g_abandoned.load(std::memory_order_relaxed);
 }
 
+namespace {
+
+// A shared window's game gets its texture back: every present of its last
+// frame out first, as the real one reads that texture. What it draws then is
+// queued behind the pair's copies, and they behind the display letting go of
+// the textures they go into, so it waits here for the last of them: let go
+// sooner, it would only read its controls earlier for a frame the GPU cannot
+// start. Behind time, that is long past and it starts at once. With time to
+// spare (policy::StartHold) the next pair's first window texture is acquired
+// now, and the game starts when the display lets go of that one, as a game
+// does that draws into its window's own textures. Gives that texture, or -1.
+[[nodiscard]] int start_shared_frame() noexcept {
+    before_draw();
+    int taken = -1;
+    if (g_active && g_start_hold.holding()) {
+        taken = acquire_target(g_game_queue, g_active_window);
+    }
+    if (std::exchange(g_release_unseen, false)) {
+        // Not gpu_wait: a display that takes long is no reason to give
+        // generation up, and the queue waits for the same sync by itself.
+        const std::uint64_t asked = now_ns();
+        static_cast<void>(g_chain.sync_wait(g_acquire_sync.as<nvn::Sync>(), 4U * g_refresh_ns));
+        const std::uint64_t waited = now_ns() - asked;
+        add(g_timing.acquires, waited);
+        g_display_held_ns += waited;
+    }
+    g_frame_start_ns = now_ns();
+    g_last_idle_ns = g_frame_start_ns;
+    return taken;
+}
+
+} // namespace
+
 int acquire_for_game(nvn::Sync* const sync) noexcept {
-    poll();
-    const int game = virtual_window::acquire_virtual();
+    int taken = -1;
+    if (virtual_window::shared()) {
+        taken = start_shared_frame();
+    } else {
+        poll();
+    }
+    const int game = virtual_window::acquire_virtual(taken);
     if (game < 0) {
         return -1;
     }

@@ -474,6 +474,49 @@ void test_pace_after_a_slow_moment() {
     require(none.average_ns() == 0.0, "held longer than the gap: nothing left, not a huge time");
 }
 
+void test_start_hold() {
+    using lsfg::policy::StartHold;
+    constexpr std::uint64_t ms = 1'000'000ULL;
+    // x2 at 120 Hz: a pair stays 16.67 ms. At 60 Hz, 33.3.
+    constexpr std::uint64_t fast = 16'666'667ULL;
+    constexpr std::uint64_t slow = 33'333'333ULL;
+    const auto run = [](StartHold& hold, const std::uint64_t needed, const std::uint64_t room, const std::uint32_t frames) {
+        for (std::uint32_t index = 0; index < frames; ++index) {
+            hold.frame(needed, room);
+        }
+    };
+    StartHold hold;
+    require(!hold.holding(), "a game starts at once until its frames showed the time to spare");
+    run(hold, 12U * ms, fast, StartHold::run_to_hold - 1U);
+    require(!hold.holding(), "not held before the whole run");
+    hold.frame(12U * ms, fast);
+    require(hold.holding(), "held after a run with time to spare");
+    run(hold, 13U * ms + ms / 2U, fast, 1000);
+    require(hold.holding(), "held on while the pair is still in time");
+    hold.frame(14U * ms, fast);
+    require(!hold.holding(), "let go at the first frame short of time");
+    // One frame too long in a run starts it again.
+    run(hold, 12U * ms, fast, StartHold::run_to_hold - 1U);
+    hold.frame(13U * ms, fast);
+    run(hold, 12U * ms, fast, StartHold::run_to_hold - 1U);
+    require(!hold.holding(), "the run is of frames in a row");
+    hold.frame(12U * ms, fast);
+    require(hold.holding(), "and holds at its end");
+    // Splatoon 2's heavy scene: never.
+    hold.reset();
+    require(!hold.holding(), "reset lets go");
+    run(hold, 18U * ms, fast, 10'000);
+    require(!hold.holding(), "a frame longer than its pair is never held");
+    // The same scene at 60 Hz has 15 ms to spare: held, as with a window of
+    // the game's own.
+    run(hold, 18U * ms, slow, StartHold::run_to_hold);
+    require(hold.holding(), "held at 60 Hz");
+    hold.frame(40U * ms, slow);
+    require(!hold.holding(), "a stall lets go");
+    hold.frame(1U, 0);
+    require(!hold.holding(), "no room is no time to spare");
+}
+
 void test_cache_directories() {
     const auto dirs = policy::cache_directories(true);
     require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
@@ -557,6 +600,7 @@ int main() {
     test_pace_after_a_slow_moment();
     test_steady_pace();
     test_steady_release();
+    test_start_hold();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {

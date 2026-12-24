@@ -731,3 +731,35 @@ a 56 con uno) y de 16 a 22 ms más hasta la pantalla. En cuatro de los cinco
 ajustes quedan de 88 a 102 frames de cada 105 a 2 refrescos (44 a 67 con uno).
 En el quinto empeora, de 99 a 81, aunque ese no reproduce el ritmo desparejo
 del volcado. Es un modelo: sin medir en consola.
+
+# Ventana compartida (`window_textures = shared`)
+
+Con `window_textures = off` la ventana son las 3 texturas del juego, y las tres
+hacen falta: una en pantalla y dos para el par (generado y real). El juego
+dibuja en una de ellas, así que cada frame suyo espera a que la pantalla suelte
+una, cosa que solo pasa en un refresco. La GPU se para ahí aunque tenga tiempo.
+
+Con `shared` el juego dibuja siempre en su primera textura, que sale de la
+ventana; la ventana son sus otras dos y una nueva del plugin. El siguiente
+frame del juego empieza en cuanto el par está presentado.
+
+- Memoria: la textura nueva (8,5 MB a 1080p) la paga la copia del frame a
+  tamaño completo, que deja de hacer falta: el frame real va a la ventana
+  directo desde la textura del juego, y NVN la reduce él mismo a la entrada del
+  generador. Solo con `opt_scale_once` y sin Mako; si no, la copia se queda y
+  son 8,5 MB más.
+- Cuando el juego va sobrado, su frame se retiene un refresco más, como hasta
+  ahora (`policy::StartHold`): soltarlo antes solo leería el mando antes, sin
+  más cuadros. Se suelta en cuanto el par no llega con 3 ms de margen.
+- Si la textura nueva no cabe, la ventana se queda como la del juego.
+- El frame real es el mismo byte a byte. La entrada del generador la reduce el
+  filtro de NVN en vez del blit de deko3d: el generado puede variar en algún
+  píxel. Por eso no es una de las optimizaciones idénticas y solo se enciende
+  a mano, en el perfil de cada juego.
+
+Splatoon 2 en dock (120 Hz, GPU a 998 MHz, RAM a 2400), volcado del 24 de
+diciembre a las 17:21, escena cargada: 80 de 80 frames a 3 refrescos justos
+(40,0 reales), con la GPU al 75 %. De los 25,0 ms de cada frame, 15,2 son la
+GPU del juego, 1,8 la generación y 5,4 esperar a la pantalla. Un modelo que
+reproduce ese volcado da 50 a 55 reales con la ventana compartida; no llega a
+60 porque a esa escena no le caben 16,7 ms. Es un modelo: sin medir en consola.

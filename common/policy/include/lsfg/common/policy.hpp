@@ -384,6 +384,39 @@ private:
     std::int64_t finish_lead_ns_{};
 };
 
+// A window shared with the game's own textures (window_textures = shared):
+// when the game gets its texture back for its next frame, the last pair out
+// already. At once, the frame has all the time the pairs ahead of it take on
+// screen, and nothing of the display's holds it (Splatoon 2 docked at 120 Hz:
+// held, 40 real frames with a quarter of the GPU idle). But a game with time
+// to spare starts then a refresh sooner than it has to, its frame that much
+// older on screen (17 ms at 60 Hz). Holding, it starts when the pair before
+// goes on screen, as a game does that draws into its window's own textures:
+// right only while a frame, from its start to its generated one, takes less
+// than its pair's refreshes. Held after run_to_hold frames in a row with
+// enter_ns to spare, let go at the first with less than leave_ns.
+class StartHold {
+public:
+    static constexpr std::uint32_t run_to_hold = 240;
+    static constexpr std::uint64_t enter_ns = 4'000'000ULL;
+    // The pair's copies and presents, and the display's own time to take
+    // them (a pair out 3 ms before its refresh was in time in Splatoon 2).
+    static constexpr std::uint64_t leave_ns = 3'000'000ULL;
+
+    // A frame's generated one was ready needed_ns after the game got its
+    // texture; its pair stays room_ns on screen.
+    void frame(std::uint64_t needed_ns, std::uint64_t room_ns) noexcept;
+
+    [[nodiscard]] bool holding() const noexcept {
+        return holding_;
+    }
+    void reset() noexcept;
+
+private:
+    bool holding_{};
+    std::uint32_t run_{};
+};
+
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";

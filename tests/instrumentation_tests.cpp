@@ -205,6 +205,11 @@ handheld = off
         require(plain.presentation.window_textures == lsfg::profile::Presentation::window_textures_auto,
             "window textures default to auto");
         require(plain.settings.pace_as_ready == 0, "the steady pace on by default");
+        lsfg::profile::Profile shared;
+        require(lsfg::succeeded(lsfg::profile::parse(
+                    "[title]\ntitle_id = 0100F8F0000A2000\n[presentation]\nwindow_textures = shared\n", shared))
+                && shared.presentation.window_textures == lsfg::profile::Presentation::window_textures_shared,
+            "a window shared with the game's textures");
     }
 
     std::array<char, 4096> written{};
