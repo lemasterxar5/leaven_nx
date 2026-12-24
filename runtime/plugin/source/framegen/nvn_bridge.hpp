@@ -133,6 +133,26 @@ public:
     [[nodiscard]] std::uint32_t height() const noexcept {
         return height_;
     }
+    // RGBA8 outputs, the format of Mako's own image: Mako can store the real
+    // frame's output itself.
+    [[nodiscard]] bool outputs_rgba8() const noexcept {
+        return format_ == nvn_format_rgba8;
+    }
+    // BGRX8 or BGRA8 outputs: Mako stores through an RGBA8 view of the same
+    // bytes (output_store), its channels in B, G, R order. deko3d's BGRX8
+    // takes no shader stores; RGBA8, four bytes a texel as well, does.
+    [[nodiscard]] bool outputs_bgr() const noexcept {
+        return format_ == nvn_format_bgrx8 || format_ == nvn_format_bgra8;
+    }
+    // Bytes of each texel that show: a BGRX8 texel's fourth one shows
+    // nothing (a copy may leave anything there).
+    [[nodiscard]] std::uint32_t shown_bytes() const noexcept {
+        return format_ == nvn_format_bgrx8 ? 0x00FFFFFFU : 0xFFFFFFFFU;
+    }
+    // The same for a window's format before the bridge is made (0 is RGBA8).
+    [[nodiscard]] static constexpr bool rgba8_format(const std::uint32_t format) noexcept {
+        return format == 0 || format == nvn_format_rgba8;
+    }
     // Outputs made: the generated frame's, and the real one's with Mako.
     [[nodiscard]] std::uint32_t output_count() const noexcept {
         return output_count_;
@@ -159,6 +179,27 @@ public:
     [[nodiscard]] const DkImage& output(std::uint32_t slot, std::uint32_t index) const noexcept {
         return outputs_[slot][index].image;
     }
+    // An output as an RGBA8 image that takes shader stores: the output itself
+    // on an RGBA8 window, the RGBA8 view of its bytes on a BGRX8 or BGRA8 one.
+    [[nodiscard]] const DkImage& output_store(std::uint32_t slot, std::uint32_t index) const noexcept {
+        return outputs_bgr() ? outputs_[slot][index].store_image : outputs_[slot][index].image;
+    }
+    // Whether two of a slot's outputs hold the same bytes (those in mask of
+    // each texel) on every row_step-th row, read by the CPU (the pool is CPU
+    // uncached: aligned 8-byte loads).
+    [[nodiscard]] bool outputs_same(std::uint32_t slot, std::uint32_t a, std::uint32_t b,
+        std::uint32_t row_step, std::uint32_t mask) const noexcept;
+    // An RGBA8 window's: an RGBA8 image laid out as its outputs are
+    // (pitch-linear, their stride), at the start of memory, a block of
+    // output_bytes() of the caller's. A draw into it writes the bytes the
+    // same draw into an output does. False on another window.
+    [[nodiscard]] std::uint32_t output_bytes() const noexcept;
+    [[nodiscard]] bool init_like_output(DkImageLayout& layout, DkImage& image, DkMemBlock memory) const noexcept;
+    // Whether output index of slot holds the bytes such an image at other
+    // (its CPU address, uncached as the pool is) holds, as outputs_same
+    // compares two outputs.
+    [[nodiscard]] bool output_same_as(std::uint32_t slot, std::uint32_t index, const void* other,
+        std::uint32_t row_step, std::uint32_t mask) const noexcept;
 
     // NVN command handles: window texture -> capture (the crop, unscaled, at
     // the capture's origin), output -> window texture (the whole texture).
@@ -189,6 +230,9 @@ private:
         NvnObject texture;
         DkImageLayout layout{};
         DkImage image{};
+        // BGRX8 and BGRA8: the same bytes as an RGBA8 image (output_store).
+        DkImageLayout store_layout{};
+        DkImage store_image{};
         std::uint32_t offset{};
         bool nvn_ready{};
     };

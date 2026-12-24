@@ -113,10 +113,13 @@ public:
         tables_ = Tables::other;
     }
     // Mako, FP16 Mako or bilinear from src's crop into the whole of dst (an
-    // RGBA8 load/store image).
+    // RGBA8 load/store image), and into also as well when given (another
+    // RGBA8 image of dst's size: the real frame's output), its channels in
+    // B, G, R order with also_bgr (the RGBA8 view of a BGRX8 or BGRA8 one).
     void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, const DkImage& src, Rect crop,
         std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
-        std::uint32_t dst_height, float sharpness, float flat) noexcept;
+        std::uint32_t dst_height, float sharpness, float flat, const DkImage* also = nullptr,
+        bool also_bgr = false) noexcept;
 
     // A GPU timestamp into report slot index (renut_lsfg_profile).
     void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;

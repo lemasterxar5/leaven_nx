@@ -416,6 +416,12 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
             }
         }
     }
+    // renut_lsfg_direct_out's check: the generate passes close every phase.
+    generate_last_ = true;
+    for (std::uint32_t phase = 0; phase < schedule_.cycle; ++phase) {
+        std::uint32_t first = 0;
+        generate_last_ = generate_last_ && backend::order::generate_tail(cache_.graph, phase, first);
+    }
     return ErrorCode::ok;
 }
 
@@ -682,6 +688,21 @@ void FrameGen::dispatches(const DkCmdBuf commands, const std::uint32_t phase, co
         return;
     }
     record_graph_order(commands, phase, direct, options.pass_marks);
+}
+
+bool FrameGen::generate_again(const DkCmdBuf commands, const std::uint32_t phase, const int direct_slot) {
+    std::uint32_t first = 0;
+    if (!generate_last_ || !backend::order::generate_tail(cache_.graph, phase, first)) {
+        return false;
+    }
+    const int direct = direct_slot >= 0 && direct_slot < static_cast<int>(slots) && outputs_ ? direct_slot : -1;
+    // After the chain's last dispatch: what was bound stays valid, and no
+    // barrier is needed (every image the passes sample was done before
+    // their first run; they store into other images than that run did).
+    for (std::uint32_t dispatch = first; dispatch < cache_.graph.dispatches.size(); ++dispatch) {
+        static_cast<void>(emit_dispatch(commands, dispatch, phase, direct));
+    }
+    return true;
 }
 
 void FrameGen::end(const DkCmdBuf commands) noexcept {

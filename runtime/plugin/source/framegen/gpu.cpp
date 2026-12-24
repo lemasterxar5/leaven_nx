@@ -13,6 +13,7 @@
 
 #include <lsfg/common/dksh.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstring>
 
@@ -28,8 +29,8 @@ constexpr std::uint32_t descriptor_size = sizeof(DkImageDescriptor);
 constexpr std::uint32_t uniform_size = 0x100;
 constexpr std::uint32_t uniform_regions = 2;
 
-// std140, as mako_fast.comp's MakoParams (bilinear.comp and mako_fp16.comp
-// read its first eight members only).
+// std140, as the MakoParams of mako_fast.comp, mako_fp16.comp and
+// bilinear.comp (the last two read the first eight members and both).
 struct UpscaleParams {
     float src_size[2];
     float src_origin[2];
@@ -49,14 +50,15 @@ struct UpscaleParams {
     std::int32_t origin[2];  // int(src_origin)
     std::int32_t last[2];    // int(src_size) - 1
     float sharpen;           // 3 * sharpness, the same single-precision product
-    float padding;
+    std::int32_t both;       // the second image (the real frame's output) takes every store too: 1 as is, 2 B, G, R
 };
 static_assert(sizeof(UpscaleParams) <= uniform_size);
 static_assert(sizeof(UpscaleParams) <= 128, "Gpu::Pushed holds it");
 static_assert(sizeof(UpscaleParams) % 16 == 0);
 // The std140 offsets mako_fast.comp reads them at.
 static_assert(offsetof(UpscaleParams, tap_lo) == 56 && offsetof(UpscaleParams, origin) == 88
-    && offsetof(UpscaleParams, last) == 96 && offsetof(UpscaleParams, sharpen) == 104);
+    && offsetof(UpscaleParams, last) == 96 && offsetof(UpscaleParams, sharpen) == 104
+    && offsetof(UpscaleParams, both) == 108);
 
 struct PresentParams {
     float src_origin[2];
@@ -393,9 +395,13 @@ void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const 
 
 void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const DkImage& src,
     const Rect crop, const std::uint32_t src_width, const std::uint32_t src_height, const DkImage& dst,
-    const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness, const float flat) noexcept {
+    const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness, const float flat,
+    const DkImage* const also, const bool also_bgr) noexcept {
     const std::uint32_t source_descriptor = next_descriptor();
     const std::uint32_t target_descriptor = next_descriptor();
+    // Without a second image the shaders never store into binding 1: it
+    // takes dst's descriptor all the same, a valid one.
+    const std::uint32_t also_descriptor = also != nullptr ? next_descriptor() : target_descriptor;
     DkImageView source;
     DkImageView target;
     dkImageViewDefaults(&source, &src);
@@ -403,6 +409,11 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     auto* const table = static_cast<DkImageDescriptor*>(image_descriptors_.cpu());
     dkImageDescriptorInitialize(table + source_descriptor, &source, false, false);
     dkImageDescriptorInitialize(table + target_descriptor, &target, true, false);
+    if (also != nullptr) {
+        DkImageView second;
+        dkImageViewDefaults(&second, also);
+        dkImageDescriptorInitialize(table + also_descriptor, &second, true, false);
+    }
     bind_tables(commands);
 
     const DkShader* shader = &bilinear_;
@@ -431,7 +442,7 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
         {static_cast<std::int32_t>(crop.x), static_cast<std::int32_t>(crop.y)},
         {static_cast<std::int32_t>(crop.width) - 1, static_cast<std::int32_t>(crop.height) - 1},
         3.0F * sharpness,
-        0.0F,
+        also == nullptr ? 0 : also_bgr ? 2 : 1,
     };
     // Mako's own region: pushed again only when a value changed (the crop,
     // the sizes, the sliders); the buffer keeps it between frames.
@@ -444,9 +455,9 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
         upscale_list_.size = sizeof(params);
     }
     const DkResHandle texture = dkMakeTextureHandle(source_descriptor, 0);
-    const DkResHandle image = dkMakeImageHandle(target_descriptor);
+    const std::array<DkResHandle, 2> images{dkMakeImageHandle(target_descriptor), dkMakeImageHandle(also_descriptor)};
     dkCmdBufBindTextures(commands, DkStage_Compute, 0, &texture, 1);
-    dkCmdBufBindImages(commands, DkStage_Compute, 0, &image, 1);
+    dkCmdBufBindImages(commands, DkStage_Compute, 0, images.data(), static_cast<std::uint32_t>(images.size()));
     dkCmdBufDispatchCompute(commands, (dst_width + 7U) / 8U, (dst_height + 7U) / 8U, 1);
 }
 

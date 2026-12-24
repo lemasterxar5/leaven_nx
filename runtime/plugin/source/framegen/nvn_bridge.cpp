@@ -64,6 +64,35 @@ template <typename T>
     return static_cast<std::uint32_t>((value + alignment - 1U) & ~std::uint64_t{alignment - 1U});
 }
 
+// Whether two images of width x height, rows stride bytes apart, hold the
+// same bytes (those in mask of each texel) on every row_step-th row, read by
+// the CPU from uncached memory: aligned 8-byte loads (images 64 KiB and rows
+// 256 bytes aligned: whole 8-byte words).
+[[nodiscard]] bool same_rows(const std::uint8_t* const a, const std::uint8_t* const b, const std::uint32_t width,
+    const std::uint32_t height, const std::uint32_t stride, const std::uint32_t row_step,
+    const std::uint32_t mask) noexcept {
+    const std::uint64_t wide = (std::uint64_t{mask} << 32U) | mask;
+    const std::size_t row_words = (std::size_t{width} * 4U) / 8U;
+    for (std::uint32_t y = 0; y < height; y += row_step) {
+        const auto* const first = reinterpret_cast<const volatile std::uint64_t*>(a + std::size_t{y} * stride);
+        const auto* const second = reinterpret_cast<const volatile std::uint64_t*>(b + std::size_t{y} * stride);
+        for (std::size_t word = 0; word < row_words; ++word) {
+            if (((first[word] ^ second[word]) & wide) != 0) {
+                return false;
+            }
+        }
+        // An odd width's last texel.
+        if ((width & 1U) != 0) {
+            const auto* const last_a = reinterpret_cast<const volatile std::uint32_t*>(a + std::size_t{y} * stride);
+            const auto* const last_b = reinterpret_cast<const volatile std::uint32_t*>(b + std::size_t{y} * stride);
+            if (((last_a[width - 1U] ^ last_b[width - 1U]) & mask) != 0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool NvnProcs::complete() const noexcept {
@@ -131,6 +160,48 @@ void NvnBridge::destroy() noexcept {
     capture_commands_ = {};
     present_commands_ = {};
     restore_commands_ = {};
+}
+
+bool NvnBridge::outputs_same(const std::uint32_t slot, const std::uint32_t a, const std::uint32_t b,
+    const std::uint32_t row_step, const std::uint32_t mask) const noexcept {
+    if (storage_ == nullptr || slot >= slots_ || a >= output_count_ || b >= output_count_ || row_step == 0) {
+        return false;
+    }
+    const auto* const base = static_cast<const std::uint8_t*>(storage_);
+    return same_rows(base + outputs_[slot][a].offset, base + outputs_[slot][b].offset, width_, height_, stride_,
+        row_step, mask);
+}
+
+bool NvnBridge::output_same_as(const std::uint32_t slot, const std::uint32_t index, const void* const other,
+    const std::uint32_t row_step, const std::uint32_t mask) const noexcept {
+    if (storage_ == nullptr || other == nullptr || slot >= slots_ || index >= output_count_ || row_step == 0) {
+        return false;
+    }
+    const auto* const base = static_cast<const std::uint8_t*>(storage_);
+    return same_rows(base + outputs_[slot][index].offset, static_cast<const std::uint8_t*>(other), width_, height_,
+        stride_, row_step, mask);
+}
+
+std::uint32_t NvnBridge::output_bytes() const noexcept {
+    return valid_ ? align_up(std::uint64_t{stride_} * height_, texture_alignment) : 0U;
+}
+
+bool NvnBridge::init_like_output(DkImageLayout& layout, DkImage& image, const DkMemBlock memory) const noexcept {
+    if (!valid_ || memory == nullptr || !outputs_rgba8()) {
+        return false;
+    }
+    // make()'s flags for an RGBA8 window's outputs.
+    DkImageLayoutMaker maker;
+    dkImageLayoutMakerDefaults(&maker, dk_);
+    maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+        | DkImageFlags_UsageLoadStore;
+    maker.format = DkImageFormat_RGBA8_Unorm;
+    maker.dimensions[0] = width_;
+    maker.dimensions[1] = height_;
+    maker.pitchStride = stride_;
+    dkImageLayoutInitialize(&layout, &maker);
+    dkImageInitialize(&image, &layout, memory, 0);
+    return true;
 }
 
 std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs) noexcept {
@@ -238,7 +309,10 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         }
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
-        maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
+        // RGBA8 outputs take Mako's stores (deko3d only checks the format can
+        // take them: a pitch-linear layout is the same with the flag).
+        maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+            | (format_ == nvn_format_rgba8 ? static_cast<std::uint32_t>(DkImageFlags_UsageLoadStore) : 0U);
         // deko3d reads the same bytes in the window's channel order: NVN's
         // 154 is BGRX8 (Batman), 155 BGRA8. Read as RGBA8, red and blue
         // reached LSFG swapped, and its motion estimate suffered; renut
@@ -251,6 +325,15 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
         maker.pitchStride = stride_;
         dkImageLayoutInitialize(&shared.layout, &maker);
         dkImageInitialize(&shared.image, &shared.layout, dk_memory_, shared.offset);
+        // BGRX8 and BGRA8: the same bytes as an RGBA8 image as well, with the
+        // flags an RGBA8 window's outputs have. Mako's store of a pixel in B,
+        // G, R order puts each byte where the window's format reads it.
+        if (outputs_bgr()) {
+            maker.flags |= DkImageFlags_UsageLoadStore;
+            maker.format = DkImageFormat_RGBA8_Unorm;
+            dkImageLayoutInitialize(&shared.store_layout, &maker);
+            dkImageInitialize(&shared.store_image, &shared.store_layout, dk_memory_, shared.offset);
+        }
         return true;
     };
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {

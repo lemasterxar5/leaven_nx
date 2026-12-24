@@ -231,6 +231,42 @@ bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vect
     return true;
 }
 
+bool generate_tail(const graph::Graph& graph, const std::uint32_t phase, std::uint32_t& first) noexcept {
+    const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
+    const std::uint32_t generated = graph.config.generated_frames;
+    const auto is_generated = [generated](const std::uint32_t image) noexcept {
+        return image >= graph::history_image_count && image < graph::history_image_count + generated;
+    };
+    first = count;
+    for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
+        Access access;
+        if (!access_of(graph, dispatch, phase, access)) {
+            return false;
+        }
+        for (std::uint32_t index = 0; index < access.read_count; ++index) {
+            if (is_generated(access.reads[index])) {
+                return false;
+            }
+        }
+        bool stores = false;
+        bool other = false;
+        for (std::uint32_t index = 0; index < access.write_count; ++index) {
+            (is_generated(access.writes[index]) ? stores : other) = true;
+        }
+        if (stores && other) {
+            return false;
+        }
+        if (stores) {
+            if (first == count) {
+                first = dispatch;
+            }
+        } else if (first != count) {
+            return false;
+        }
+    }
+    return first != count;
+}
+
 std::uint32_t waits(const std::vector<Step>& steps) noexcept {
     std::uint32_t total = 0;
     for (const Step& step : steps) {

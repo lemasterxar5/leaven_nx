@@ -385,7 +385,6 @@ public:
         };
         static constexpr Entry entries[] = {
             {"Waves (640)", protocol::opt_waves},
-            {"Direct out (641)", protocol::opt_direct_out},
             {"Real from history (642)", protocol::opt_real_from_history},
             {"Scale at present (649)", protocol::opt_scale_at_present},
             {"Draw into history (650)", protocol::opt_draw_into_history},
@@ -399,8 +398,22 @@ public:
             {"Skip unshown work (648)", protocol::opt_skip_unshown},
             {"Per-pass profile", protocol::opt_profile_passes},
         };
-        list->addItem(new tsl::elm::CategoryHeader("renut's optimizations (A/B checked)"));
-        for (const Entry& entry : entries) {
+        // Mako writes the real frame's output itself, with no copy of its
+        // image: checked once a game against the copy, which stays if they
+        // differ (the dump's "upscaler:" line). Off: always the copy.
+        static constexpr Entry mako_entries[] = {
+            {"RGBA8 games", protocol::opt_mako_direct},
+            {"BGRX/BGRA games (RGBA8 view)", protocol::opt_mako_direct_bgr},
+        };
+        // renut's direct out under the bridge: LSFG's last pass writes the
+        // generated frame's output itself, with no draw after the chain,
+        // when the generator is at the window's size and the game draws all
+        // of it. Checked once a game against the draw, kept if they differ
+        // (the dump's "generated frame's output:" line). Off: always the draw.
+        static constexpr Entry lsfg_entries[] = {
+            {"RGBA8 games (Direct out 641)", protocol::opt_direct_out},
+        };
+        const auto add = [list](const Entry& entry) {
             const auto bit = static_cast<std::uint32_t>(entry.bit);
             auto* const item = new tsl::elm::ToggleListItem(entry.name, (g_control.optimizations & bit) != 0);
             item->setStateChangedListener([bit](const bool state) {
@@ -408,6 +421,18 @@ public:
                 push_control();
             });
             list->addItem(item);
+        };
+        list->addItem(new tsl::elm::CategoryHeader("renut's optimizations (A/B checked)"));
+        for (const Entry& entry : entries) {
+            add(entry);
+        }
+        list->addItem(new tsl::elm::CategoryHeader("Mako writes the real frame itself (no copy)"));
+        for (const Entry& entry : mako_entries) {
+            add(entry);
+        }
+        list->addItem(new tsl::elm::CategoryHeader("LSFG writes its frame itself (no draw, same size)"));
+        for (const Entry& entry : lsfg_entries) {
+            add(entry);
         }
         frame->setContent(list);
         return frame;
@@ -526,7 +551,10 @@ public:
         list->addItem(height_item("Docked", g_control.height_docked, true));
         list->addItem(height_item("Handheld", g_control.height_handheld, false));
         list->addItem(new tsl::elm::CategoryHeader("Pace"));
-        list->addItem(toggle_item("Low latency", g_control.low_latency));
+        // Under 30 real fps with the window's queue holding the pairs, the
+        // game's present comes back when its pair goes on screen
+        // (policy::SteadyRelease): steadier real frames, less latency.
+        list->addItem(toggle_item("Low latency under 30 fps", g_control.low_latency));
         // x2's steady pace: each real frame stays until the next pair is due,
         // the generated frame's timestamp from how long each one stays.
         {
@@ -643,8 +671,16 @@ public:
             static_cast<double>(status.real_fps_millis) / 1000.0,
             static_cast<double>(status.generated_fps_millis) / 1000.0,
             static_cast<double>(status.present_fps_millis) / 1000.0, static_cast<unsigned>(status.output_refresh_hz));
+        // Averages of about the last 128 real frames when the plugin has them
+        // (a single frame's time swings with the game's own GPU work).
+        const protocol::LinkBlock* const averages = link();
+        const auto average = [averages](const protocol::DiagCounter counter, const std::uint32_t last) {
+            const std::uint32_t value = averages != nullptr ? averages->diag.counters[counter] : 0U;
+            return value != 0 ? value : last;
+        };
+        const std::uint32_t chain_us = average(protocol::diag_gpu_chain_avg_us, status.generation_time_avg_us);
         std::snprintf(status_[2], sizeof(status_[2]), "Gen %u.%02u ms (max %u.%02u) at %ux%u, %u barriers%s",
-            status.generation_time_avg_us / 1000U, (status.generation_time_avg_us % 1000U) / 10U,
+            chain_us / 1000U, (chain_us % 1000U) / 10U,
             status.generation_time_max_us / 1000U, (status.generation_time_max_us % 1000U) / 10U,
             static_cast<unsigned>(status.generator_width), static_cast<unsigned>(status.generator_height),
             static_cast<unsigned>(status.barriers_per_frame), "");
@@ -654,9 +690,23 @@ public:
                 static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
         }
         if ((status.flags & protocol::status_upscale_active) != 0) {
-            std::snprintf(status_[3], sizeof(status_[3]), "%s from %ux%u, %u.%02u ms", std::string(protocol::filter_name(status.upscale_filter)).c_str(),
+            // all: the plugin's whole GPU list per real frame (Mako, LSFG and
+            // the copies), what to compare an option on and off with.
+            const std::uint32_t mako_us = average(protocol::diag_gpu_mako_avg_us, status.upscale_time_us);
+            const std::uint32_t list_us = average(protocol::diag_gpu_list_avg_us, 0U);
+            std::snprintf(status_[3], sizeof(status_[3]), "%s%s from %ux%u, %u.%02u ms, all %u.%02u ms%s",
+                std::string(protocol::filter_name(status.upscale_filter)).c_str(),
+                (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
-                status.upscale_time_us / 1000U, (status.upscale_time_us % 1000U) / 10U);
+                mako_us / 1000U, (mako_us % 1000U) / 10U, list_us / 1000U, (list_us % 1000U) / 10U,
+                (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
+        } else if (status.message_view().empty() && status.active_mode != protocol::GenerationMode::off) {
+            // Without Mako: the whole list too, and how the generated frame
+            // reached its output.
+            const std::uint32_t list_us = average(protocol::diag_gpu_list_avg_us, 0U);
+            std::snprintf(status_[3], sizeof(status_[3]), "All %u.%02u ms, frame %s", list_us / 1000U,
+                (list_us % 1000U) / 10U,
+                (status.flags & protocol::status_lsfg_output) != 0 ? "stored by LSFG (no draw)" : "drawn");
         } else {
             std::snprintf(status_[3], sizeof(status_[3]), "%.*s", static_cast<int>(status.message_view().size()),
                 status.message_view().data());
@@ -777,6 +827,46 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<int>(status.last_error), static_cast<unsigned>(status.checks),
             static_cast<unsigned>(status.check_failures), static_cast<int>(status.message_view().size()),
             status.message_view().data());
+        {
+            const bool active = (status.flags & protocol::status_upscale_active) != 0;
+            const std::string filter(protocol::filter_name(status.upscale_filter));
+            std::fprintf(file,
+                "upscaler: %s, %s%s from %ux%u to %ux%u, last pass %u us (shown while active), real frame's output %s;"
+                " Mako's own store against the copy: %s\n",
+                active ? "active" : "not active", filter.c_str(),
+                (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : " FP32",
+                static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
+                static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
+                static_cast<unsigned>(status.upscale_time_us),
+                !active                                           ? "-"
+                : (status.flags & protocol::status_mako_output) == 0 ? "copied from Mako's image"
+                : (status.flags & protocol::status_mako_bgr) != 0
+                    ? "stored by Mako through an RGBA8 view, B-G-R order (no copy)"
+                    : "stored by Mako (no copy)",
+                (status.flags & protocol::status_mako_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
+                : (status.flags & protocol::status_mako_check_failed) != 0 ? "DIFFERENT (copy kept)"
+                                                                             : "not checked yet");
+        }
+        {
+            // renut's direct out under the bridge, and why the draw stays
+            // when it does (the option itself: the control line below).
+            const bool generating = status.active_mode != protocol::GenerationMode::off;
+            const bool rgba8 = status.swapchain_format == 0U || status.swapchain_format == 37U;
+            const bool same_size = status.generator_width == status.swapchain_width
+                && status.generator_height == status.swapchain_height;
+            const bool whole = (status.flags & protocol::status_upscale_active) != 0
+                || (status.render_width == status.swapchain_width && status.render_height == status.swapchain_height);
+            std::fprintf(file, "generated frame's output: %s; LSFG's own store against the draw: %s\n",
+                !generating                                          ? "-"
+                : (status.flags & protocol::status_lsfg_output) != 0 ? "stored by LSFG's last pass (no draw)"
+                : !rgba8     ? "drawn (the window is not RGBA8)"
+                : !same_size ? "drawn (the generator is smaller than the window: the draw scales)"
+                : !whole     ? "drawn (the game draws into less than its window: the draw scales)"
+                             : "drawn",
+                (status.flags & protocol::status_lsfg_checked) != 0       ? "same bytes, 1 row in 8 of a frame (used)"
+                : (status.flags & protocol::status_lsfg_check_failed) != 0 ? "DIFFERENT (draw kept)"
+                                                                             : "not checked yet");
+        }
         std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));
     } else {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
@@ -788,6 +878,12 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             "missing_procs (bits)", "window_inits", "swapchain_maps", "map_valid (1 yes, 2 no)", "present_calls",
             "planned_calls", "planned_unconfigured", "planned_no_map", "planned_other_window", "frames_submitted",
             "builds_ok", "builds_failed", "generated_presents", "publishes"};
+        std::fprintf(file,
+            "GPU per real frame, average of about the last 128: Mako %u us, LSFG chain %u us, the plugin's whole list %u us"
+            " (Mako, LSFG and the copies; wall time: what the GPU ran for the game in between counts too)\n",
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_mako_avg_us]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_chain_avg_us]),
+            static_cast<unsigned>(block->diag.counters[protocol::diag_gpu_list_avg_us]));
         std::fprintf(file,
             "heap: pool %u KiB, free after build %u KiB, free now %u KiB, short %u; worker %u (1 SDK thread, 2 libnx)\n",
             static_cast<unsigned>(block->diag.counters[protocol::diag_heap_bytes]),
@@ -905,6 +1001,24 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             std::fprintf(file, "  steady pace: %s; steps on screen off the game's %u us (RMS); delay held for %.1f ms; pairs in time %u, late %u\n",
                 (steady >> 31U) != 0 ? "holding real frames" : "not holding", low(steady),
                 static_cast<double>((steady >> 16U) & 0x7FFFU) / 10.0, low(steady_pairs), high(steady_pairs));
+            const std::uint32_t release = counters[protocol::diag_t_release];
+            const std::uint32_t intervals = counters[protocol::diag_t_intervals];
+            const std::uint32_t screen = counters[protocol::diag_t_screen];
+            const std::uint32_t finishing = counters[protocol::diag_t_finishing];
+            const auto byte = [](const std::uint32_t value, const unsigned shift) {
+                return static_cast<unsigned>((value >> shift) & 0xFFU);
+            };
+            std::fprintf(file, "  low latency: %s%s; pairs presented %.1f ms before their refresh; game's present held %.1f ms a frame\n",
+                (release >> 31U) != 0 ? "holding" : "not holding",
+                ((release >> 30U) & 1U) != 0 ? ", finishing frames in their own present" : "",
+                static_cast<double>(low(release)) / 10.0, static_cast<double>((release >> 16U) & 0x3FFFU) / 10.0);
+            std::fprintf(file, "  game's frames, its present back to back, in refreshes: under 1.5 %u, 2 %u, 3 %u, 4 and more %u\n",
+                byte(intervals, 0), byte(intervals, 8), byte(intervals, 16), byte(intervals, 24));
+            std::fprintf(file, "  game's present to its real frame on screen: %.1f ms (longest %.1f)\n",
+                static_cast<double>(low(screen)) / 10.0, static_cast<double>(high(screen)) / 10.0);
+            std::fprintf(file, "  frames in flight: present back to the next capture done %.1f ms; finishing it in its own present would leave %.1f ms\n",
+                static_cast<double>(low(finishing)) / 10.0,
+                static_cast<double>(static_cast<std::int16_t>(static_cast<std::uint16_t>(finishing >> 16U))) / 10.0);
         }
         {
             const std::uint32_t seconds = counters[protocol::diag_history_seconds];
@@ -940,9 +1054,22 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
     protocol::ControlBlock control;
     if (link() != nullptr && read_block(link()->control, control)) {
         const std::string mode(protocol::mode_name(control.mode));
-        std::fprintf(file, "control: enabled %u mode %s steady pace %s sequence %llu\n",
+        std::fprintf(file, "control: enabled %u mode %s steady pace %s low latency %s sequence %llu\n",
             static_cast<unsigned>(control.enabled), mode.c_str(), control.pace_as_ready == 0 ? "on" : "off",
-            static_cast<unsigned long long>(control.sequence));
+            control.low_latency != 0 ? "on" : "off", static_cast<unsigned long long>(control.sequence));
+        const auto upscaler = [file](const char* const where, const protocol::UpscaleSettings& settings) {
+            const std::string filter(protocol::filter_name(settings.filter));
+            std::fprintf(file, "upscaler %s: %s, %s, FP16 %s, sharpness %u, flat %u\n", where,
+                upscale_mode_name(settings.mode), filter.c_str(), settings.fp16 != 0 ? "asked" : "off",
+                static_cast<unsigned>(settings.sharpness_milli), static_cast<unsigned>(settings.flat_milli));
+        };
+        upscaler("docked", control.upscale_docked);
+        upscaler("handheld", control.upscale_handheld);
+        std::fprintf(file, "Mako writes the real frame itself (Optimizations): RGBA8 games %s, BGRX/BGRA games %s\n",
+            (control.optimizations & protocol::opt_mako_direct) != 0 ? "on" : "off",
+            (control.optimizations & protocol::opt_mako_direct_bgr) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG writes its frame itself (Optimizations, Direct out 641): %s\n",
+            (control.optimizations & protocol::opt_direct_out) != 0 ? "on" : "off");
     }
     const bool written = std::ferror(file) == 0;
     return std::fclose(file) == 0 && written;

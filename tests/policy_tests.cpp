@@ -244,6 +244,163 @@ void test_steady_pace() {
     require(taken.count > 30, "steady: steps measured");
 }
 
+void test_steady_release() {
+    using Release = policy::SteadyRelease;
+    constexpr std::uint64_t refresh = 16'666'667ULL;  // 60 Hz
+    constexpr std::uint64_t pair = 3U * refresh;      // a 20 fps lock: 1 + 2
+    // Holding from run_to_hold pairs presented lead before their start.
+    const auto held = [](Release& release, std::uint64_t& start, const std::uint64_t lead) {
+        for (std::uint32_t frame = 0; frame < Release::run_to_hold; ++frame) {
+            start += pair;
+            release.presented(start - lead, start, refresh);
+        }
+    };
+    Release release;
+    require(!release.holding() && release.release_at(0) == 0, "release: nothing held at first");
+    // Pairs presented 80 ms before their refresh: the window's queue full.
+    std::uint64_t start = 1'000 * ms;
+    for (std::uint32_t frame = 1; frame < Release::run_to_hold; ++frame) {
+        start += pair;
+        release.presented(start - 80 * ms, start, refresh);
+    }
+    require(!release.holding(), "release: not before a run of early pairs");
+    start += pair;
+    release.presented(start - 80 * ms, start, refresh);
+    require(release.holding(), "release: held after the run");
+    require(release.lead() == 80 * ms && release.period() == pair, "release: the lead and the pair's period");
+    require(release.release_at(start - 30 * ms) == start, "release: back at the pair's start");
+    require(release.release_at(start - 120 * ms) == start - 120 * ms + 2U * pair, "release: at most two pairs from now");
+    release.released(start - 70 * ms);
+    require(release.release_at(start - 60 * ms) == start - 70 * ms + pair + pair / 8U,
+        "release: an eighth of a pair past a pair after the last time at most");
+    require(release.release_at(start + 1U) == 0, "release: a start gone by, now");
+    // A short pair alone keeps the hold; two in the last four end it.
+    start += pair;
+    release.presented(start - 2 * ms, start, refresh);
+    require(release.holding(), "release: one short pair kept");
+    start += pair;
+    release.presented(start - 29 * ms, start, refresh);
+    start += pair;
+    release.presented(start - 3 * ms, start, refresh);
+    require(!release.holding() && release.release_at(0) == 0, "release: two short pairs in four end it");
+
+    // A game short of time (its pairs within a refresh of theirs) is never held.
+    Release busy;
+    std::uint64_t at = 0;
+    for (std::uint32_t frame = 0; frame < 100; ++frame) {
+        at += 41 * ms;
+        busy.presented(at, at + 15 * ms, refresh);
+    }
+    require(!busy.holding(), "release: a busy game is not held");
+    Release none;
+    none.presented(10 * ms, 90 * ms, 0);
+    require(!none.holding() && none.release_at(0) == 0, "release: no refresh, nothing held");
+    // A pause (pairs eight refreshes apart and more) ends the hold.
+    Release paused;
+    start = 1'000 * ms;
+    held(paused, start, 80 * ms);
+    require(paused.holding(), "release: held before the pause");
+    start += 9U * refresh;
+    paused.presented(start - 80 * ms, start, refresh);
+    require(!paused.holding() && paused.period() == 0, "release: a pause ends the hold");
+
+    // The copies of the pair before, queued ahead of the capture: not done
+    // by the pair's start, or done less than half a refresh before it.
+    Release late;
+    start = 1'000 * ms;
+    held(late, start, 30 * ms);
+    late.released(start);
+    start += pair;
+    late.presented(start - 30 * ms, start, refresh);
+    late.note_capture(0, start - 5 * ms, 6 * ms);
+    require(late.holding() && late.finish_lead() == 0, "release: a capture not done before its pair is due tells nothing");
+    late.released(start - 5 * ms);
+    start += pair;
+    late.presented(start - 30 * ms, start, refresh);
+    late.note_capture(0, start, 6 * ms);
+    require(late.holding() && late.finish_lead() == -static_cast<std::int64_t>(pair), "release: one late pair kept");
+    late.released(start);
+    start += pair;
+    late.presented(start - 30 * ms, start, refresh);
+    late.note_capture(start - 5 * ms, start - 5 * ms, 6 * ms);
+    require(!late.holding(), "release: two late copies in four end the hold");
+
+    // Finishing frames in their own present.
+    Release finish;
+    start = 1'000 * ms;
+    held(finish, start, 30 * ms);
+    require(finish.holding() && !finish.finishing(), "finish: held, frames in flight");
+    std::uint64_t back = start;
+    finish.released(back);
+    // The capture behind each pair done 30 ms after the present came back,
+    // 6 ms generating: 50 - 30 - 6 - 1 leaves 13 ms, three quarters of a
+    // refresh and more.
+    const auto step = [&](Release& release, const std::uint64_t to_done) {
+        start += pair;
+        release.presented(start - 30 * ms, start, refresh);
+        release.note_capture(back + to_done, back + to_done, 6 * ms);
+    };
+    for (std::uint32_t frame = 1; frame < Release::run_to_finish; ++frame) {
+        step(finish, 30 * ms);
+        back = start;
+        finish.released(back);
+    }
+    require(!finish.finishing(), "finish: not before a run");
+    require(finish.finish_lead() == static_cast<std::int64_t>(pair) - static_cast<std::int64_t>(37 * ms),
+        "finish: the lead it would leave");
+    step(finish, 30 * ms);
+    require(finish.finishing(), "finish: after the run");
+    back = start;
+    finish.released(back);
+    // The next present shows the frame left in flight, then finishes its own:
+    // its pair starts a pair later, and the game's present comes back an
+    // eighth of a pair later each time until it does at that start.
+    start += pair;
+    finish.presented(start - 30 * ms, start, refresh);
+    start += pair;
+    finish.presented(start - 55 * ms, start, refresh);
+    std::uint64_t release_back = finish.release_at(start - 55 * ms);
+    require(release_back == back + pair + pair / 8U, "finish: eased in, an eighth of a pair");
+    finish.released(release_back);
+    for (std::uint32_t frame = 2; frame <= 10 && release_back != start; ++frame) {
+        start += pair;
+        finish.presented(start - 40 * ms, start, refresh);
+        const std::uint64_t expected = std::min(start, release_back + pair + pair / 8U);
+        release_back = finish.release_at(start - 40 * ms);
+        require(release_back == expected, "finish: an eighth of a pair further each time");
+        finish.released(release_back);
+    }
+    require(release_back == start, "finish: eased to the pair's own start");
+    // Two short pairs: the frames go back in flight at once, and stay so a while.
+    start += pair;
+    finish.presented(start - 3 * ms, start, refresh);
+    start += pair;
+    finish.presented(start - 4 * ms, start, refresh);
+    require(finish.holding() && !finish.finishing(), "finish: two short pairs, frames in flight again");
+    back = start;
+    finish.released(back);
+    for (std::uint32_t frame = 0; frame < 2U * Release::run_to_finish; ++frame) {
+        step(finish, 30 * ms);
+        back = start;
+        finish.released(back);
+    }
+    require(finish.holding() && !finish.finishing(), "finish: not tried again for a while");
+    // A capture too late for three quarters of a refresh: in flight still.
+    Release tight;
+    start = 1'000 * ms;
+    held(tight, start, 30 * ms);
+    back = start;
+    tight.released(back);
+    for (std::uint32_t frame = 0; frame < 4U * Release::run_to_finish; ++frame) {
+        step(tight, 33 * ms);
+        back = start;
+        tight.released(back);
+    }
+    require(tight.holding() && !tight.finishing(), "finish: 10 ms left is too little");
+    finish.reset();
+    require(!finish.holding() && !finish.finishing() && finish.release_at(0) == 0, "finish: reset");
+}
+
 void test_x2_pace() {
     using Pace = policy::X2Pace;
     constexpr std::uint64_t us = 1'000ULL;
@@ -325,7 +482,7 @@ void test_cache_directories() {
 void test_protocol_v3() {
     lsfg::protocol::ControlBlock control{};
     lsfg::protocol::initialize(control);
-    require(lsfg::protocol::abi_version == 5, "protocol bumped to 5");
+    require(lsfg::protocol::abi_version == 7, "protocol bumped to 7");
     const auto second = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({30, 29, 2, 50, 68}));
     require(second.reals == 30 && second.generated == 29 && second.late == 2 && second.longest_ms == 50
             && second.delay_ms == 68, "a second's word gives back what went in");
@@ -369,6 +526,7 @@ int main() {
     test_x2_pace();
     test_pace_after_a_slow_moment();
     test_steady_pace();
+    test_steady_release();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {

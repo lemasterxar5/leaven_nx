@@ -74,6 +74,8 @@ struct Build {
     // as they were when the textures stay the same).
     std::uint32_t copy_width{};
     std::uint32_t copy_height{};
+    // Mako alone with opt_mako_direct: its image may go (mako_alone_direct).
+    bool mako_direct{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -82,6 +84,47 @@ struct Build {
 // for the draw and the blit), so a full-window image and a draw go.
 [[nodiscard]] bool mako_into_input(const Build& wanted, const std::uint32_t width, const std::uint32_t height) noexcept {
     return wanted.upscale && wanted.generate && wanted.width == width && wanted.height == height;
+}
+
+// Mako stores the real frame's output itself (the copy of its image into
+// the output was the same store again): an RGBA8 window's output straight
+// (opt_mako_direct), a BGRX8 or BGRA8 one's through an RGBA8 view of its
+// bytes, the channels in B, G, R order (opt_mako_direct_bgr). Each way once
+// one frame showed the two the same bytes on the console (generate_frame's
+// check); before that, and if they ever differ, the copy stays.
+enum class MakoStore : std::uint8_t { copy, rgba, bgr };
+// How a store's check against the copy or draw it replaces went: not run
+// yet, the same bytes (used since), or not (never used).
+enum class DirectCheck : std::uint8_t { unknown, same, differs };
+std::atomic<DirectCheck> g_mako_direct[2]{};  // by way: rgba, bgr
+// renut_lsfg_direct_out under the bridge (opt_direct_out): LSFG's generate
+// pass stores the generated frame into its output itself when the draw
+// after the chain is a copy: an RGBA8 window (the pass packs R, G, B, A in
+// that order; a BGRX8 or BGRA8 output reads them in another), the generator
+// at the window's size and the frame showing all of it. The draw read and
+// wrote every texel at the same place (7 MB a generated frame at 720p).
+// Once one frame showed the two the same bytes on the console
+// (generate_frame's check); before that, and if they ever differ, the draw
+// stays.
+std::atomic<DirectCheck> g_lsfg_direct{};
+[[nodiscard]] std::atomic<DirectCheck>& mako_direct(const MakoStore store) noexcept {
+    return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
+}
+// GPU timestamps around the whole list (0 to 3: Mako and the chain).
+constexpr std::uint32_t timestamp_list_start = 4;
+constexpr std::uint32_t timestamp_list_end = 5;
+
+// One row in eight of the check's frame, every byte of it (the pool is CPU
+// uncached: 2 MB read at 1080p, where the whole frame was 16 MB on the
+// game's thread), once.
+constexpr std::uint32_t mako_check_row_step = 8;
+
+// Alone, with no generator to feed, Mako then needs no image of its own on
+// an RGBA8 window: the full-window image goes as well (a BGRX8 or BGRA8
+// window's output takes the store in another order than the image's).
+[[nodiscard]] bool mako_alone_direct(const Build& wanted, const std::uint32_t format) noexcept {
+    return wanted.upscale && !wanted.generate && wanted.mako_direct && NvnBridge::rgba8_format(format)
+        && mako_direct(MakoStore::rgba).load(std::memory_order_relaxed) == DirectCheck::same;
 }
 
 // The generator's part of a build: Mako's image changes nothing in it.
@@ -290,6 +333,22 @@ bool g_steady_holding{};
 bool g_steady_low{};
 constexpr std::uint64_t steady_low_enter_ns = 34'500'000ULL;
 constexpr std::uint64_t steady_low_leave_ns = 32'800'000ULL;
+// Low latency (ControlBlock::low_latency): under 30 real with the window's
+// queue holding the pairs, the game's present comes back when the pair it
+// presented goes on screen (policy::SteadyRelease). The kind of the last
+// present the model followed (a pair starts with a generated frame after a
+// real one, or with a real frame alone); whether a pair was presented since
+// the last capture, and before this present's; the slot this present
+// captured into; when the game's present came back last; the hold, for
+// the status.
+policy::SteadyRelease g_release;
+policy::SteadyPace::Kind g_last_kind{policy::SteadyPace::Kind::alone};
+bool g_pair_since_capture{};
+bool g_pair_before_capture{};
+bool g_captured_now{};
+std::uint32_t g_capture_slot{};
+std::uint64_t g_last_back_ns{};
+std::atomic<bool> g_release_holding{};
 // From a generation's submit to its pair's presents (an average): where the
 // generated frame's timestamp expects them.
 std::uint64_t g_present_lead_ns{4'000'000ULL};
@@ -320,6 +379,10 @@ std::uint32_t g_frames{};
 std::atomic<std::uint32_t> g_gen_time_us{};
 std::atomic<std::uint32_t> g_gen_time_max_us{};
 std::atomic<std::uint32_t> g_upscale_time_us{};
+// Whether the last frame's Mako stored the real frame's output itself.
+std::atomic<bool> g_mako_output{};
+// Whether LSFG stored the last generated frame shown itself (no draw).
+std::atomic<bool> g_lsfg_output{};
 std::atomic<std::uint64_t> g_missed{};
 // Generated frames presented, and the game thread's last look at the count.
 std::atomic<std::uint64_t> g_generated_presents{};
@@ -330,6 +393,16 @@ std::uint32_t g_generated_milli{};
 std::unique_ptr<Block> g_check_block;
 std::uint32_t g_check_bytes{};
 std::unique_ptr<OwnImage> g_check_input;
+// LSFG's check (g_lsfg_direct): the draw its store replaces goes into an
+// image laid out as the generated frame's output (init_like_output), in
+// memory of its own, CPU uncached as the pool is (3.5 MiB at 720p): made
+// for the check, dropped once it ran.
+struct LsfgTwin {
+    Block memory;
+    DkImageLayout layout{};
+    DkImage image{};
+};
+std::unique_ptr<LsfgTwin> g_lsfg_twin;
 std::atomic<std::uint32_t> g_checks{};
 std::atomic<std::uint32_t> g_check_failures{};
 std::uint64_t g_next_check_ns{};
@@ -364,6 +437,17 @@ struct Timing {
     std::array<std::atomic<std::uint32_t>, 3> captures{};
     std::atomic<std::uint32_t> polls{};
     std::atomic<std::uint32_t> moved{};
+    // Low latency (diag_t_release, t_intervals, t_screen, t_finishing).
+    std::atomic<std::uint64_t> release_held{};
+    std::atomic<std::uint32_t> release_frames{};
+    std::atomic<std::uint64_t> release_lead{};
+    std::atomic<std::uint32_t> release_pairs{};
+    std::array<std::atomic<std::uint32_t>, 4> intervals{};
+    std::atomic<std::uint64_t> screen{};
+    std::atomic<std::uint64_t> screen_max{};
+    std::atomic<std::uint32_t> screens{};
+    std::atomic<std::uint64_t> to_done{};
+    std::atomic<std::uint32_t> to_done_seen{};
 };
 Timing g_timing;
 std::uint64_t g_timing_start{};
@@ -430,7 +514,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
 // pitch-linear ones are smaller). What is made already and kept is not
 // counted. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
 [[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::uint32_t window_width,
-    const std::uint32_t window_height) noexcept {
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
         return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
     };
@@ -449,7 +533,8 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
         bytes += (1U + outputs) * image();
     }
-    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)) {
+    if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)
+        && !mako_alone_direct(wanted, window_format)) {
         bytes += image();
     }
     if (wanted.generate && !generator_serves(wanted)) {
@@ -487,6 +572,7 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     const protocol::UpscaleSettings& upscale = docked ? g_control.upscale_docked : g_control.upscale_handheld;
     wanted.generate = g_control.enabled != 0;
     wanted.upscale = g_control.enabled != 0 && game_cropped() && upscale.mode != protocol::UpscaleMode::off;
+    wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
@@ -541,7 +627,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const std::uint32_t height = map.textures[0].height;
         // What the rest of the build takes: build_bytes without its one-slot
         // bridge (the same estimate it makes), then the two-slot bridge whole.
-        const std::size_t rest = build_bytes(wanted, width, height);
+        const std::size_t rest = build_bytes(wanted, width, height, map.textures[0].format);
         const std::size_t counted = !g_bridge.valid() || g_bridge.output_count() != outputs
             ? (1U + outputs) * (std::size_t{width} * 4U * ((height + 127U) & ~127U) + (64U << 10U))
             : 0U;
@@ -567,7 +653,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const char* why = nullptr;
         link::set(protocol::diag_window_format, map.textures[0].format);
         // Nothing is in flight during a build (planned() showed every frame
-        // first): the slots start again from the first.
+        // first, and drained the game's queue of the runtime's copies): the
+        // slots start again from the first.
         g_next_slot = 0;
         g_slot_fenced.fill(false);
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
@@ -590,17 +677,20 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
-    // The check's images were the last check's: made again when one runs.
+    // The checks' images were the last checks': made again when one runs.
     g_check_block.reset();
     g_check_input.reset();
     g_check_bytes = 0;
+    g_lsfg_twin.reset();
     if (wanted.generate && wanted.generated > 1U) {
         g_failure = "x2 only: more generated frames than the bridge has outputs";
         return;
     }
     // Mako's image only while Mako runs and writes somewhere else than the
-    // generator's input (3.5 MiB at 720p otherwise idle).
-    if (!wanted.upscale || mako_into_input(wanted, g_bridge.width(), g_bridge.height())) {
+    // generator's input or, alone, the real frame's output (3.5 MiB at 720p,
+    // 8 MiB at 1080p, otherwise idle).
+    if (!wanted.upscale || mako_into_input(wanted, g_bridge.width(), g_bridge.height())
+        || mako_alone_direct(wanted, map.textures[0].format)) {
         g_upscaled.reset();
     } else if (!g_upscaled) {
         const std::size_t pixels = std::size_t{g_bridge.width()} * g_bridge.height();
@@ -637,6 +727,21 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     }
     if (!wanted.generate) {
         g_gen.reset();
+    }
+    // renut_lsfg_direct_out: where LSFG's generate pass may store, each
+    // slot's generated-frame output (generate_frame decides each frame):
+    // an RGBA8 window's at the generator's size only, and none otherwise, so
+    // no descriptor of the chain points into a bridge made before this one.
+    if (g_gen) {
+        std::array<std::array<const DkImage*, 3>, FrameGen::slots> outputs{};
+        if (g_bridge.outputs_rgba8() && g_gen->config().width == g_bridge.width()
+            && g_gen->config().height == g_bridge.height()) {
+            for (std::uint32_t slot = 0; slot < FrameGen::slots; ++slot) {
+                // A one-slot bridge's for both: only slot 0 is used then.
+                outputs[slot][0] = &g_bridge.output(std::min(slot, g_bridge.slots() - 1U), 0);
+            }
+        }
+        static_cast<void>(g_gen->set_outputs(outputs));
     }
     g_built = wanted;
     // The sync for acquiring window textures, made here, on the worker, not
@@ -748,11 +853,13 @@ void steady_presented(const std::uint64_t at, const int interval, const Shown sh
     if (armGetTls() != g_present_thread) {
         return;
     }
+    using Kind = policy::SteadyPace::Kind;
     if (interval <= 0 || shown == Shown::game) {
         g_steady.lost();
+        g_release.reset();
+        g_last_kind = Kind::alone;
         return;
     }
-    using Kind = policy::SteadyPace::Kind;
     const Kind kind = shown == Shown::generated ? Kind::generated
         : shown == Shown::real_after          ? Kind::real_after
                                               : Kind::alone;
@@ -763,11 +870,25 @@ void steady_presented(const std::uint64_t at, const int interval, const Shown sh
     if (kind == Kind::generated) {
         ++g_second.generated;
     }
-    static_cast<void>(
-        g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind));
+    const std::uint64_t begin
+        = g_steady.presented(at, static_cast<std::uint32_t>(interval), g_refresh_ns, g_present_content_ns, kind);
+    // Low latency follows each pair's first present; the real frame's start
+    // gives how long after the game's present it is on screen.
+    if (kind == Kind::alone || (kind == Kind::generated && g_last_kind != Kind::generated)) {
+        g_release.presented(at, begin, g_refresh_ns);
+        g_pair_since_capture = true;
+        add(g_timing.release_lead, g_release.lead());
+        bump(g_timing.release_pairs);
+    }
     if (kind != Kind::generated) {
         g_last_real_ns = g_present_content_ns;
+        if (g_present_content_ns != 0 && begin > g_present_content_ns) {
+            add(g_timing.screen, begin - g_present_content_ns);
+            keep_max(g_timing.screen_max, begin - g_present_content_ns);
+            bump(g_timing.screens);
+        }
     }
+    g_last_kind = kind;
 }
 
 // copy (a recorded copy into the texture, or none) and the present in one
@@ -857,6 +978,25 @@ void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t widt
             return false;
         }
     }
+    return true;
+}
+
+[[nodiscard]] bool prepare_lsfg_check() noexcept {
+    if (g_lsfg_twin) {
+        return true;
+    }
+    const std::uint32_t bytes = g_bridge.output_bytes();
+    // deko3d aborts on a failed allocation: no check without the memory.
+    if (bytes == 0 || (game_heap::ready() && game_heap::free_bytes() < std::size_t{bytes} + frame_margin)) {
+        return false;
+    }
+    auto twin = std::make_unique<LsfgTwin>();
+    if (!twin->memory.create(g_gpu.device(), bytes,
+            DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image)
+        || !g_bridge.init_like_output(twin->layout, twin->image, twin->memory.handle())) {
+        return false;
+    }
+    g_lsfg_twin = std::move(twin);
     return true;
 }
 
@@ -961,6 +1101,8 @@ struct Pending {
     std::uint64_t captured_ns{};  // the capture's submit
     std::uint64_t generating_ns{};
     float timestamp{0.5F};        // the generated frame's (steady_timestamp)
+    MakoStore mako_check{};       // Mako's own store against the copy (generate_frame), by way
+    bool lsfg_check{};            // LSFG's own store against the draw (generate_frame)
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -992,6 +1134,10 @@ void run_frame(const Frame& frame) noexcept {
     submit_nvn(frame.queue, g_bridge.capture_from(frame.source, slot), g_bridge.sync(slot),
         tracked ? g_texture_free[static_cast<std::uint32_t>(frame.game)].as<nvn::Sync>() : nullptr);
     g_slot_fenced[slot] = true;
+    g_capture_slot = slot;
+    g_captured_now = true;
+    g_pair_before_capture = g_pair_since_capture;
+    g_pair_since_capture = false;
     if (tracked) {
         g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(true, std::memory_order_release);
     }
@@ -1050,12 +1196,45 @@ void run_frame(const Frame& frame) noexcept {
     return policy::SteadyPace::timestamp(start - real_start, generated, real, refresh);
 }
 
+// The way the real frame's output takes Mako's store with these
+// optimisations and this window (copy: Mako's image copied into it).
+[[nodiscard]] MakoStore mako_store(const std::uint32_t opts) noexcept {
+    if (g_bridge.output_count() <= real_output) {
+        return MakoStore::copy;
+    }
+    if (g_bridge.outputs_rgba8()) {
+        return has(opts, protocol::opt_mako_direct) ? MakoStore::rgba : MakoStore::copy;
+    }
+    if (g_bridge.outputs_bgr()) {
+        return has(opts, protocol::opt_mako_direct_bgr) ? MakoStore::bgr : MakoStore::copy;
+    }
+    return MakoStore::copy;
+}
+
 void generate_frame(const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
         && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
-    if (frame.upscale && !into_input && !g_upscaled) {
+    // The real frame's output stored by Mako itself (mako_store): the copy of
+    // its image into it after the chain goes. Alone on an RGBA8 window it
+    // stores only there (mako_alone_direct).
+    const MakoStore store = frame.upscale ? mako_store(opts) : MakoStore::copy;
+    // (The copy as if it differed: neither checked nor used.)
+    const DirectCheck direct
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : DirectCheck::differs;
+    // Until one frame showed it, the first frame whose generated frame is not
+    // drawn (the history not ready yet, or Mako alone) checks it: Mako stores
+    // into the real frame's output, the copy of its image goes as before into
+    // the generated output, free in this list, that copy is shown, and the
+    // CPU compares the two once the GPU is done (finish_frame_body).
+    const bool mako_check = direct == DirectCheck::unknown && !frame.check
+        && (gen == nullptr || !(gen->ready_after_advance() && frame.show_generated)) && (into_input || g_upscaled);
+    const DkImage* const mako_output
+        = direct == DirectCheck::same || mako_check ? &g_bridge.output_store(capture, real_output) : nullptr;
+    const bool mako_alone = mako_output != nullptr && gen == nullptr && store == MakoStore::rgba && !mako_check;
+    g_mako_output.store(mako_output != nullptr && !mako_check, std::memory_order_relaxed);
+    if (frame.upscale && !into_input && !mako_alone && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
         present_captured(frame, capture);
         return;
@@ -1068,6 +1247,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     const std::uint32_t height = g_bridge.height();
 
     DkCmdBuf commands = g_gpu.begin();
+    // The list's first command: nothing is in flight before it to wait for.
+    g_gpu.timestamp(commands, timestamp_list_start);
     const DkImage* real = &g_bridge.capture(capture);
     Rect real_rect = real_crop;
     std::uint32_t real_width = width;
@@ -1076,17 +1257,24 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // What the chain's begin() follows in this list.
     Before before = Before::nothing;
     if (frame.upscale) {
-        mako = into_input ? &gen->input() : &g_upscaled->image();
+        mako = into_input ? &gen->input() : mako_alone ? mako_output : &g_upscaled->image();
         g_gpu.timestamp(commands, 0);
         // The list's first work: its tables bound with no invalidation (the
         // submission's start invalidated every descriptor cache), and its
-        // parameters pushed only when they changed.
+        // parameters pushed only when they changed. With the generator, the
+        // real frame's output is the second image every store goes to.
         g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
-            frame.sharpness, frame.flat);
+            frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output, store == MakoStore::bgr);
         // Into the generator's input, its begin() barrier follows at once
         // (a full one, images invalidated): two drains of the GPU were one.
-        if (!into_input) {
+        if (!into_input || mako_check) {
             dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        }
+        // The check: the copy as before, into the generated output, which no
+        // generated frame takes in this list.
+        if (mako_check) {
+            g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(capture, 0),
+                Rect{0, 0, width, height});
         }
         // Also the chain's start: nothing is recorded between the two.
         g_gpu.timestamp(commands, 1);
@@ -1095,9 +1283,15 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         before = Before::tables;
     }
 
+    // The generated frame's size in its output: the window's with Mako, the
+    // game's crop without (the window shows only that rectangle).
+    const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
+    const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
     bool shown = false;
     bool checking = false;
     bool checked_input = false;
+    bool lsfg_direct = false;
+    bool lsfg_check = false;
     float timestamp = 0.5F;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
@@ -1126,6 +1320,22 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // prepass only, in its own waves, when the graph shows the next
         // frames get from it what they would from the whole chain.
         record.prepass_only = !will_show && !frame.check && gen->has_prepass_order();
+        // renut_lsfg_direct_out (g_lsfg_direct): the generate pass stores the
+        // frame to be drawn into its output itself, and the draw goes. Until
+        // one frame showed it, the first such frame checks it: the pass
+        // stores into the output, runs once more into the chain's own image,
+        // and that is drawn as every frame before into an image laid out as
+        // the output; the CPU compares the two once the GPU is done
+        // (finish_frame_body). Not in Mako's check (the generated output
+        // holds its copy) nor in renut_lsfg_check (it reads the chain's image).
+        const DirectCheck lsfg_state = g_lsfg_direct.load(std::memory_order_relaxed);
+        const bool lsfg_fits = will_show && !mako_check && !frame.check && lsfg_state != DirectCheck::differs
+            && has(opts, protocol::opt_direct_out) && gen->direct_outputs() && g_bridge.outputs_rgba8()
+            && config.width == width && config.height == height && out_width == width && out_height == height;
+        lsfg_check = lsfg_fits && lsfg_state == DirectCheck::unknown && gen->generate_last() && prepare_lsfg_check();
+        lsfg_direct = lsfg_fits && (lsfg_state == DirectCheck::same || lsfg_check);
+        record.direct_slot = lsfg_direct ? static_cast<int>(capture) : -1;
+        const std::uint32_t phase = gen->phase();
         gen->begin(commands, before);
         // The steady pace's timestamp, pushed before the chain reads it; the
         // pace as ready puts the chain's own back.
@@ -1134,7 +1344,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
             gen->push_timestamp(commands, 0, timestamp);
         }
         g_gpu.tables_replaced();
-        gen->dispatches(commands, gen->phase(), record);
+        gen->dispatches(commands, phase, record);
         // renut_lsfg_check: the phase once more as the graph's order gives it,
         // with every barrier and flush. The chain's only state from frame to
         // frame is in images this run rewrites with the same texels, so the two
@@ -1163,22 +1373,31 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         }
         const bool valid = gen->advance();
         g_history_valid.store(valid, std::memory_order_relaxed);
-        if (valid && frame.show_generated && !record.prepass_only) {
+        if (valid && frame.show_generated && !record.prepass_only && !mako_check) {
             // renut_lsfg_present_light_barrier (646): the chain done and the
-            // texture cache invalidated, the tables left as they are.
+            // texture cache invalidated, the tables left as they are. With
+            // LSFG's own store nothing is drawn: the chain's last timestamp
+            // waits behind this barrier.
             gen->end_for_present(commands);
             // The check's input draw bound the runtime's tables again.
             const bool chain_tables = !checked_input;
-            for (std::uint32_t index = 0; index < gen->generated_count(); ++index) {
+            const Rect from{0, 0, config.width, config.height};
+            if (lsfg_check) {
+                // LSFG's check: the generate pass once more, into the chain's
+                // own image (the output holds its store), then that drawn as
+                // every frame before, into the image laid out as the output.
+                static_cast<void>(gen->generate_again(commands, phase, -1));
+                gen->end_for_present(commands);
+                g_gpu.draw_bound(commands, gen->present_texture(0), from, config.width, config.height,
+                    g_lsfg_twin->image, out_width, out_height);
+            }
+            for (std::uint32_t index = 0; index < gen->generated_count() && !lsfg_direct; ++index) {
                 // Into the game's crop, as the real frame is: the window
                 // shows only that rectangle.
                 // Drawn, not blitted: the 2D engine's writes into the
                 // pitch-linear outputs never showed (the real one read the
                 // same texel in every scene). Sampled from the chain's own
                 // tables: the same view and sampler the runtime's held.
-                const Rect from{0, 0, config.width, config.height};
-                const std::uint32_t out_width = frame.upscale ? width : real_rect.width;
-                const std::uint32_t out_height = frame.upscale ? height : real_rect.height;
                 if (chain_tables) {
                     g_gpu.draw_bound(commands, gen->present_texture(index), from, config.width, config.height,
                         g_bridge.output(capture, index), out_width, out_height);
@@ -1187,8 +1406,9 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
                         g_bridge.output(capture, index), out_width, out_height);
                 }
             }
+            g_lsfg_output.store(lsfg_direct && !lsfg_check, std::memory_order_relaxed);
             shown = true;
-        } else if (!checking && frame.upscale && into_input) {
+        } else if (!checking && frame.upscale && into_input && mako_output == nullptr) {
             // Mako's image is the chain's input, and the blit below reads it.
             gen->end(commands);
         }
@@ -1196,7 +1416,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // chain, no barrier closes it but the list's last.
         g_gpu.timestamp(commands, 3);
     }
-    if (frame.upscale) {
+    // The real frame's output: stored by Mako itself, or Mako's image copied.
+    if (frame.upscale && mako_output == nullptr) {
         g_gpu.blit(commands, *mako, Rect{0, 0, width, height}, g_bridge.output(capture, real_output),
             Rect{0, 0, width, height});
     }
@@ -1204,13 +1425,16 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     // submission cleans the L2 itself (SyncptAction with FlushCache) before
     // the CPU sees it, and NVN reads the outputs through the same L2.
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+    // After the barrier every command before it is done: the list's end.
+    g_gpu.timestamp(commands, timestamp_list_end);
     // Not waited for here: the game goes on drawing while the GPU generates,
     // and the presents follow at the game's next acquire (finish_frame), on
     // the game's own thread still (presenting from another thread broke the
     // game's acquire).
     g_gpu.submit(false);
     g_pending
-        = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp};
+        = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
+            mako_check ? store : MakoStore::copy, lsfg_check};
     g_pending_valid = true;
 }
 
@@ -1229,6 +1453,23 @@ void max_per_second(const protocol::DiagCounter counter, std::uint32_t& worst, s
 }
 
 void finish_frame_body() noexcept;
+
+// An average over about the last 128 samples (two seconds at 60 real
+// frames) for the overlay, which compares options in the same scene with it
+// (a single frame's time swings with what the GPU ran for the game).
+void average_into(const protocol::DiagCounter counter, float& average, const std::uint64_t from_ns,
+    const std::uint64_t to_ns) noexcept {
+    // A slot not written yet, or a list that took longer than a second.
+    if (to_ns <= from_ns || to_ns - from_ns > 1'000'000'000ULL) {
+        return;
+    }
+    const auto us = static_cast<float>((to_ns - from_ns) / 1000U);
+    average = average == 0.0F ? us : average + (us - average) * (1.0F / 128.0F);
+    link::set(counter, static_cast<std::uint32_t>(average + 0.5F));
+}
+float g_mako_avg_us{};
+float g_chain_avg_us{};
+float g_list_avg_us{};
 
 // Moves the frames in flight on: generation once the capture is done, the
 // presents once the generation is. none: what is ready only; head: the
@@ -1330,6 +1571,8 @@ void finish_frame_body() noexcept {
     const std::uint32_t capture = g_pending.capture;
     const std::uint64_t generating_ns = g_pending.generating_ns;
     const float timestamp = g_pending.timestamp;
+    const MakoStore mako_check = g_pending.mako_check;
+    const bool lsfg_check = g_pending.lsfg_check;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -1355,11 +1598,17 @@ void finish_frame_body() noexcept {
     if (late) {
         shown = false;
     }
+    if (!late) {
+        average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
+            g_gpu.timestamp_ns(timestamp_list_end));
+    }
 
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
     if (gen != nullptr && !late && (shown || checking)) {
         const std::uint64_t spent = g_gpu.timestamp_ns(3) - g_gpu.timestamp_ns(frame.upscale ? 1U : 2U);
+        average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(frame.upscale ? 1U : 2U),
+            g_gpu.timestamp_ns(3));
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
@@ -1384,9 +1633,24 @@ void finish_frame_body() noexcept {
             g_check_failures.fetch_add(1, std::memory_order_relaxed);
         }
     }
+    // LSFG's check (generate_frame): its store into the generated frame's
+    // output against the draw into the image laid out as it. The same: used
+    // from now on, and this frame shows it. Not: never used, and this frame
+    // shows the real one alone (the output holds the store). A frame the GPU
+    // did not finish checks nothing and keeps the image: a later one checks.
+    if (lsfg_check && !late && g_lsfg_twin) {
+        const bool same = g_bridge.output_same_as(
+            capture, 0, g_lsfg_twin->memory.cpu(), mako_check_row_step, g_bridge.shown_bytes());
+        g_lsfg_direct.store(same ? DirectCheck::same : DirectCheck::differs, std::memory_order_relaxed);
+        g_lsfg_twin.reset();
+        if (!same) {
+            shown = false;
+        }
+    }
     if (frame.upscale && !late) {
         g_upscale_time_us.store(
             static_cast<std::uint32_t>((g_gpu.timestamp_ns(1) - g_gpu.timestamp_ns(0)) / 1000U), std::memory_order_relaxed);
+        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(0), g_gpu.timestamp_ns(1));
     }
 
     // The first generated frame goes into the game's own texture and is
@@ -1591,13 +1855,26 @@ void finish_frame_body() noexcept {
         return;
     }
     if (frame.upscale) {
+        // The check's frame: the copy of Mako's image is in the generated
+        // output, and that is what shows. Mako's own store is used from now
+        // on if it holds the same bytes (a frame the GPU did not finish
+        // checks nothing: a later one does).
+        std::uint32_t output = real_output;
+        if (mako_check != MakoStore::copy) {
+            output = 0;
+            if (!late) {
+                const bool same
+                    = g_bridge.outputs_same(capture, 0, real_output, mako_check_row_step, g_bridge.shown_bytes());
+                mako_direct(mako_check).store(same ? DirectCheck::same : DirectCheck::differs, std::memory_order_relaxed);
+            }
+        }
         int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
         if (target < 0) {
             return;
         }
         g_present_content_ns = frame.submitted_ns;
         present_copy(frame.queue, frame.window,
-            g_bridge.present_from(capture, real_output, static_cast<std::uint32_t>(target)), target);
+            g_bridge.present_from(capture, output, static_cast<std::uint32_t>(target)), target);
         return;
     }
     // A real frame shown alone (the generated ones not ready, bypassed or
@@ -1945,10 +2222,27 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.history_valid = g_history_valid.load() ? 1 : 0;
     status.active_mode = mode;
     status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
+    // The way Mako's store takes with this window, and how its check went.
+    const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
+    const DirectCheck checked
+        = store != MakoStore::copy ? mako_direct(store).load(std::memory_order_relaxed) : DirectCheck::unknown;
+    const DirectCheck lsfg_checked = g_lsfg_direct.load(std::memory_order_relaxed);
+    const bool lsfg_output = mode != GenerationMode::off && g_lsfg_output.load(std::memory_order_relaxed);
     status.flags = (g_docked ? protocol::status_docked : 0U) | (limiter::engaged() ? protocol::status_limiter_engaged : 0U)
         | (upscale ? protocol::status_upscale_active : 0U)
+        | (upscale && g_mako_output.load(std::memory_order_relaxed) ? protocol::status_mako_output : 0U)
+        | (store == MakoStore::bgr ? protocol::status_mako_bgr : 0U)
+        | (checked == DirectCheck::same ? protocol::status_mako_checked : 0U)
+        | (checked == DirectCheck::differs ? protocol::status_mako_check_failed : 0U)
+        | (lsfg_output ? protocol::status_lsfg_output : 0U)
+        | (lsfg_checked == DirectCheck::same ? protocol::status_lsfg_checked : 0U)
+        | (lsfg_checked == DirectCheck::differs ? protocol::status_lsfg_check_failed : 0U)
+        | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
+                  && (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).fp16 != 0 && g_gpu.fp16_available()
+              ? protocol::status_mako_fp16
+              : 0U)
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
-        | (limiter::engaged() && g_control.low_latency != 0 ? protocol::status_low_latency_hold : 0U);
+        | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
     status.generator_height = static_cast<std::uint16_t>(build.height);
     status.render_width = static_cast<std::uint16_t>(g_game_crop.width);
@@ -1958,13 +2252,17 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.reserve_needed_mb = static_cast<std::uint16_t>(g_reserve_needed_mb.load(std::memory_order_relaxed));
     status.barriers_per_frame = g_gen ? static_cast<std::uint16_t>(g_gen->barriers_per_frame(has(g_control.optimizations, protocol::opt_waves))) : 0;
     status.upscale_time_us = g_upscale_time_us.load();
-    // Under the NVN bridge the real frame is presented in place, so direct
-    // out, real from history and draw into slot have nothing to remove.
-    constexpr std::uint32_t inherent = protocol::opt_direct_out | protocol::opt_real_from_history
+    // Under the NVN bridge the real frame is presented in place, so real
+    // from history and draw into slot have nothing to remove; direct out
+    // counts while LSFG's own store is used.
+    constexpr std::uint32_t inherent = protocol::opt_real_from_history
         | protocol::opt_scale_at_present | protocol::opt_draw_into_slot | protocol::opt_one_flush
         | protocol::opt_skip_l2_flush | protocol::opt_one_closing_barrier | protocol::opt_present_light_barrier
         | protocol::opt_skip_unshown;
     status.active_optimizations = g_control.optimizations & ~inherent;
+    if (!lsfg_output) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_direct_out);
+    }
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
     }
@@ -2084,7 +2382,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         }
     }
     // As many textures as leave the build that follows its memory.
-    const std::size_t leave = build_bytes(expected, layout.width, layout.height);
+    const std::size_t leave = build_bytes(expected, layout.width, layout.height, layout.format);
     const bool added
         = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave);
     // No textures for want of memory: what all of them and the build need.
@@ -2138,6 +2436,10 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
         deactivate();
     }
     wait_idle();
+    // A new window: the game saw its queue through with the old one's
+    // textures (and so with every copy of the runtime's into or out of them),
+    // and may have made its queue again too: no fence on the old one.
+    g_game_queue = nullptr;
     g_map = map;
     g_map_valid = map.complete() && map.uniform;
     link::count(protocol::diag_swapchain_maps);
@@ -2173,6 +2475,31 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
         g_game_interval = interval;
     }
     return g_active && window == g_active_window;
+}
+
+// Before a build: every command of the runtime's still on the game's queue
+// done. Its copies read and write the bridge's pool, and their recorded
+// commands live in the bridge's command memory, all of it freed at once
+// when a build makes the bridge again. Mako turned off in Burnout Paradise
+// (the real frame's own output dropped, two outputs to one, so the bridge
+// was made again) freed it under copies still queued behind the game's
+// frame and the window's releases: a GPU page fault, and the system closed
+// the game (nn::oe's GPU error handler, on NxSystemThread), twice. A fence
+// behind everything queued, waited for here on the present thread, which
+// owns the queue then (as the acquire's fence does). Bounded: a wait that
+// runs out gives generation up (Stall::sync), and recovered() waits for the
+// fence before anything is built again.
+[[nodiscard]] bool drain_game_queue() noexcept {
+    if (g_game_queue == nullptr || !g_bridge.valid() || g_chain.fence_sync == nullptr) {
+        return true;
+    }
+    nvn::Sync* const sync = g_bridge.sync(0);
+    lock_queue();
+    g_chain.fence_sync(g_game_queue, sync, 0, 0);
+    flush(g_game_queue);
+    unlock_queue();
+    g_slot_fenced[0] = true;
+    return gpu_wait(sync);
 }
 
 bool planned(const nvn::Window* const window) noexcept {
@@ -2273,6 +2600,7 @@ bool planned(const nvn::Window* const window) noexcept {
     Build wanted;
     wanted.generate = mode != GenerationMode::off;
     wanted.upscale = upscale;
+    wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
@@ -2326,13 +2654,15 @@ bool planned(const nvn::Window* const window) noexcept {
             // thread sets enough aside first. reserve() takes nothing when
             // the pool already has it free.
             const bool enough
-                = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
+                = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
+                    g_map.textures[0].format));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
             if (!enough) {
                 // deko3d aborts the process when an allocation fails: no
                 // build without the memory it needs.
                 link::count(protocol::diag_heap_short);
-                note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height));
+                note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
+                    g_map.textures[0].format));
                 g_failure = "not enough memory for generation: raise reserve_mb in the profile";
                 g_build_failed_once = true;
                 if (++g_frames % status_period == 0) {
@@ -2341,6 +2671,14 @@ bool planned(const nvn::Window* const window) noexcept {
                 return false;
             }
             finish_frame();
+            // The build may make the bridge again: the game's queue done with
+            // the old one first.
+            if (!drain_game_queue()) {
+                if (++g_frames % status_period == 0) {
+                    publish(GenerationMode::off, wanted, false);
+                }
+                return false;
+            }
             request_build(wanted);
         }
         if (++g_frames % status_period == 0) {
@@ -2461,13 +2799,16 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
                  &g_timing.held_max, &g_timing.capture_wait, &g_timing.gen_wait, &g_timing.presents,
                  &g_timing.acquires, &g_timing.game_wait_present, &g_timing.game_wait_other, &g_timing.finish,
                  &g_timing.lock, &g_timing.submit_hooks, &g_timing.acquire_hooks, &g_timing.capture_latency,
-                 &g_timing.gen_latency}) {
+                 &g_timing.gen_latency, &g_timing.release_held, &g_timing.release_lead, &g_timing.screen,
+                 &g_timing.screen_max, &g_timing.to_done}) {
             sum->store(0, std::memory_order_relaxed);
         }
         for (std::atomic<std::uint32_t>* count : {&g_timing.game_calls_present, &g_timing.game_calls_other,
                  &g_timing.capture_seen, &g_timing.gen_seen, &g_timing.heads[0], &g_timing.heads[1],
                  &g_timing.heads[2], &g_timing.captures[0], &g_timing.captures[1], &g_timing.captures[2],
-                 &g_timing.polls, &g_timing.moved}) {
+                 &g_timing.polls, &g_timing.moved, &g_timing.release_frames, &g_timing.release_pairs,
+                 &g_timing.intervals[0], &g_timing.intervals[1], &g_timing.intervals[2], &g_timing.intervals[3],
+                 &g_timing.screens, &g_timing.to_done_seen}) {
             count->store(0, std::memory_order_relaxed);
         }
     };
@@ -2538,6 +2879,35 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
             std::min(rms, 0xFFFFU) | (delay << 16U) | (g_steady_holding ? 0x8000'0000U : 0U));
         link::set(protocol::diag_t_steady_pairs, pair(steps.early, steps.late));
     }
+    {
+        // Low latency: how long before its refresh a pair was presented and
+        // the game's present held for it a frame (100 us), finishing,
+        // holding; the game's frames from its present coming back, in
+        // refreshes; its present to its real frame on screen (100 us);
+        // holding with the frames in flight, its present back to the next
+        // capture done and what finishing that frame would leave (100 us).
+        const auto tenth_ms = [](const std::uint64_t ns) noexcept { return ns / 100'000U; };
+        const std::uint32_t pairs = g_timing.release_pairs.load(std::memory_order_relaxed);
+        const std::uint32_t ran = g_timing.release_frames.load(std::memory_order_relaxed);
+        const std::uint64_t lead = pairs != 0 ? tenth_ms(g_timing.release_lead.load(std::memory_order_relaxed) / pairs) : 0;
+        const std::uint64_t hold = ran != 0 ? tenth_ms(g_timing.release_held.load(std::memory_order_relaxed) / ran) : 0;
+        link::set(protocol::diag_t_release, half(lead) | (static_cast<std::uint32_t>(std::min<std::uint64_t>(hold, 0x3FFFU)) << 16U)
+                | (g_release.finishing() ? 1U << 30U : 0U) | (g_release.holding() ? 1U << 31U : 0U));
+        const auto byte = [](const std::atomic<std::uint32_t>& count) noexcept {
+            return std::min(count.load(std::memory_order_relaxed), 255U);
+        };
+        link::set(protocol::diag_t_intervals, byte(g_timing.intervals[0]) | (byte(g_timing.intervals[1]) << 8U)
+                | (byte(g_timing.intervals[2]) << 16U) | (byte(g_timing.intervals[3]) << 24U));
+        const std::uint32_t screens = g_timing.screens.load(std::memory_order_relaxed);
+        link::set(protocol::diag_t_screen,
+            pair(screens != 0 ? tenth_ms(g_timing.screen.load(std::memory_order_relaxed) / screens) : 0,
+                tenth_ms(g_timing.screen_max.load(std::memory_order_relaxed))));
+        const std::uint32_t seen = g_timing.to_done_seen.load(std::memory_order_relaxed);
+        const auto left = static_cast<std::int16_t>(std::clamp<std::int64_t>(g_release.finish_lead() / 100'000, -32768, 32767));
+        link::set(protocol::diag_t_finishing,
+            half(seen != 0 ? tenth_ms(g_timing.to_done.load(std::memory_order_relaxed) / seen) : 0)
+                | (static_cast<std::uint32_t>(static_cast<std::uint16_t>(left)) << 16U));
+    }
     reset();
 }
 
@@ -2553,6 +2923,67 @@ void note_arrival() noexcept {
         const int state = g_chain.sync_wait(g_bridge.sync(g_pending.capture), 0);
         bump(state == 0 || state == 1 ? g_timing.captures[0] : g_timing.captures[1]);
     }
+}
+
+// Low latency (ControlBlock::low_latency): under 30 real with the window's
+// queue holding the pairs, the game's present comes back when the pair it
+// presented goes on screen (policy::SteadyRelease): its next frame starts on
+// the display's grid, the same refresh every time. With the frames in
+// flight, the capture this present made is watched until then: the pair's
+// copies went to the game's queue ahead of it (in time for their refresh or
+// not), and how long the frame would take to finish in its own present.
+void hold_release() noexcept {
+    const std::uint64_t now = now_ns();
+    const bool ran = g_captured_now;
+    g_captured_now = false;
+    const bool pair_before = g_pair_before_capture;
+    g_pair_before_capture = false;
+    const bool on = ran && g_active && g_control.low_latency != 0 && g_steady_low;
+    if (!on) {
+        g_release.reset();
+    }
+    std::uint64_t release = on ? g_release.release_at(now) : 0;
+    if (on && pair_before && g_release.holding() && !g_release.finishing()) {
+        const std::uint64_t until = std::max(release, now);
+        stage(22);
+        const int state = g_chain.sync_wait(g_bridge.sync(g_capture_slot), until - now);
+        const std::uint64_t seen = now_ns();
+        const bool done = state == 0 || state == 1;
+        if (done && g_last_back_ns != 0 && seen > g_last_back_ns) {
+            add(g_timing.to_done, seen - g_last_back_ns);
+            bump(g_timing.to_done_seen);
+        }
+        g_release.note_capture(
+            done ? seen : 0, seen, std::uint64_t{g_gen_time_us.load(std::memory_order_relaxed)} * 1000U);
+        if (!g_release.holding()) {
+            release = 0;
+        }
+    }
+    if (release != 0) {
+        const std::uint64_t at = now_ns();
+        if (release > at) {
+            stage(23);
+            svcSleepThread(static_cast<s64>(release - at));
+            // For the display, not the game: left in the game's own period,
+            // this hold kept x2_pace at the rate it was itself making
+            // (g_own_pacing). The wait for the capture above stays in it.
+            g_display_held_ns += now_ns() - at;
+        }
+    }
+    const std::uint64_t back = now_ns();
+    if (ran) {
+        add(g_timing.release_held, back - now);
+        bump(g_timing.release_frames);
+        if (g_last_back_ns != 0 && back > g_last_back_ns && g_refresh_ns != 0) {
+            // From the last time, in refreshes: under 1.5, about 2, 3, 4 and more.
+            const std::uint64_t halves = (back - g_last_back_ns) * 2U / g_refresh_ns;
+            const std::uint64_t bucket = halves < 3U ? 0U : std::min<std::uint64_t>((halves - 1U) / 2U, 3U);
+            bump(g_timing.intervals[static_cast<std::size_t>(bucket)]);
+        }
+    }
+    g_last_back_ns = back;
+    g_release.released(back);
+    g_release_holding.store(g_release.holding(), std::memory_order_relaxed);
 }
 
 } // namespace
@@ -2575,13 +3006,16 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     }
     last = begin;
     g_hook_ns = 0;
+    g_captured_now = false;
     submit_frame_body(queue, window, texture);
-    g_hook_ns += now_ns() - begin;
+    // advance() in there counted its own time already: the body's, once.
+    g_hook_ns = now_ns() - begin;
     if (in_flight() == 2U) {
         bump(g_timing.captures[2]);
     }
+    hold_release();
     // The game's own work starts again here: the waits for the display in
-    // the presents above are not its frame time.
+    // the presents above, and low latency's hold, are not its frame time.
     g_last_idle_ns = now_ns();
 }
 
@@ -2735,6 +3169,13 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     stage(19);
     if (g_gpu.timed_out()) {
         abandon();
+    }
+    // Low latency with time for it: the frame finished in its own present,
+    // its pair out before the game's present comes back, a pair sooner on
+    // screen (policy::SteadyRelease).
+    if (g_release.finishing() && g_control.low_latency != 0 && g_steady_low && !g_abandoned.load()) {
+        finish_frame();
+        stage(21);
     }
 }
 

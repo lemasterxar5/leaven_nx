@@ -19,7 +19,13 @@ namespace lsfg::protocol {
 // and Display Sync.
 // 4: the diagnostic block grows by 16 counters (where a real frame's time
 // goes, diag_t_*).
-inline constexpr std::uint32_t abi_version = 5;
+// 5: low_latency holds the game's present to its pair's refresh under 30
+// real fps (policy::SteadyRelease); four counters more (diag_t_release,
+// diag_t_intervals, diag_t_screen, diag_t_finishing).
+// 6: 96 counters (88 were all taken): the GPU averages per real frame
+// (diag_gpu_mako_avg_us, diag_gpu_chain_avg_us, diag_gpu_list_avg_us).
+// 7: the last 60 seconds of generation (diag_history).
+inline constexpr std::uint32_t abi_version = 7;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -43,7 +49,11 @@ enum class GenerationMode : std::uint8_t {
 // on. The defaults are default_optimizations.
 enum Optimization : std::uint32_t {
     opt_waves = 1U << 0U,                // renut_lsfg_waves, A/B 640
-    opt_direct_out = 1U << 1U,           // renut_lsfg_direct_out, 641
+    // renut_lsfg_direct_out, 641. Under the NVN bridge: LSFG's generate pass
+    // stores the generated frame into its output, with no draw after the
+    // chain (an RGBA8 window, the generator at its size), checked once a
+    // game on the console against the draw.
+    opt_direct_out = 1U << 1U,
     opt_real_from_history = 1U << 2U,    // renut_lsfg_real_from_history, 642
     opt_scale_at_present = 1U << 3U,     // renut_lsfg_scale_at_present, 649
     opt_draw_into_history = 1U << 4U,    // renut_lsfg_draw_into_history, 650
@@ -58,12 +68,18 @@ enum Optimization : std::uint32_t {
     opt_skip_unshown = 1U << 12U,          // 648
     // Diagnostics.
     opt_profile_passes = 1U << 13U,      // renut_lsfg_profile_passes
+    // Mako stores the real frame's output itself, with no copy of its image
+    // after the chain (docs/optimizaciones-gpu.md), each way checked once on
+    // the console against the copy: an RGBA8 window's output straight, a
+    // BGRX8 or BGRA8 one's through an RGBA8 view of its bytes.
+    opt_mako_direct = 1U << 14U,
+    opt_mako_direct_bgr = 1U << 15U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
-    | opt_draw_into_slot | opt_blit_copies;
-inline constexpr std::uint32_t known_optimizations = (opt_profile_passes << 1U) - 1U;
+    | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
+inline constexpr std::uint32_t known_optimizations = (opt_mako_direct_bgr << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {
@@ -144,7 +160,10 @@ struct alignas(8) ControlBlock {
 
     // renut_lsfg_flow: 1, 2 or 4.
     std::uint8_t flow_denominator{4};
-    // renut_lsfg_low_latency: the limiter holds the base, not the presenter.
+    // x2 under 30 real with the window's queue holding the pairs: the game's
+    // present comes back when the pair it presented goes on screen, and the
+    // frame is finished in its own present when there is time
+    // (policy::SteadyRelease).
     std::uint8_t low_latency{1};
     // Auto and the docked modes target this refresh: 60, 90, 100 or 120.
     // 60 unless the user picks more: at 120 by default, Auto went to x4 and
@@ -183,6 +202,24 @@ enum StatusFlag : std::uint32_t {
     status_upscale_active = 1U << 2U,
     status_waves_active = 1U << 3U,
     status_low_latency_hold = 1U << 4U,
+    status_mako_output = 1U << 5U,  // Mako stored the real frame's output itself (no copy)
+    status_mako_fp16 = 1U << 6U,    // the FP16 Mako ran (asked for, and built in)
+    // Mako's own store into the real frame's output against the copy of its
+    // image, every byte of one row in eight of one frame (a BGRX8 window's
+    // fourth byte, which shows nothing, aside): the same (used since) or not
+    // (the copy kept). Neither: not checked yet.
+    status_mako_checked = 1U << 7U,
+    status_mako_check_failed = 1U << 8U,
+    // The window is BGRX8 or BGRA8: Mako's store goes through the RGBA8 view.
+    status_mako_bgr = 1U << 9U,
+    // renut_lsfg_direct_out (opt_direct_out): LSFG's generate pass stored the
+    // last generated frame shown into its output itself, with no draw after
+    // the chain. Its store against the draw, every byte of one row in eight
+    // of one frame: the same (used since) or not (the draw kept). Neither:
+    // not checked yet.
+    status_lsfg_output = 1U << 10U,
+    status_lsfg_checked = 1U << 11U,
+    status_lsfg_check_failed = 1U << 12U,
 };
 
 // Written by the runtime, read by the overlay.
@@ -406,6 +443,17 @@ enum DiagCounter : std::uint32_t {
     // the delay nine pairs in ten stayed under, in 100 us units | 1 << 31
     // the steady pace held real frames; t_steady_pairs the pairs in time for
     // their refresh | late for it (16 bits each, over the window).
+    // t_release low latency's hold: how long before its refresh a pair was
+    // presented, in 100 us | the game's present held for it a frame, in
+    // 100 us << 16 (14 bits) | 1 << 30 frames finished in their own present
+    // | 1 << 31 holding. t_intervals the game's frames, from its present
+    // coming back to the next time, in refreshes: under 1.5 | 1.5 to 2.5 << 8
+    // | 2.5 to 3.5 << 16 | more << 24 (8 bits each). t_screen from the game's
+    // present to its real frame on screen by the model, in 100 us: the
+    // average | the longest << 16. t_finishing holding with the frames in
+    // flight: from the game's present coming back to the next capture done,
+    // in 100 us | what finishing the frame in its own present would have
+    // left before its refresh, in 100 us, signed << 16.
     diag_t_frames,
     diag_t_period,
     diag_t_held,
@@ -422,12 +470,24 @@ enum DiagCounter : std::uint32_t {
     diag_t_layout,
     diag_t_steady,
     diag_t_steady_pairs,
+    diag_t_release,
+    diag_t_intervals,
+    diag_t_screen,
+    diag_t_finishing,
+    // The plugin's GPU work per real frame in us, averaged over about the
+    // last 128 frames (finish_frame_body): Mako's pass, the chain, and the
+    // whole list from its first command to its last (Mako, the chain and
+    // the copies). Wall time between GPU timestamps: what the GPU ran for
+    // the game in between counts as well.
+    diag_gpu_mako_avg_us,
+    diag_gpu_chain_avg_us,
+    diag_gpu_list_avg_us,
     // The last seconds of generation, a word each (pack_second), written
     // round: a drop is over by the time the overlay is open. history_seconds
     // counts all those written, so the last is at (it - 1) % history_length.
     diag_history_seconds,
     diag_history,
-    diag_count_ = diag_history + 61,  // even: the blocks are 8 bytes aligned
+    diag_count_ = diag_history + 60 + (diag_history & 1U),  // even: the blocks are 8 bytes aligned
 };
 inline constexpr std::uint32_t history_length = 60;
 static_assert(diag_history + history_length <= diag_count_);

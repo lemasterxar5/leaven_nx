@@ -250,3 +250,255 @@ overlay ya lo cuenta.
 Hay que comparar con la partida anterior, en el volcado del overlay:
 - «gen time», que era de 3680 µs de media;
 - «real frames over 40 ms» y «plugin held over 8 ms», que eran 86 y 85.
+
+# Cuarta ronda: Mako, menos GPU y memoria sin cambiar un píxel
+
+## Lo que dio el volcado (Burnout Paradise, dock, 23-12)
+
+- El juego dibuja 1600x900 dentro de una ventana de 1920x1080: Mako en
+  «Auto» se activa (recorte menor que la ventana).
+- La última pasada de Mako midió 7037 µs, más que la cadena de LSFG
+  (4153 µs de media), con el generador a 720 líneas.
+- «FP16» está pedido en el overlay, pero esta compilación no lleva el
+  shader FP16 (`LSFG_UAM_H2OP_TOOL` vacío): Mako corre en FP32, con más
+  precisión.
+- Con el generador más pequeño que la ventana, cada frame real hacía:
+  Mako → su imagen de 1920x1080 → copia 2D de la ventana entera a la
+  salida del real (8,3 MB leídos y 8,3 MB escritos por frame real).
+
+## Las optimizaciones
+
+| # | Optimización | Ahorro |
+|---|---|---|
+| 1 | Mako escribe él mismo la salida del frame real (segunda imagen del shader, `both`): la copia 2D de su imagen a esa salida después de la cadena desaparece | Por frame real a 1080p: 8,3 MB de lectura y una pasada entera del motor 2D (queda la escritura, que se solapa con la aritmética de Mako); unos 0,5 GB/s menos de memoria a 30 reales |
+| 2 | Mako solo (sin generador): escribe directo en la salida y no tiene imagen propia | 8,3 MB de memoria a 1080p (3,5 MB a 720p) y la misma copia |
+| 3 | Pixel cuyos cuatro texels son un solo color: guarda ese color al momento, sin muestras, sin pesos, sin realce | En zonas planas (cielo con bandas, menús, HUD, bordes de un color) un grupo de 8x4 pixels se salta todo el filtro |
+
+## Por qué son idénticas
+
+- 1 y 2: es la misma escritura (`imageStore`, conversión a RGBA8 del
+  hardware) que antes iba a la imagen de Mako, ahora también a la salida,
+  que es RGBA8 igual. La copia 2D entre dos RGBA8 del mismo tamaño es
+  exacta, así que la salida tenía ya esos mismos bytes. Con ventanas
+  RGBA8 (formato 37, el de Burnout) la escritura va a la salida tal cual;
+  con BGRX y BGRA, por una vista RGBA8 de los mismos bytes (sección
+  siguiente).
+- Antes estaba descartada «sin prueba». Ahora la prueba la hace la
+  consola: el primer frame con generación cuyo generado no se dibuja
+  (historial aún vacío) escribe la salida con Mako y además copia su
+  imagen como antes a la salida libre del generado; se muestra la copia y
+  el CPU compara las dos byte a byte (1 fila de cada 8, 2 MB a 1080p, una
+  sola vez). Si coinciden, se usa desde ese momento; si no, se queda la
+  copia para siempre. El volcado dice cuál de las dos.
+- 3: con los cuatro texels iguales a c, el clamp al rango 2x2 deja la
+  reconstrucción en c sean cuales sean las muestras, el contraste es 0
+  (sin mezcla bilineal ni bordes) y el realce suma menos de 1 × (c − la
+  media de los cuatro), un error de redondeo de precisión simple. La
+  prueba nueva `test_one_colour_exact` lo recorre en precisión simple
+  para los 256 valores, 21 niveles de nitidez, los 4 órdenes de la suma
+  de la media y las 4 formas de `mix()` con y sin FMA: siempre el mismo
+  byte, y a menos de una milésima de paso del color.
+
+## Coste
+
+- El shader rápido pasa de 5888 a 6656 bytes. En el camino completo, unas
+  7 instrucciones más por pixel (4 comparaciones y un salto para el color
+  único; 2 para la segunda escritura), frente a unas 220 del filtro.
+- La comprobación: 2 MB leídos por el CPU una vez por partida.
+
+## Estudiadas y descartadas
+
+| Idea | Por qué no |
+|---|---|
+| Compilar Mako FP16 | Cambia píxeles: suma las muestras en media precisión. Además ese shader no tiene el tile ni los pesos por columna del FP32 |
+| Saltar la suma del alfa cuando los cuatro alfas son iguales (el clamp lo deja igual) | Unas 9 operaciones; depende de que el compilador funda igual las sumas en dos formas distintas del código |
+| Valores por cuadrado 2x2 (contraste, media, realce) en memoria compartida | A 1600x900 → 1080p hay 0,7 cuadrados por pixel: ahorra poco y triplica la memoria compartida del grupo (menos grupos a la vez) |
+| La copia de la entrada del generador desde la salida pitch-linear (sin la imagen de Mako con generación) | La copia 2D filtrada desde una imagen pitch-linear ya salió rota (cada fila de un color); con un dibujo sería otro filtro |
+| Dos binarios de Mako (con y sin segunda salida) | Ahorra 2 instrucciones por pixel a cambio de otro shader en memoria |
+
+## Cómo medirlo
+
+En el volcado del overlay, la línea nueva «upscaler:» dice si el escalador
+está activo, el filtro (FP16 o FP32), de qué resolución a cuál, la última
+pasada y si la salida del real la escribe Mako («stored by Mako (no
+copy)») y el resultado de la comprobación («same bytes» o «DIFFERENT
+(copy kept)»). Las líneas «upscaler docked/handheld» muestran los ajustes.
+La línea de estado del overlay añade «, no copy». El tiempo de Mako puede
+subir un poco (la segunda escritura está dentro de su medida), pero la
+copia que se quitó no se medía y era más larga.
+
+## Opciones y juegos BGRX/BGRA
+
+Las dos formas de escribir la salida son opciones del overlay, en
+«Optimisations», bajo «Mako writes the real frame itself (no copy)»:
+
+| Opción | Clave del perfil | Qué hace |
+|---|---|---|
+| RGBA8 games | `opt_mako_direct` | Ventanas RGBA8: Mako escribe la salida del real tal cual |
+| BGRX/BGRA games (RGBA8 view) | `opt_mako_direct_bgr` | Ventanas BGRX8 (154, Batman) y BGRA8 (155): Mako escribe por una vista RGBA8 de los mismos bytes, con los canales en orden B, G, R |
+
+Las dos vienen encendidas. Apagadas, Mako copia su imagen como antes. Un
+perfil guardado antes no las nombra, así que toma ese valor por defecto.
+
+Por qué hace falta una vista: en deko3d, BGRX8 no tiene el permiso de
+escrituras desde shader (`CanLoadStore`, bit 9 de `format_traits.inc`:
+0x0D04 frente a 0x0F04 de RGBA8 y BGRA8). Los tres formatos son el mismo
+formato de textura del hardware (A8R8G8B8, 4 bytes por texel) con otro
+orden de canales al leer. Una imagen RGBA8 sobre la misma memoria, con el
+mismo paso de fila, sí admite la escritura. Mako guarda en ella el pixel
+como `v.bgra`: el byte 0 recibe el azul, el 1 el verde, el 2 el rojo y el
+3 el alfa. Así queda cada byte donde BGRX y BGRA lo leen, y la conversión
+a 8 bits es la misma que la de su imagen RGBA8 (mismo formato y mismos
+valores, solo cambia el orden de los registros).
+
+La comprobación de la consola es la misma: la referencia es la copia de
+siempre (motor 2D, de la imagen RGBA8 de Mako a la salida en el formato
+de la ventana). En BGRX el cuarto byte no se muestra, así que no entra en
+la comparación; en BGRA sí. El resultado de cada forma se guarda aparte.
+
+La comprobación también corre con Mako solo (sin generador): su primer
+frame escribe la salida con Mako, hace además la copia de siempre y
+muestra la copia. En una ventana RGBA8,
+la imagen propia de Mako se libera en la siguiente reconstrucción, no al
+momento, porque se usa en otro hilo.
+
+Sobre Batman: las notas de entonces dicen que «las copias 2D de deko3d a
+imágenes pitch-linear no se veían» y que Mako «provoca el fallo de
+imagen». Lo que se describe (filas de un color, rayas) es lo que da la
+copia 2D cuando *lee* de una imagen pitch-linear (la captura). La copia de
+Mako lee de su propia imagen, que no es pitch-linear. Si en un juego BGRX
+la copia 2D a la salida tampoco funcionara, la comprobación lo dirá:
+«DIFFERENT (copy kept)».
+
+Coste: el orden B, G, R son unas 3 instrucciones por pixel en la segunda
+escritura (estimado: 2 selecciones y una comparación, frente a unas 220
+del filtro). El shader rápido pasa de 6656 a 6912 bytes (medido).
+
+## Cómo probarlo
+
+1. Un juego RGBA8 (Burnout) y uno BGRX (Batman), con Mako y la
+   generación activos.
+2. Volcado del overlay: la línea «upscaler:» debe decir «stored by Mako
+   (no copy)» o «stored by Mako through an RGBA8 view, B-G-R order (no
+   copy)», y «same bytes, 1 row in 8 of a frame (used)».
+3. Para comparar: apagar la opción en «Optimisations» y mirar el tiempo de
+   Mako y el de GPU del Status Monitor.
+
+## Cómo medir sin engañarse (después de la prueba en Burnout)
+
+El primer volcado con el modo nuevo (Burnout en dock, 14:50) da: la
+comprobación salió bien («same bytes»), Mako escribe la salida («no
+copy») y la última pasada de Mako midió 9133 µs. Antes se había visto
+7037 µs. Esa comparación no vale:
+
+- «last pass» y «gen time» eran la última muestra, un solo frame.
+- El tiempo de Mako es tiempo de reloj entre dos marcas de la GPU. La cola
+  del plugin va con prioridad media, como la del juego, y la GPU reparte
+  turnos entre las dos. Cuando la pasada de Mako (unos 7-9 ms) no cabe en
+  su turno y el juego tiene trabajo en cola, el trabajo del juego entra en
+  medio y se cuenta. En este volcado el juego iba a 55 FPS reales (x2 a
+  110), con mucho más trabajo de GPU que a 30.
+- Con la escritura directa, Mako hace una escritura más (8,3 MB a 1080p)
+  dentro de su medida, y la copia que se quitó no se medía en ningún sitio.
+
+Ahora el plugin publica medias de unos 128 frames reales (contadores 88 a
+90, protocolo 6):
+
+| Medida | Qué cubre |
+|---|---|
+| Mako | La pasada de Mako (marcas 0 a 1) |
+| LSFG chain | La cadena (marcas 1 o 2 a 3), en los frames que se dibujan |
+| Whole list («all» en el overlay) | Toda la lista del plugin, de su primera orden a la última (marcas 4 y 5 nuevas): Mako, LSFG y las copias |
+
+La línea de Mako del overlay queda como «Mako from 1600x900, X ms, all Y
+ms, no copy», y «Gen» pasa a ser la media de la cadena. Para comparar una
+opción, hay que mirar «all» con ella encendida y apagada, quieto en el
+mismo sitio y esperando unos segundos a que la media se asiente. Sigue
+siendo tiempo de reloj, así que el trabajo del juego entra igual en las
+dos medidas.
+
+## Resultado en Burnout (dock, 23-12, 15:07)
+
+Prueba del usuario, quieto en el mismo sitio, mirando «all» en el overlay:
+12,4 ms por frame real con «RGBA8 games» activada y 17 ms con ella
+apagada, unos 4,6 ms (un 27 %) menos con la escritura directa.
+
+El volcado de las 15:07 se tomó con la opción apagada (42 FPS reales). Sus
+medias: Mako 7463 µs, LSFG 6694 µs y lista entera 14903 µs. Según esas
+medias, la copia en sí son unos 0,75 ms (14903 − 7463 − 6694); el resto
+de la diferencia es tiempo de reloj. Lo más probable es que sea trabajo
+del juego que entraba en medio de una lista más larga. Mako solo parece
+más caro con la opción activada porque incluye la escritura de la salida;
+lo que cuenta es «all». Queda activada por defecto.
+
+## Quinta ronda: LSFG escribe su frame (direct out bajo el puente)
+
+La prueba de Mako en Burnout confirmó en la consola que las escrituras
+desde shader a las salidas RGBA8 del puente llegan byte a byte. Con eso,
+el `direct_out` de renut (641), que bajo el puente no hacía nada, vuelve
+a tener efecto: el último pase de LSFG («generate») escribe el frame
+generado directamente en su salida, y el dibujo que lo copiaba después de
+la cadena desaparece.
+
+Se aplica cuando se cumple todo esto:
+
+- La opción «RGBA8 games (Direct out 641)» está activada. Está en
+  «Optimisations», bajo «LSFG writes its frame itself (no draw, same
+  size)». Es `opt_direct_out` y viene encendida.
+- La ventana es RGBA8 (formato 37). El pase escribe R, G, B, A en ese
+  orden y una salida BGRX8 o BGRA8 los lee en otro. Ese orden no se puede
+  cambiar dentro de los shaders de Lossless, así que en Batman sigue el
+  dibujo.
+- El generador tiene el tamaño de la ventana y el frame la llena entera:
+  con Mako, o sin Mako cuando el juego dibuja toda la ventana. Entonces el
+  dibujo leía y escribía cada texel en el mismo sitio, sin escalar. Pasa
+  en portátil a 720p (Burnout, Sparking Zero). En dock con el generador a
+  720p y la ventana a 1080p el dibujo escala, así que se queda.
+
+Por qué es idéntico: a tamaño 1:1 el dibujo copia cada texel de la imagen
+del generador a la salida. El pase «generate» es el único que escribe el
+frame generado, y ningún pase lo lee: es una regla del grafo, que
+`graph::validate` exige. Así que escribirlo en la salida en vez de en su
+imagen no cambia nada de lo que leen los demás pases. Además se comprueba
+en la consola, como con Mako.
+
+La comprobación se hace una vez por partida, en el primer frame generado
+que se muestra:
+
+1. La cadena corre con la escritura directa: el frame queda en la salida.
+2. Se repite solo el pase «generate», ahora en la imagen del generador.
+   Cierra la cadena y no escribe nada más, así que lee lo mismo que la
+   primera vez. Lo garantiza `order::generate_tail`, con un test en el PC
+   para todas las cadenas x2 (las dos redes, flujo 1/1, 1/2 y 1/4).
+3. Esa imagen se dibuja como siempre en una imagen gemela de la salida:
+   mismo formato, mismo paso de fila y memoria sin caché de CPU, como la
+   del puente. Son 3,5 MiB a 720p y se liberan al terminar.
+4. La CPU compara la salida con la gemela, todos los bytes de 1 fila de
+   cada 8. Si son iguales, se usa desde entonces y ese frame se muestra.
+   Si no, no se usa nunca y ese frame muestra solo el real, porque la
+   salida tiene la escritura nueva y no el dibujo.
+
+Si no hay memoria para la gemela, no se comprueba y sigue el dibujo.
+
+Ahorro (estimado, no medido): el dibujo leía 3,7 MB y escribía 3,7 MB por
+frame generado a 720p. Son 7,4 MB por frame y, a x2 con 60 generados por
+segundo, unos 440 MB/s menos de memoria. Lo que ahorra en tiempo de GPU
+se verá en «all».
+
+Cómo probarlo:
+
+1. En portátil, un juego RGBA8 con el generador a 720p (Burnout o
+   Sparking Zero).
+2. En el volcado del overlay deben salir dos cosas:
+   - «generated frame's output: stored by LSFG's last pass (no draw)»;
+   - «LSFG's own store against the draw: same bytes, 1 row in 8 of a
+     frame (used)».
+
+   Si dice «drawn (...)», el paréntesis explica por qué no se aplica.
+3. Sin Mako, la última línea del overlay es «All X ms, frame stored by
+   LSFG (no draw)». Con Mako, «all» sigue en la línea de Mako. Para
+   comparar, mira «all», apaga la opción y vuelve a mirar, quieto en el
+   mismo sitio.
+
+La imagen propia del frame generado (3,5 MiB a 720p) sigue reservada. La
+necesitan la comprobación y el dibujo si se apaga la opción.
