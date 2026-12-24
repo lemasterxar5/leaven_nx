@@ -696,5 +696,8 @@ encendida, la misma compilación y sesión, un volcado de cada caso):
 | Espera a la generación | 13,2 ms | 7,9 ms |
 | Del present del juego a la pantalla | 121,0 ms | 108,3 ms |
 
-Las medidas son de otra rama con el mismo cambio. Sin medir: portátil y otros
-juegos.
+Esas medidas son de otra rama con el mismo cambio. Esta, junto con el PR 1 y
+con las dos opciones encendidas, repite el resultado en el mismo recorrido: 1
+par tarde en 60 s sin contar las cargas, 0 segundos con menos de 30 reales,
+5,0 ms de lista de GPU y 115,3 ms del present a la pantalla. Sin medir:
+portátil y otros juegos.
