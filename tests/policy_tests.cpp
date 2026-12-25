@@ -58,6 +58,17 @@ void test_availability() {
         "a lower refresh drops x4 to x3");
     require(policy::fit(GenerationMode::x3_base30, true, 60) == GenerationMode::x2_base30,
         "a 60 Hz dock drops x3 to x2");
+
+    // The plugin's own mode: x2 at every refresh a display can be set to. A
+    // display at 110 Hz gave x3, which the plugin cannot build, and ended
+    // generation (Tears of the Kingdom).
+    for (std::uint32_t hz = 0; hz <= 255; ++hz) {
+        for (const bool docked : {false, true}) {
+            const GenerationMode mode = policy::x2_for(docked, hz);
+            require(policy::generated_frames(mode) == 1, "x2 at every refresh");
+            require((mode == GenerationMode::x2_base60) == (docked && hz >= 120), "base 60 where 120 is shown");
+        }
+    }
 }
 
 // Feeds frames of a given rate of game work for a duration.

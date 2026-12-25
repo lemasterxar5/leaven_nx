@@ -2253,6 +2253,15 @@ void request_build(const Build& wanted) noexcept {
     // No frame runs on the old build while the new one is made, and the
     // overlay no longer shows why the one before it failed.
     g_build_ok = false;
+    // Nothing is built until the worker says so. A build that failed left the
+    // one before it here, and going back to its settings then looked like
+    // having it already: no build, and no generation for the rest of the game
+    // (a display set to 110 Hz for a second and back to 60). How far the
+    // copies reached stays, as they never reach less within a window.
+    Build none;
+    none.copy_width = g_built.copy_width;
+    none.copy_height = g_built.copy_height;
+    g_built = none;
     g_failure = "making the generator for these settings";
     g_wanted_build = wanted;
     g_build_pending = true;
@@ -2441,7 +2450,8 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.generator_height = static_cast<std::uint16_t>(build.height);
     status.render_width = static_cast<std::uint16_t>(g_game_crop.width);
     status.render_height = static_cast<std::uint16_t>(g_game_crop.height);
-    status.output_refresh_hz = static_cast<std::uint16_t>(policy::output_refresh(mode));
+    // The display's own, not the mode's 60 or 120: it may be set to any other.
+    status.output_refresh_hz = static_cast<std::uint16_t>((1'000'000'000ULL + g_refresh_ns / 2U) / g_refresh_ns);
     status.base_fps = static_cast<std::uint16_t>(policy::info(mode).base_fps);
     status.reserve_needed_mb = static_cast<std::uint16_t>(g_reserve_needed_mb.load(std::memory_order_relaxed));
     status.barriers_per_frame = g_gen ? static_cast<std::uint16_t>(g_gen->barriers_per_frame(has(g_control.optimizations, protocol::opt_waves))) : 0;
@@ -2768,10 +2778,10 @@ bool planned(const nvn::Window* const window) noexcept {
         g_failure = "off when the game started: save this game's profile and restart it";
     }
     if (!g_started_off && g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
-        // One mode, x2, whatever the profile or the control says: base 60
-        // where the display allows it (fit gives base 30 on 60 Hz), and a
-        // game under 60 is paced as 30.
-        mode = policy::fit(GenerationMode::x2_base60, docked, refresh);
+        // One mode, x2, whatever the profile or the control says and
+        // whatever the display is set to: base 60 where it shows 120, base
+        // 30 below, and a game under 60 is paced as 30.
+        mode = policy::x2_for(docked, refresh);
     }
     // Every frame needs a window texture of its own besides the real one
     // being held and the one on screen.

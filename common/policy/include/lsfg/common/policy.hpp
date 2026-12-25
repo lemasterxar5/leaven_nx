@@ -44,6 +44,15 @@ struct ModeInfo {
     return 0;
 }
 
+// The plugin's one mode, x2, at whatever refresh the display is set to: base
+// 60 where the display shows its 120, base 30 anywhere else. Never fit(),
+// which between 90 and 119 Hz gives x3 (what it is for: the best mode of all):
+// a display set to 110 asked for two generated frames nobody had chosen, more
+// than the bridge has outputs, and generation ended (Tears of the Kingdom).
+[[nodiscard]] constexpr GenerationMode x2_for(const bool docked, const std::uint32_t refresh_hz) noexcept {
+    return docked && refresh_hz >= 120 ? GenerationMode::x2_base60 : GenerationMode::x2_base30;
+}
+
 // Handheld offers x2 @30 only. Docked, a mode needs the refresh it outputs.
 // docked_refresh_hz is what the user set the dock to (60, 90, 100 or 120).
 [[nodiscard]] bool available(
