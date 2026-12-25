@@ -29,7 +29,6 @@ __attribute__((weak)) uintptr_t SaltySDCore_GetReservedMemory(size_t* size);
 namespace lsfg::plugin::preload {
 namespace {
 
-constexpr std::size_t reserve_bytes = 4U << 20;
 constexpr std::size_t max_files = 640;
 constexpr std::size_t max_path = 160;
 constexpr std::size_t max_dirs = 48;
@@ -251,7 +250,7 @@ Mutex g_lock = 0;
 
 } // namespace
 
-unsigned load() noexcept {
+unsigned load(const std::size_t room) noexcept {
     if (g_data == nullptr) {
         // Memory of the process's heap set aside before the game sizes its
         // own; NX-FPS's triple buffering takes it too when that is on.
@@ -260,13 +259,13 @@ unsigned load() noexcept {
         }
         // The caches' part first, then the window's: one reservation, as
         // SaltyNX allows only one. Without room for both, the caches alone.
-        const bool both = g_extra_wanted != 0 && SaltySDCore_ReserveMemory(reserve_bytes + g_extra_wanted);
-        if (!both && !SaltySDCore_ReserveMemory(reserve_bytes)) {
+        const bool both = g_extra_wanted != 0 && SaltySDCore_ReserveMemory(room + g_extra_wanted);
+        if (!both && !SaltySDCore_ReserveMemory(room)) {
             return 0;
         }
         std::size_t size = 0;
         g_data = reinterpret_cast<std::uint8_t*>(SaltySDCore_GetReservedMemory(&size));
-        g_capacity = g_data != nullptr ? std::min(size, reserve_bytes) : 0;
+        g_capacity = g_data != nullptr ? std::min(size, room) : 0;
         g_reserved = g_data != nullptr ? size : 0;
         SaltySDCore_printf("lsfg switch: reserved %lu KiB (%lu KiB asked for the plugin's pool)\n",
             static_cast<unsigned long>(size >> 10), static_cast<unsigned long>(both ? g_extra_wanted >> 10 : 0U));
@@ -285,7 +284,7 @@ unsigned load() noexcept {
     }
     read_root("sdmc:/switch/lsfg-switch/cache");
     read_root("sdmc:/switch/lsfg-nx/cache");
-    // What the caches left of their 4 MiB (half of it, with one network
+    // What the caches left of their room (most of it, with one network
     // prepared) and the profile's part go to the plugin's pool together.
     const std::size_t end = (g_used + 0xFFFU) & ~std::size_t{0xFFF};
     if (g_reserved > end) {

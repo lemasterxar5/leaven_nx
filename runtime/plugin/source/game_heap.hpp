@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace lsfg::plugin::game_heap {
 
@@ -37,5 +38,22 @@ void enable() noexcept;
 // all the plugin has, on any thread. set_aside: the profile's reserve_mb is in
 // it, not only what the shader caches left of theirs.
 void donate(void* memory, std::size_t size, bool set_aside) noexcept;
+
+// The profile's reserve_when = running, from main: nothing is set aside
+// before the game starts, and the pool grows, by most bytes at the most,
+// with pages mapped once the game runs. They come out of what its process
+// has left to map, which a game that declares system resource maps itself as
+// it plays (nn::os's virtual address memory): Tears of the Kingdom gives its
+// heap all but 1080 MiB as it starts, and ended there with 22 MB set aside.
+// False when the game's SDK has no such regions: nothing is taken then.
+[[nodiscard]] bool map_while_running(std::size_t most) noexcept;
+[[nodiscard]] bool maps_while_running() noexcept;
+
+struct Mapped {
+    std::size_t bytes{};      // mapped for the pool
+    std::uint32_t refused{};  // why the last piece was not (protocol::MappedRefusal, or an nn::Result)
+    std::size_t left{};       // what the game's process has left to map
+};
+[[nodiscard]] Mapped mapped() noexcept;
 
 } // namespace lsfg::plugin::game_heap

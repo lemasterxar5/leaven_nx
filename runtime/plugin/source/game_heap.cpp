@@ -24,6 +24,9 @@
 
 #include "symbols.hpp"
 
+#include <lsfg/common/policy.hpp>
+#include <lsfg/common/protocol.hpp>
+
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
 #include <switch.h>
@@ -58,6 +61,21 @@ std::atomic<bool> g_ready{false};
 bool g_aligned_aborts{};
 // It is the game's own, not nnSdk's.
 bool g_aligned_own{};
+
+// nn::os's virtual address memory: a region of addresses from the SDK, which
+// then puts none of the game's there, and pages the kernel maps into it out
+// of what the process has left. Like the game's allocator, only on the SDK's
+// own threads (its lock is of theirs), and only in a game whose npdm declares
+// system resource: in the others the SDK keeps no regions to give one from.
+using AllocateRegion = std::uint32_t (*)(std::uintptr_t*, std::size_t);
+using FreeRegion = void (*)(std::uintptr_t);
+
+AllocateRegion g_allocate_region{};
+FreeRegion g_free_region{};
+// What the profile allows of it (0: none of it is used), and what is out.
+std::size_t g_mapped_most{};
+std::size_t g_mapped_bytes{};
+std::uint32_t g_mapped_refused{};
 
 // Pokemon Sword's aligned_alloc, its own in main.nss, asserts when it cannot
 // give what is asked (OnAssertionFailure from aligned_alloc+0x38, under
@@ -182,10 +200,74 @@ void insert_free(Block* const block) noexcept {
     }
 }
 
+// What the process has left to map, as the kernel counts it.
+[[nodiscard]] std::size_t left_to_map() noexcept {
+    u64 total = 0;
+    u64 used = 0;
+    if (R_FAILED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0))
+        || R_FAILED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0))) {
+        return 0;
+    }
+    return total > used ? static_cast<std::size_t>(total - used) : 0U;
+}
+
+// Whether the SDK keeps regions in this game, asked of the kernel as its own
+// IsVirtualAddressMemoryEnabled does.
+[[nodiscard]] bool keeps_regions() noexcept {
+    u64 resource = 0;
+    return R_SUCCEEDED(svcGetInfo(&resource, InfoType_SystemResourceSizeTotal, CUR_PROCESS_HANDLE, 0))
+        && resource != 0;
+}
+
+// Pages mapped while the game runs into the pool, for a profile that takes
+// its memory then (map_while_running). Locked, on an SDK thread.
+[[nodiscard]] bool add_mapped(const std::size_t at_least, const std::size_t left_to_game) noexcept {
+    if (g_mapped_most == 0) {
+        return false;
+    }
+    if (!keeps_regions()) {
+        g_mapped_refused = protocol::mapped_unavailable;
+        return false;
+    }
+    const std::size_t size
+        = policy::mapped_chunk(at_least, g_mapped_most, g_mapped_bytes, left_to_map(), left_to_game);
+    if (size == 0) {
+        g_mapped_refused = at_least > g_mapped_most - g_mapped_bytes ? protocol::mapped_over_amount
+                                                                     : protocol::mapped_game_keeps;
+        return false;
+    }
+    std::uintptr_t address = 0;
+    std::uint32_t result = g_allocate_region(&address, size);
+    if (result == 0) {
+        result = svcMapPhysicalMemory(reinterpret_cast<void*>(address), size);
+        if (result != 0 && g_free_region != nullptr) {
+            g_free_region(address);
+        }
+    }
+    if (result != 0) {
+        g_mapped_refused = result;
+        return false;
+    }
+    g_mapped_bytes += size;
+    ++g_chunks;
+    g_total_bytes += size;
+    auto* const block = reinterpret_cast<Block*>(address);
+    block->size = size;
+    block->next = nullptr;
+    insert_free(block);
+    return true;
+}
+
 // A chunk of the game's memory into the pool: on an SDK thread only, and
 // never from an aligned_alloc that ends the game instead of failing. Locked.
 [[nodiscard]] bool add_chunk(const std::size_t at_least, const std::size_t left_to_game = game_margin) noexcept {
-    if (g_chunks == max_chunks || g_aligned == nullptr || g_aligned_aborts || !on_sdk_thread()) {
+    if (g_chunks == max_chunks || !on_sdk_thread()) {
+        return false;
+    }
+    if (add_mapped(at_least, left_to_game)) {
+        return true;
+    }
+    if (g_aligned == nullptr || g_aligned_aborts) {
         return false;
     }
     std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
@@ -388,6 +470,33 @@ void donate(void* const memory, const std::size_t size, const bool set_aside) no
     block->size = size & ~(granule - 1);
     block->next = nullptr;
     insert_free(block);
+}
+
+bool map_while_running(const std::size_t most) noexcept {
+    g_allocate_region
+        = reinterpret_cast<AllocateRegion>(symbols::function("_ZN2nn2os21AllocateAddressRegionEPmm"));
+    g_free_region = reinterpret_cast<FreeRegion>(symbols::function("_ZN2nn2os17FreeAddressRegionEm"));
+    if (g_allocate_region == nullptr) {
+        return false;
+    }
+    g_mapped_most = most;
+    // As with memory set aside (donate): an allocator of the game's own is
+    // not asked for more.
+    g_aligned_aborts = g_aligned_aborts || g_aligned_own;
+    return true;
+}
+
+bool maps_while_running() noexcept {
+    return g_mapped_most != 0;
+}
+
+Mapped mapped() noexcept {
+    Mapped out;
+    out.left = left_to_map();
+    const Lock lock;
+    out.bytes = g_mapped_bytes;
+    out.refused = g_mapped_refused;
+    return out;
 }
 
 } // namespace lsfg::plugin::game_heap

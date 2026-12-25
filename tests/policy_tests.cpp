@@ -552,7 +552,7 @@ void test_protocol_v3() {
             "block-linear places as the Tegra X1 has them");
         require(bl::size(960 * 4, 540, 16) == 2457600, "a 960x540 image with blocks of 16 GOBs");
     }
-    require(lsfg::protocol::abi_version == 7, "protocol bumped to 7");
+    require(lsfg::protocol::abi_version == 8, "protocol bumped to 8");
     const auto second = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({30, 29, 2, 50, 68}));
     require(second.reals == 30 && second.generated == 29 && second.late == 2 && second.longest_ms == 50
             && second.delay_ms == 68, "a second's word gives back what went in");
@@ -588,9 +588,46 @@ void test_protocol_v3() {
     require(lsfg::protocol::mode_name(GenerationMode::x4_base30) == "x4 @30", "mode names");
 }
 
+// The memory taken while the game runs (reserve_when = running).
+void test_mapped_chunk() {
+    constexpr std::size_t mib = 1U << 20U;
+    constexpr std::size_t kib = 1U << 10U;
+    using lsfg::policy::mapped_chunk;
+    require(mapped_chunk(19 * mib + 400 * kib, 32 * mib, 0, 1080 * mib, 16 * mib) == 20 * mib, "whole large pages");
+    require(mapped_chunk(100, 32 * mib, 0, 1080 * mib, 16 * mib) == 2 * mib, "never less than one of them");
+    require(mapped_chunk(4 * mib, 32 * mib, 0, 1080 * mib, 16 * mib) == 4 * mib, "no more than whole ones");
+    require(mapped_chunk(0, 32 * mib, 0, 1080 * mib, 16 * mib) == 0, "nothing asked, nothing taken");
+    require(mapped_chunk(3 * mib, 0, 0, 1080 * mib, 16 * mib) == 0, "nothing without the profile's word");
+    // The profile's amount.
+    require(mapped_chunk(12 * mib, 32 * mib, 20 * mib, 1080 * mib, 16 * mib) == 12 * mib, "up to the amount");
+    require(mapped_chunk(12 * mib + 1, 32 * mib, 20 * mib, 1080 * mib, 16 * mib) == 0, "not a byte over it");
+    require(mapped_chunk(11 * mib + 1, 31 * mib + 128 * kib, 20 * mib, 1080 * mib, 16 * mib) == 11 * mib + 64 * kib,
+        "exactly what is needed when whole pages go over it");
+    require(mapped_chunk(2 * mib, 32 * mib, 34 * mib, 1080 * mib, 16 * mib) == 0, "nothing past it");
+    // What the game keeps.
+    require(mapped_chunk(4 * mib, 32 * mib, 0, 20 * mib, 16 * mib) == 4 * mib, "down to what the game keeps");
+    require(mapped_chunk(4 * mib + 1, 32 * mib, 0, 20 * mib, 16 * mib) == 0, "none of it");
+    require(mapped_chunk(3 * mib, 32 * mib, 0, 19 * mib + 64 * kib, 16 * mib) == 3 * mib, "exactly, near it");
+    require(mapped_chunk(2 * mib, 32 * mib, 0, 10 * mib, 16 * mib) == 0, "a game with less than that gives nothing");
+    // Every size: enough, within both limits, and a multiple of a region's 64 KiB.
+    for (std::size_t needed = 1; needed < 40 * mib; needed += 777'777) {
+        for (const std::size_t left : {0 * mib, 17 * mib, 30 * mib, 47 * mib + 5000, 1080 * mib}) {
+            for (const std::size_t taken : {0 * mib, 5 * mib + 64 * kib, 31 * mib}) {
+                const std::size_t got = mapped_chunk(needed, 32 * mib, taken, left, 16 * mib);
+                require(got == 0
+                        || (got >= needed && got % (64 * kib) == 0 && taken + got <= 32 * mib && got + 16 * mib <= left),
+                    "enough and within the limits");
+                const std::size_t exact = (needed + 64 * kib - 1) / (64 * kib) * (64 * kib);
+                require(got != 0 || taken + exact > 32 * mib || exact + 16 * mib > left, "refused only for want of room");
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
+    test_mapped_chunk();
     test_refresh();
     test_availability();
     test_auto();

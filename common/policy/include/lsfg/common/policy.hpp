@@ -10,6 +10,7 @@
 #include <lsfg/common/protocol.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -416,6 +417,27 @@ private:
     bool holding_{};
     std::uint32_t run_{};
 };
+
+// The memory a profile lets the plugin take while the game runs (reserve_when
+// = running): the next piece, for at least needed bytes. In whole 2 MiB, the
+// kernel's own large pages, while the profile's amount (most, of which taken
+// is out already) and what the process has left to map past what the game
+// keeps have room for them; else what is needed, in the 64 KiB nn::os aligns
+// its regions to; 0 when that does not fit either.
+[[nodiscard]] constexpr std::size_t mapped_chunk(const std::size_t needed, const std::size_t most,
+    const std::size_t taken, const std::size_t left, const std::size_t kept) noexcept {
+    constexpr std::size_t large_page = 2U << 20U;
+    constexpr std::size_t region = 64U << 10U;
+    const std::size_t allowed = most > taken ? most - taken : 0U;
+    const std::size_t spare = left > kept ? left - kept : 0U;
+    const std::size_t room = allowed < spare ? allowed : spare;
+    if (needed == 0 || needed > room) {
+        return 0;
+    }
+    const std::size_t whole = (needed + large_page - 1U) / large_page * large_page;
+    const std::size_t exact = (needed + region - 1U) / region * region;
+    return whole <= room ? whole : exact <= room ? exact : 0U;
+}
 
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.

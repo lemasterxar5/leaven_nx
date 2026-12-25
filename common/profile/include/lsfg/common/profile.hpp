@@ -57,6 +57,13 @@ struct Presentation {
     // at boot, and set aside only when the profile enables generation.
     std::uint8_t reserve_mb{};
     static constexpr std::uint32_t max_reserve_mb = 128;
+    // reserve_when: start = reserve_mb is set aside before the game starts;
+    // running = nothing is, and once the game makes its window the plugin
+    // maps what it needs, up to reserve_mb, out of what the game has left to
+    // map while it plays. For a game that shares all its memory out as it
+    // starts, and ends there with less (Tears of the Kingdom, with 22 MB set
+    // aside). Read at boot.
+    bool reserve_running{};
     // nv_memory_mb: memory for the game's nvdrv session, set aside with
     // reserve_mb and given to nv::InitializeGraphics in place of the game's
     // own when larger: the runtime's GPU channel lives in that session. 0-64;

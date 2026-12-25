@@ -50,6 +50,23 @@ Tiempo de CPU y memoria de control:
 | 19 | Sin binds repetidos entre dispatches de LSFG (shader, texturas, imágenes, uniformes) | menos comandos de control (16 B cada uno) y menos trabajo al enviar |
 | 20 | El caché se elige por la cabecera antes de leer sus 25 módulos; el muestreo de diagnóstico pasa de cada 4 a cada 30 frames | construcciones más rápidas; ~800 lecturas sin caché menos en el hilo del juego |
 
+## Cuándo se toma la memoria (`reserve_when`)
+
+De fábrica, `reserve_mb` se aparta antes de arrancar el juego (`start`). Con
+`reserve_when = running` no se aparta nada antes, salvo 2 MiB para las cachés
+de shaders (4 en `start`), y el plugin toma lo que necesita, hasta
+`reserve_mb`, cuando el juego crea su ventana: pide direcciones al SDK
+(`nn::os::AllocateAddressRegion`) y páginas al núcleo, que salen del cupo del
+propio juego. Siempre le deja 16 MiB sin mapear.
+
+Es para juegos que reparten toda su memoria al arrancar. Tears of the Kingdom
+da a su montón todo lo que hay libre menos 1080 MiB, que va mapeando mientras
+se juega: lo apartado antes sale de ese montón, y sin ello no termina de
+arrancar; lo tomado después sale de los 1080. Solo existe en juegos cuyo
+`main.npdm` declara recurso de sistema; en los demás el plugin sigue como sin
+`reserve_mb`. El volcado dice cuánto tomó y lo mínimo que le ha quedado al
+juego («heap taken while the game runs»).
+
 ## Protecciones (aparte, no cuentan como optimización)
 
 Si algo no cabe, la generación se desactiva con un mensaje en vez de que deko3d

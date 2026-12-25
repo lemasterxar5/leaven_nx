@@ -924,6 +924,17 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 static_cast<unsigned>(channel >> 16U));
         }
         const auto& counters = block->diag.counters;
+        // The profile's reserve_when = running: what the game has left tells
+        // how near it is to going without for the plugin's part.
+        if (counters[protocol::diag_left_kib] != 0 || counters[protocol::diag_mapped_refused] != 0) {
+            std::fprintf(file,
+                "heap taken while the game runs: %u KiB, last refusal 0x%x (1 over reserve_mb, 2 the game keeps it,"
+                " 3 no such memory); the game has %u KiB left to map, the least seen %u KiB\n",
+                static_cast<unsigned>(counters[protocol::diag_mapped_kib]),
+                static_cast<unsigned>(counters[protocol::diag_mapped_refused]),
+                static_cast<unsigned>(counters[protocol::diag_left_kib]),
+                static_cast<unsigned>(counters[protocol::diag_left_least_kib]));
+        }
         std::fprintf(file,
             "sd: connects %u, refused %u (last 0x%x), device failures %u, opens %u, refused %u (last 0x%x), spare %u (0x%x)\n",
             static_cast<unsigned>(counters[protocol::diag_sd_connects]),

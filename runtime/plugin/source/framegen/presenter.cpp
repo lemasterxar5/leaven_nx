@@ -2346,6 +2346,18 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         };
         link::set(protocol::diag_heap_free, (units(g_free_after_build) << 16U) | units(game_heap::free_bytes()));
     }
+    // What the plugin took while the game runs, and what the game has left
+    // for itself: at the least seen it is how near it came to its limit.
+    if (game_heap::maps_while_running()) {
+        const game_heap::Mapped mapped = game_heap::mapped();
+        const auto left = static_cast<std::uint32_t>(std::min<std::size_t>(mapped.left >> 10U, 0xFFFFFFFFU));
+        static std::uint32_t least = 0xFFFFFFFFU;
+        least = std::min(least, left);
+        link::set(protocol::diag_mapped_kib, static_cast<std::uint32_t>(mapped.bytes >> 10U));
+        link::set(protocol::diag_mapped_refused, mapped.refused);
+        link::set(protocol::diag_left_kib, left);
+        link::set(protocol::diag_left_least_kib, least);
+    }
     protocol::StatusBlock status;
     status.abi_version = protocol::abi_version;
     status.struct_size = sizeof(protocol::StatusBlock);

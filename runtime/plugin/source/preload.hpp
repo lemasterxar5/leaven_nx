@@ -17,11 +17,18 @@
 
 namespace lsfg::plugin::preload {
 
+// What load() sets aside for the caches; least for a game that cannot do
+// without its memory while it starts (the profile's reserve_when = running):
+// SaltyNX sets aside no less than 2 MiB, and one network's caches at every
+// flow take 0.6 of them.
+inline constexpr std::size_t usual_room = 4U << 20U;
+inline constexpr std::size_t least_room = 2U << 20U;
+
 // From main, before the game: reads the caches. Allocates nothing from the
 // plugin's heap (a few KiB in main). Returns the files read.
-unsigned load() noexcept;
+unsigned load(std::size_t room = usual_room) noexcept;
 
-// Before load(): extra bytes to set aside past the caches' 4 MiB, for the
+// Before load(): extra bytes to set aside past the caches' room, for the
 // plugin's pool (the profile's reserve_mb). If the whole reservation is
 // refused, load() reserves only the caches' part.
 void set_extra(std::size_t bytes) noexcept;

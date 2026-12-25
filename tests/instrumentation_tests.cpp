@@ -210,6 +210,20 @@ handheld = off
                     "[title]\ntitle_id = 0100F8F0000A2000\n[presentation]\nwindow_textures = shared\n", shared))
                 && shared.presentation.window_textures == lsfg::profile::Presentation::window_textures_shared,
             "a window shared with the game's textures");
+        // When the reserve is taken: before the start unless the profile says.
+        require(!plain.presentation.reserve_running && !profile.presentation.reserve_running,
+            "the reserve set aside before the start by default");
+        lsfg::profile::Profile running;
+        require(lsfg::succeeded(lsfg::profile::parse(
+                    "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\nreserve_mb = 32\nreserve_when = running\n",
+                    running))
+                && running.presentation.reserve_running && running.presentation.reserve_mb == 32,
+            "a reserve taken while the game runs");
+        lsfg::profile::Profile start;
+        require(lsfg::succeeded(lsfg::profile::parse(
+                    "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\nreserve_when = start\n", start))
+                && !start.presentation.reserve_running,
+            "a reserve taken before the start");
     }
 
     std::array<char, 4096> written{};
@@ -275,6 +289,22 @@ handheld = off
                 && none.presentation.reserve_mb == 0 && none.presentation.window_textures == 5,
             "a reserve of 0 takes the key out");
 
+        // When it is taken stays as the profile says: set aside before the
+        // start instead, it would end the game there.
+        const std::string_view late = "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\nreserve_when = running\n"
+                                      "reserve_mb = 32\n[lsfg]\nenabled = true\n";
+        const std::size_t raised = lsfg::profile::with_reserve(late, 0x0100F2C0115B6000ULL, 40, out.data(), out.size());
+        lsfg::profile::Profile still_late;
+        require(raised < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), raised}, still_late))
+                && still_late.presentation.reserve_mb == 40 && still_late.presentation.reserve_running,
+            "a new reserve is taken when the old one was");
+        const std::size_t saved = lsfg::profile::merge_settings(
+            {out.data(), raised}, 0x0100F2C0115B6000ULL, settings, written.data(), written.size());
+        lsfg::profile::Profile after_save;
+        require(saved < written.size() && lsfg::succeeded(lsfg::profile::parse({written.data(), saved}, after_save))
+                && after_save.presentation.reserve_mb == 40 && after_save.presentation.reserve_running,
+            "and the overlay's save keeps it");
+
         const std::string_view bare = "[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nenabled = true";
         const std::size_t added = lsfg::profile::with_reserve(bare, 0x0100ECD018EBE000ULL, 48, out.data(), out.size());
         lsfg::profile::Profile with_section;
@@ -301,6 +331,7 @@ handheld = off
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 2\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 6\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_mb = 129\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_when = later\n"},
          }) {
         lsfg::profile::Profile refused;
         require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");

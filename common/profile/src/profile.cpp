@@ -222,6 +222,14 @@ struct Seen {
         return ErrorCode::ok;
     }
 
+    if (key == "reserve_when") {
+        if (value != "start" && value != "running") {
+            return ErrorCode::invalid_argument;
+        }
+        out.reserve_running = value == "running";
+        return ErrorCode::ok;
+    }
+
     if (key == "window_textures") {
         if (value == "auto") {
             out.window_textures = Presentation::window_textures_auto;

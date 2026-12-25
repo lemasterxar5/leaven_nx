@@ -298,10 +298,26 @@ int main() {
         }
         const std::size_t nv_bytes
             = reserving ? static_cast<std::size_t>(g_profile.presentation.nv_memory_mb) << 20U : 0U;
-        lsfg::plugin::preload::set_extra(
-            (reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U) + nv_bytes);
-        // Nor the caches' 4 MiB: only a build reads them.
-        const unsigned files = reserving ? lsfg::plugin::preload::load() : 0U;
+        const std::size_t amount
+            = reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U;
+        // The profile's reserve_when: a game that needs all of its memory to
+        // start gets it, and gives the plugin its part once it runs. Never
+        // before instead when it cannot: it would end in its start again.
+        const bool running = reserving && g_profile.presentation.reserve_running;
+        if (running) {
+            const bool can = lsfg::plugin::game_heap::map_while_running(amount);
+            SaltySDCore_printf(can ? "lsfg switch: up to %u MB mapped once the game runs, none set aside before\n"
+                                   : "lsfg switch: this game's SDK maps no memory while it runs, "
+                                     "the %u MB are not taken\n",
+                static_cast<unsigned>(amount >> 20U));
+        }
+        const std::size_t asked = running ? 0U : amount;
+        lsfg::plugin::preload::set_extra(asked + nv_bytes);
+        // Nor the caches' room: only a build reads them.
+        const unsigned files = reserving
+            ? lsfg::plugin::preload::load(
+                  running ? lsfg::plugin::preload::least_room : lsfg::plugin::preload::usual_room)
+            : 0U;
         std::size_t extra = 0;
         auto* reserved = static_cast<std::uint8_t*>(lsfg::plugin::preload::take_extra(extra));
         // The nvdrv session's part first (page aligned, as the reservation's
@@ -313,8 +329,6 @@ int main() {
             reserved += nv_bytes;
             extra -= nv_bytes;
         }
-        const std::size_t asked
-            = reserving ? static_cast<std::size_t>(g_profile.presentation.reserve_mb) << 20U : 0U;
         lsfg::plugin::game_heap::donate(reserved, extra, asked != 0 && extra >= asked);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,

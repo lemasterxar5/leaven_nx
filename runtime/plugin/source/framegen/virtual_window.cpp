@@ -302,6 +302,12 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
             destroy();
             s.procs = procs;
             s.layout = layout;
+            // Memory mapped while the game runs (reserve_when = running): the
+            // textures' and the build's asked for in one piece, as what is
+            // set aside before the start is, not a texture at a time.
+            if (game_heap::maps_while_running()) {
+                static_cast<void>(game_heap::reserve(bytes_for(layout, trying) + leave));
+            }
             if (!create(trying)) {
                 continue;
             }

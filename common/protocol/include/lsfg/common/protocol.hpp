@@ -25,7 +25,9 @@ namespace lsfg::protocol {
 // 6: 96 counters (88 were all taken): the GPU averages per real frame
 // (diag_gpu_mako_avg_us, diag_gpu_chain_avg_us, diag_gpu_list_avg_us).
 // 7: the last 60 seconds of generation (diag_history).
-inline constexpr std::uint32_t abi_version = 7;
+// 8: the memory taken while the game runs (diag_mapped_kib and the three
+// after it).
+inline constexpr std::uint32_t abi_version = 8;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -500,6 +502,15 @@ enum DiagCounter : std::uint32_t {
     diag_gpu_mako_avg_us,
     diag_gpu_chain_avg_us,
     diag_gpu_list_avg_us,
+    // The memory taken while the game runs (the profile's reserve_when =
+    // running, all 0 without it): mapped for the plugin's pool, KiB; why the
+    // last piece was refused (MappedRefusal, or the nn::Result); what the
+    // game's process has left to map, KiB, now and the least seen (each
+    // status period).
+    diag_mapped_kib,
+    diag_mapped_refused,
+    diag_left_kib,
+    diag_left_least_kib,
     // The last seconds of generation, a word each (pack_second), written
     // round: a drop is over by the time the overlay is open. history_seconds
     // counts all those written, so the last is at (it - 1) % history_length.
@@ -509,6 +520,14 @@ enum DiagCounter : std::uint32_t {
 };
 inline constexpr std::uint32_t history_length = 60;
 static_assert(diag_history + history_length <= diag_count_);
+
+// diag_mapped_refused, below any nn::Result.
+enum MappedRefusal : std::uint32_t {
+    mapped_not_refused = 0,
+    mapped_over_amount = 1,  // the profile's reserve_mb
+    mapped_game_keeps = 2,   // the process has that much left, but the game keeps it
+    mapped_unavailable = 3,  // the game maps no memory while it runs
+};
 
 // diag_t_layout, above its three counts: the window shares the game's
 // textures (window_textures = shared); the bridge makes no image of the
