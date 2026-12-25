@@ -692,7 +692,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
-            && (wanted.upscale || !game_cropped());
+            && (wanted.upscale || g_shared_window || !game_cropped());
     }
     return wanted;
 }
@@ -769,10 +769,13 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         g_next_slot = 0;
         g_slot_fenced.fill(false);
         // The game's textures come after the window's: the one it draws
-        // every frame into is the first of them.
+        // every frame into is the first of them. Its copies take all of the
+        // window until a frame says otherwise (submit_frame).
+        const CropRect all{0, 0, static_cast<std::int32_t>(map.textures[0].width),
+            static_cast<std::int32_t>(map.textures[0].height)};
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
-            textures.data(), count, reach, why, map.textures[0].format, outputs, slots, scaled.width, scaled.height,
-            drawn ? map.texture_count : NvnBridge::no_texture);
+            textures.data(), count, drawn ? all : reach, why, map.textures[0].format, outputs, slots, scaled.width,
+            scaled.height, drawn ? map.texture_count : NvnBridge::no_texture);
         // The pool's spare memory was not one block: one slot, as before.
         if (!made && slots > 1U && !g_bridge.scaled_refused()) {
             made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
@@ -796,7 +799,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         | (g_shared_window ? protocol::layout_shared : 0U)
         | (g_bridge.from_drawn() ? protocol::layout_from_drawn : 0U);
     link::set(protocol::diag_t_layout, g_layout_word);
-    if (!g_bridge.set_crop(reach)) {
+    if (!g_bridge.from_drawn() && !g_bridge.set_crop(reach)) {
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
@@ -1377,9 +1380,9 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     const CropRect crop = frame.crop;
     const std::uint32_t width = g_bridge.width();
     const std::uint32_t height = g_bridge.height();
-    // The capture: the game's crop, in an image of the window's size, or all
-    // of its texture scaled to the generator's (NvnBridge::from_drawn, never
-    // with Mako; a frame with a smaller crop is shown alone).
+    // The capture: the game's crop, in an image of the window's size, or
+    // that crop scaled to the generator's (NvnBridge::from_drawn, never with
+    // Mako).
     const bool drawn = g_bridge.from_drawn();
     const Rect real_crop = drawn
         ? Rect{0, 0, g_bridge.scaled_width(), g_bridge.scaled_height()}
@@ -1458,9 +1461,10 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // copy into the window scales it, when the frame shows all of the
         // window. A smaller crop is drawn, as before; without the output the
         // draw needs, the real frame goes alone until the bridge has it.
+        // From the drawn texture that copy goes to the crop, whatever it is.
         const bool can_scale = !mako_check && !frame.check && has(opts, protocol::opt_scale_once)
             && gen->direct_outputs() && g_bridge.scaled_ready() && config.width == g_bridge.scaled_width()
-            && config.height == g_bridge.scaled_height() && out_width == width && out_height == height;
+            && config.height == g_bridge.scaled_height() && (drawn || (out_width == width && out_height == height));
         const bool show_generated = frame.show_generated && (can_scale || g_bridge.has_output(0));
         const bool will_show = gen->ready_after_advance() && show_generated;
         RecordOptions record;
@@ -2552,6 +2556,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // done with them as with the window's own textures virtual_window frees
     // here: the frames' fences covered the captures, and the game made the
     // old window's textures go before it gave these.
+    g_shared_window = shared;
     const Build expected = expected_build(layout.width, layout.height);
     const bool resized = g_bridge.valid() && (g_bridge.width() != layout.width || g_bridge.height() != layout.height);
     const bool regenerate = g_gen != nullptr && !generator_serves(expected);
@@ -2572,7 +2577,6 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         }
     }
     // As many textures as leave the build that follows its memory.
-    g_shared_window = shared;
     const std::size_t leave = build_bytes(expected, layout.width, layout.height, layout.format);
     const bool added
         = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave, shared);
@@ -2813,19 +2817,25 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         // A game that drew into less than its window, without Mako, may do
         // so again: this window keeps the output the draw needs, rather than
-        // make the bridge again each time the resolution changes.
+        // make the bridge again each time the resolution changes. A shared
+        // window needs none: its copies follow the crop (submit_frame), and
+        // there would be no memory for it (Splatoon 2 in handheld mode, the
+        // same 1080p window showing 720p of it).
         static std::uint64_t cropped_generation = ~std::uint64_t{0};
         if (!wanted.upscale && game_cropped()) {
             cropped_generation = g_map_generation;
         }
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
-            && (wanted.upscale || cropped_generation != g_map_generation);
+            && (wanted.upscale || g_shared_window || cropped_generation != g_map_generation);
     }
     // A smaller crop needs no build: it is drawn from what the copies bring
     // (games with a dynamic resolution change it often). One past their
     // reach does, or its far edges would never be copied again.
-    wanted.copy_width = copy_extent(g_game_crop.x, g_game_crop.width, g_map.textures[0].width);
-    wanted.copy_height = copy_extent(g_game_crop.y, g_game_crop.height, g_map.textures[0].height);
+    // A shared window's are not the build's.
+    wanted.copy_width = g_shared_window ? g_map.textures[0].width
+                                        : copy_extent(g_game_crop.x, g_game_crop.width, g_map.textures[0].width);
+    wanted.copy_height = g_shared_window ? g_map.textures[0].height
+                                         : copy_extent(g_game_crop.y, g_game_crop.height, g_map.textures[0].height);
     if (g_bridge_generation == g_map_generation) {
         wanted.copy_width = std::max(wanted.copy_width, g_built.copy_width);
         wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
@@ -3369,6 +3379,16 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // A slot for this frame: with two, the last frame's generation may stay
     // on the GPU while the game goes on to its next frame.
     if (!make_room()) {
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
+    // From the game's own texture the copies take what the window shows: with
+    // another crop (the dock, a dynamic resolution) they are recorded again
+    // first, nothing in flight but the last pair's copies.
+    if (g_bridge.from_drawn() && !g_bridge.set_crop(frame.crop)) {
+        g_failure = "the bridge's copies could not be recorded";
+        g_bridge_generation = ~std::uint64_t{0};
         g_owns_window = false;
         present_game(frame);
         return;

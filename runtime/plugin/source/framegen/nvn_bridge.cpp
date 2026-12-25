@@ -128,10 +128,13 @@ NvnBridge::~NvnBridge() {
 
 void NvnBridge::destroy() noexcept {
     valid_ = false;
-    if (commands_ready_) {
-        fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_.bytes.data());
-        commands_ready_ = false;
+    for (std::uint32_t turn = 0; turn < commands_.size(); ++turn) {
+        if (commands_ready_[turn]) {
+            fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_[turn].bytes.data());
+            commands_ready_[turn] = false;
+        }
     }
+    turn_ = 0;
     const auto drop = [this](Shared& shared) {
         if (shared.nvn_ready) {
             fn<TexFinalize>(procs_.texture_finalize)(shared.texture.bytes.data());
@@ -538,29 +541,53 @@ bool NvnBridge::set_crop(const CropRect crop) noexcept {
         return true;
     }
     crop_ = crop;
-    if (copy_extent(crop.x, crop.width, width_) == copy_width_ && copy_extent(crop.y, crop.height, height_) == copy_height_
-        && commands_ready_) {
+    // From the drawn texture they take exactly what the window shows, not
+    // that and a margin.
+    if (!from_drawn() && copy_extent(crop.x, crop.width, width_) == copy_width_
+        && copy_extent(crop.y, crop.height, height_) == copy_height_ && commands_ready_[turn_]) {
         return valid_;
     }
     valid_ = record();
     return valid_;
 }
 
+CropRect NvnBridge::shown_rect() const noexcept {
+    const bool fits = crop_.x >= 0 && crop_.y >= 0 && crop_.width > 0 && crop_.height > 0
+        && std::int64_t{crop_.x} + crop_.width <= std::int64_t{width_}
+        && std::int64_t{crop_.y} + crop_.height <= std::int64_t{height_};
+    return fits ? crop_ : CropRect{0, 0, static_cast<std::int32_t>(width_), static_cast<std::int32_t>(height_)};
+}
+
 bool NvnBridge::record() noexcept {
-    if (commands_ready_) {
-        fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_.bytes.data());
-        commands_ready_ = false;
+    // From the drawn texture the copies are recorded again between frames,
+    // when the crop changes, and the last pair's may still be on the queue:
+    // in turns in two halves of the memory. What the other half was last
+    // used for is done by then: the capture of the frame after it was.
+    const std::uint32_t parts = from_drawn() ? 2U : 1U;
+    turn_ = (turn_ + 1U) % parts;
+    if (commands_ready_[turn_]) {
+        fn<CmdFinalize>(procs_.command_buffer_finalize)(commands_[turn_].bytes.data());
+        commands_ready_[turn_] = false;
     }
-    void* const commands = commands_.bytes.data();
-    commands_ready_ = fn<CmdInitialize>(procs_.command_buffer_initialize)(commands, procs_.device) != 0;
-    if (!commands_ready_) {
+    void* const commands = commands_[turn_].bytes.data();
+    commands_ready_[turn_] = fn<CmdInitialize>(procs_.command_buffer_initialize)(commands, procs_.device) != 0;
+    if (!commands_ready_[turn_]) {
         return false;
     }
-    fn<CmdAddCommandMemory>(procs_.command_buffer_add_command_memory)(commands, pool_.bytes.data(), 0, command_bytes_);
-    fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands, control_, control_bytes_);
+    const std::uint32_t command_part = command_bytes_ / parts;
+    const std::uint32_t control_part = control_bytes_ / parts;
+    fn<CmdAddCommandMemory>(procs_.command_buffer_add_command_memory)(commands, pool_.bytes.data(),
+        static_cast<std::ptrdiff_t>(turn_ * command_part), command_part);
+    fn<CmdAddControlMemory>(procs_.command_buffer_add_control_memory)(commands,
+        static_cast<std::byte*>(control_) + turn_ * control_part, control_part);
 
-    copy_width_ = copy_extent(crop_.x, crop_.width, width_);
-    copy_height_ = copy_extent(crop_.y, crop_.height, height_);
+    // From the drawn texture: what the window shows of it, scaled to the
+    // generator's input, and the generated frame over the same rectangle.
+    const CropRect seen = shown_rect();
+    const CopyRegion seen_region{seen.x, seen.y, 0, seen.width, seen.height, 1};
+    const CropRect& reached = from_drawn() ? seen : crop_;
+    copy_width_ = copy_extent(reached.x, reached.width, width_);
+    copy_height_ = copy_extent(reached.y, reached.height, height_);
     const CopyRegion whole{0, 0, 0, static_cast<int>(copy_width_), static_cast<int>(copy_height_), 1};
     // With Mako (two outputs) the outputs fill the whole texture and the
     // window shows all of it: their copies take it whole, or a crop smaller
@@ -580,7 +607,7 @@ bool NvnBridge::record() noexcept {
         for (std::uint32_t slot = 0; slot < slots_; ++slot) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
             fresh();
-            copy(commands, window_[drawn_], nullptr, &texture_whole, scaled_[slot].texture.bytes.data(), nullptr,
+            copy(commands, window_[drawn_], nullptr, &seen_region, scaled_[slot].texture.bytes.data(), nullptr,
                 &scaled_whole, copy_linear_filter);
             capture_commands_[slot][drawn_] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
@@ -594,9 +621,9 @@ bool NvnBridge::record() noexcept {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
             if (from_drawn()) {
                 fresh();
-                copy(commands, window_[drawn_], nullptr, &texture_whole, window_[texture], nullptr, &texture_whole, 0);
+                copy(commands, window_[drawn_], nullptr, &whole, window_[texture], nullptr, &whole, 0);
                 restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
-                record_scaled(commands, slot, texture);
+                record_scaled(commands, slot, texture, seen);
                 continue;
             }
             // The crop and a margin, in steps (copy_extent): a game that
@@ -620,23 +647,25 @@ bool NvnBridge::record() noexcept {
                 present_commands_[slot][output][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             }
             if (scaled_ready_) {
-                record_scaled(commands, slot, texture);
+                record_scaled(commands, slot, texture,
+                    CropRect{0, 0, static_cast<std::int32_t>(width_), static_cast<std::int32_t>(height_)});
             }
         }
     }
     return true;
 }
 
-void NvnBridge::record_scaled(void* const commands, const std::uint32_t slot, const std::uint32_t texture) noexcept {
+void NvnBridge::record_scaled(void* const commands, const std::uint32_t slot, const std::uint32_t texture,
+    const CropRect to) noexcept {
     const CopyRegion from{0, 0, 0, static_cast<int>(scaled_width_), static_cast<int>(scaled_height_), 1};
-    const CopyRegion to{0, 0, 0, static_cast<int>(width_), static_cast<int>(height_), 1};
+    const CopyRegion region{to.x, to.y, 0, to.width, to.height, 1};
     fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
     // Written by deko3d: nothing of the last frame's texels.
     if (procs_.command_buffer_barrier != nullptr) {
         fn<CmdBarrier>(procs_.command_buffer_barrier)(commands, barrier_invalidate_texture);
     }
     fn<CmdCopy>(procs_.command_buffer_copy_texture_to_texture)(commands, scaled_[slot].texture.bytes.data(), nullptr,
-        &from, window_[texture], nullptr, &to, copy_linear_filter);
+        &from, window_[texture], nullptr, &region, copy_linear_filter);
     scaled_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
 }
 

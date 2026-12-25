@@ -306,7 +306,10 @@ private:
     };
 
     [[nodiscard]] bool record() noexcept;
-    void record_scaled(void* commands, std::uint32_t slot, std::uint32_t texture) noexcept;
+    void record_scaled(void* commands, std::uint32_t slot, std::uint32_t texture, CropRect to) noexcept;
+    // What the display shows of a window texture: the crop, or all of it
+    // when there is none that fits.
+    [[nodiscard]] CropRect shown_rect() const noexcept;
     [[nodiscard]] bool make_scaled() noexcept;
     [[nodiscard]] std::uint32_t scaled_texel(std::uint32_t slot, std::uint32_t x, std::uint32_t y) const noexcept;
     [[nodiscard]] std::uint32_t texel(std::uint32_t offset, std::uint32_t x, std::uint32_t y) const noexcept {
@@ -327,8 +330,10 @@ private:
     DkMemBlock dk_memory_{};
     NvnObject pool_;
     bool pool_ready_{};
-    NvnObject commands_;
-    bool commands_ready_{};
+    // One, or by turns two (record).
+    std::array<NvnObject, 2> commands_;
+    std::array<bool, 2> commands_ready_{};
+    std::uint32_t turn_{};
     void* control_{};
     std::uint32_t command_bytes_{};
     std::uint32_t control_bytes_{};

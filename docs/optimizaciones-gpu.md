@@ -751,6 +751,11 @@ frame del juego empieza en cuanto el par está presentado.
 - Cuando el juego va sobrado, su frame se retiene un refresco más, como hasta
   ahora (`policy::StartHold`): soltarlo antes solo leería el mando antes, sin
   más cuadros. Se suelta en cuanto el par no llega con 3 ms de margen.
+- Las copias siguen el recorte del juego. Splatoon 2 en portátil no rehace su
+  ventana de 1080p: enseña 1280x720 de ella. La entrada del generador es ese
+  recorte y el generado se escala sobre él, con las mismas imágenes y la misma
+  memoria que en dock. Sin la ventana compartida, un recorte necesita dos
+  imágenes del tamaño de la ventana (16 MB a 1080p).
 - Si la textura nueva no cabe, la ventana se queda como la del juego.
 - El frame real es el mismo byte a byte. La entrada del generador la reduce el
   filtro de NVN en vez del blit de deko3d: el generado puede variar en algún
