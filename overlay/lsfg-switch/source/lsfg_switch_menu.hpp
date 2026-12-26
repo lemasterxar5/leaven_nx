@@ -21,6 +21,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <functional>
+#include <memory>
 #include <string>
 #include <sys/stat.h>
 
@@ -188,10 +189,16 @@ inline T previous_of(const T value, const T (&values)[N]) {
 
 // The values the overlay cycles through, in MB (0: none).
 inline constexpr std::uint32_t reserve_steps[] = {0, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128};
+// The most to take from the running game when nothing says how much: the
+// plugin takes what it needs of it, and always leaves the game some.
+inline constexpr std::uint32_t running_reserve = 64;
 
 // What a title's profile sets aside, and its name when it has one.
 struct ProfileReserve {
     std::uint32_t mb{};
+    // Taken from the running game, mb at the most, not set aside before it
+    // starts (reserve_when = running).
+    bool running{};
     bool enabled{};
     bool readable{};
     char name[64]{};
@@ -212,14 +219,16 @@ inline ProfileReserve profile_reserve(const std::uint64_t title_id) {
     }
     out.readable = true;
     out.mb = parsed.presentation.reserve_mb;
+    out.running = out.mb != 0 && parsed.presentation.reserve_running;
     out.enabled = parsed.has_settings && parsed.settings.enabled != 0;
     const std::string_view name = parsed.name_view();
     std::snprintf(out.name, sizeof(out.name), "%.*s", static_cast<int>(name.size()), name.data());
     return out;
 }
 
-// The title's reserve_mb set to mb, the rest of its profile as it was.
-inline bool set_profile_reserve(const std::uint64_t title_id, const std::uint32_t mb) {
+// The title's reserve set to mb, taken from the running game or before it
+// starts, the rest of its profile as it was.
+inline bool set_profile_reserve(const std::uint64_t title_id, const std::uint32_t mb, const bool running) {
     char path[160];
     profile_path(title_id, path, true);
     std::size_t existing_size = 0;
@@ -228,51 +237,126 @@ inline bool set_profile_reserve(const std::uint64_t title_id, const std::uint32_
     }
     static char text[8192];
     const std::size_t size = lsfg::profile::with_reserve(
-        std::string_view{g_profile_text, existing_size}, title_id, mb, text, sizeof(text));
+        std::string_view{g_profile_text, existing_size}, title_id, mb, running, text, sizeof(text));
     return size < sizeof(text) && write_file(path, text, size);
 }
 
 // The step after mb (to Off past the last), or before it (none below Off).
-inline std::uint32_t reserve_step(const std::uint32_t mb, const bool up) {
+// From the running game the steps have no Off: the toggle is that, and the
+// step after it would be set aside before the start.
+inline std::uint32_t reserve_step(const std::uint32_t mb, const bool up, const bool running) {
+    const std::uint32_t first = reserve_steps[running ? 1 : 0];
     if (up) {
         for (const std::uint32_t step : reserve_steps) {
             if (step > mb) {
                 return step;
             }
         }
-        return 0;
+        return first;
     }
-    std::uint32_t below = 0;
+    std::uint32_t below = first;
     for (const std::uint32_t step : reserve_steps) {
-        if (step < mb) {
+        if (step > first && step < mb) {
             below = step;
         }
     }
     return below;
 }
 
-inline std::string reserve_text(const std::uint32_t mb) {
-    return mb == 0 ? std::string("Off") : std::to_string(mb) + " MB";
+inline std::string reserve_text(const std::uint32_t mb, const bool running = false) {
+    return mb == 0 ? std::string("Off") : (running ? "up to " : "") + std::to_string(mb) + " MB";
 }
 
-// A list item stepping a title's reserve through reserve_steps, A up and Y
-// down, written to its profile at each press; with save, the game's settings
-// are saved too (the reserve is taken only for a game whose profile enables
-// generation).
-inline tsl::elm::ListItem* reserve_item(const char* const label, const std::uint64_t title_id, const bool save) {
+// What came of it in the game that is open, from its plugin.
+inline std::string running_result(const protocol::LinkBlock* const plugin) {
+    if (plugin == nullptr) {
+        return {};
+    }
+    const std::uint32_t taken = plugin->diag.counters[protocol::diag_mapped_kib] >> 10U;
+    if (taken != 0) {
+        return ", " + std::to_string(taken) + " taken";
+    }
+    switch (plugin->diag.counters[protocol::diag_mapped_refused]) {
+    case protocol::mapped_unavailable:
+        return ", not in this game";
+    case protocol::mapped_game_keeps:
+        return ", the game has none left";
+    default:
+        return {};
+    }
+}
+
+// A title's memory in two list items: how much, A up and Y down through
+// reserve_steps, and whether it comes from the running game instead of being
+// set aside before it starts. Each press is written to the title's profile;
+// with save, the game's settings are saved too (the memory is taken only for
+// a game whose profile enables generation).
+struct ReserveItems {
+    std::uint64_t title_id{};
+    bool save{};
+    tsl::elm::ListItem* amount{};
+    tsl::elm::ToggleListItem* toggle{};  // null where the game cannot
+    // What the plugin says it lacks; and what each way had when the other was
+    // chosen here, to go back to.
+    std::uint32_t asked{};
+    std::uint32_t at_start{};
+    std::uint32_t while_running{};
+
+    bool set(const std::uint32_t mb, const bool running) {
+        const bool done = (!save || save_profile(title_id)) && set_profile_reserve(title_id, mb, running);
+        amount->setValue(done ? reserve_text(mb, running) + ", restart the game" : "Failed");
+        if (toggle != nullptr) {
+            toggle->setState(profile_reserve(title_id).running);
+        }
+        return done;
+    }
+
+    void turn(const bool on) {
+        const ProfileReserve now = profile_reserve(title_id);
+        if (on) {
+            at_start = now.running ? at_start : now.mb;
+            set(while_running != 0 ? while_running : now.mb != 0 ? now.mb : asked != 0 ? asked : running_reserve, true);
+        } else {
+            // Not the same amount set aside before the start, unless it was
+            // so: Tears of the Kingdom does not start with it.
+            while_running = now.running ? now.mb : while_running;
+            set(at_start, false);
+        }
+    }
+};
+
+// plugin: the open game's, when the title is that game.
+inline std::shared_ptr<ReserveItems> add_reserve_items(tsl::elm::List* const list, const std::uint64_t title_id,
+    const bool save, const protocol::LinkBlock* const plugin) {
     const ProfileReserve now = profile_reserve(title_id);
-    auto* const item = new tsl::elm::ListItem(label, reserve_text(now.mb));
-    item->setClickListener([item, title_id, save](const u64 keys) {
+    const auto items = std::make_shared<ReserveItems>();
+    items->title_id = title_id;
+    items->save = save;
+    items->amount = new tsl::elm::ListItem("Set aside for this game",
+        reserve_text(now.mb, now.running) + (now.running ? running_result(plugin) : std::string{}));
+    items->amount->setClickListener([items](const u64 keys) {
         const bool up = (keys & HidNpadButton_A) != 0;
         if (!up && (keys & HidNpadButton_Y) == 0) {
             return false;
         }
-        const std::uint32_t next = reserve_step(profile_reserve(title_id).mb, up);
-        const bool done = (!save || save_profile(title_id)) && set_profile_reserve(title_id, next);
-        item->setValue(done ? reserve_text(next) + ", restart the game" : "Failed");
+        const ProfileReserve before = profile_reserve(items->title_id);
+        items->set(reserve_step(before.mb, up, before.running), before.running);
         return true;
     });
-    return item;
+    list->addItem(items->amount);
+
+    static constexpr const char* label = "Take it from the running game";
+    if (!now.running && plugin != nullptr
+        && plugin->diag.counters[protocol::diag_mapped_refused] == protocol::mapped_unavailable) {
+        auto* const cannot = new tsl::elm::ListItem(label);
+        cannot->setValue("Not in this game", true);
+        list->addItem(cannot);
+        return items;
+    }
+    items->toggle = new tsl::elm::ToggleListItem(label, now.running);
+    items->toggle->setStateChangedListener([items](const bool on) { items->turn(on); });
+    list->addItem(items->toggle);
+    return items;
 }
 
 inline std::string number_or(const unsigned value, const char* const zero) {
@@ -635,15 +719,16 @@ public:
         }
         // The memory set aside for this game at its start (reserve_mb): a
         // game whose allocator has none to spare needs it, and the plugin
-        // says how much it lacked.
+        // says how much it lacked. Or taken from the game once it runs, for
+        // one that does not start with less.
         list->addItem(new tsl::elm::CategoryHeader("Memory at the next start (A more, Y less)"));
-        list->addItem(reserve_item("Set aside for this game", title_id_, true));
+        reserve_ = add_reserve_items(list, title_id_, true, link());
         suggested_ = new tsl::elm::ListItem("Plugin asks for", "none");
         suggested_->setClickListener([this](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0 || needed_mb_ == 0) {
                 return false;
             }
-            const bool done = save_profile(title_id_) && set_profile_reserve(title_id_, needed_mb_);
+            const bool done = reserve_->set(needed_mb_, profile_reserve(title_id_).running);
             suggested_->setValue(done ? reserve_text(needed_mb_) + " set, restart the game" : "Failed");
             asked_ = done;
             return true;
@@ -739,6 +824,9 @@ public:
         }
         // The plugin's ask, while generation is on here and none was set.
         const std::uint32_t needed = g_control.enabled != 0 ? status.reserve_needed_mb : 0U;
+        if (reserve_ != nullptr) {
+            reserve_->asked = needed;
+        }
         if (suggested_ != nullptr && !asked_ && needed != needed_mb_) {
             needed_mb_ = needed;
             suggested_->setValue(needed_mb_ == 0 ? std::string("none") : reserve_text(needed_mb_) + " (A: set)");
@@ -750,6 +838,7 @@ private:
     std::uint32_t tick_{};
     char status_[4][96]{};
     char clocks_[96]{};
+    std::shared_ptr<ReserveItems> reserve_;
     tsl::elm::ListItem* suggested_{};
     std::uint32_t needed_mb_{};
     bool asked_{};
@@ -762,7 +851,7 @@ public:
     tsl::elm::Element* createUI() override {
         auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Memory set aside per game");
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("Taken at the game's start (A more, Y less)"));
+        list->addItem(new tsl::elm::CategoryHeader("At each game's next start (A more, Y less)"));
         std::size_t shown = 0;
         if (DIR* const directory = opendir(profiles_root); directory != nullptr) {
             while (const dirent* const entry = readdir(directory)) {
@@ -775,13 +864,13 @@ public:
                 if (reserve.mb == 0) {
                     continue;
                 }
-                static char labels[64][96];
                 if (shown == 64) {
                     break;
                 }
-                std::snprintf(labels[shown], sizeof(labels[shown]), "%s%s",
-                    reserve.name[0] != '\0' ? reserve.name : entry->d_name, reserve.enabled ? "" : " (generation off)");
-                list->addItem(reserve_item(labels[shown], title_id, false));
+                list->addItem(new tsl::elm::CategoryHeader(
+                    std::string(reserve.name[0] != '\0' ? reserve.name : entry->d_name)
+                    + (reserve.enabled ? "" : " (generation off)")));
+                static_cast<void>(add_reserve_items(list, title_id, false, nullptr));
                 ++shown;
             }
             closedir(directory);
@@ -925,8 +1014,11 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
         }
         const auto& counters = block->diag.counters;
         // The profile's reserve_when = running: what the game has left tells
-        // how near it is to going without for the plugin's part.
-        if (counters[protocol::diag_left_kib] != 0 || counters[protocol::diag_mapped_refused] != 0) {
+        // how near it is to going without for the plugin's part. Where it
+        // cannot be, the plugin says so with the option off too.
+        if (counters[protocol::diag_left_kib] == 0 && counters[protocol::diag_mapped_refused] == protocol::mapped_unavailable) {
+            std::fprintf(file, "heap taken while the game runs: none, this game keeps no memory to map then\n");
+        } else if (counters[protocol::diag_left_kib] != 0 || counters[protocol::diag_mapped_refused] != 0) {
             std::fprintf(file,
                 "heap taken while the game runs: %u KiB, last refusal 0x%x (1 over reserve_mb, 2 the game keeps it,"
                 " 3 no such memory); the game has %u KiB left to map, the least seen %u KiB\n",

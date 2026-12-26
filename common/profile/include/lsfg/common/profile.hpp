@@ -107,12 +107,14 @@ enum class Targeting : std::uint8_t {
 [[nodiscard]] std::size_t merge_settings(std::string_view existing, std::uint64_t title_id,
     const protocol::ControlBlock& settings, char* out, std::size_t capacity) noexcept;
 
-// A profile file with reserve_mb set in [presentation] (the section made if
-// there is none, the key taken out for 0), the rest kept as it was. existing
-// may be empty: then a [title] for title_id is written. Returns the size
-// written, or capacity when it did not fit.
+// A profile file with reserve_mb and reserve_when set in [presentation] (the
+// section made if there is none), the rest kept as it was: reserve_mb taken
+// from the running game, or set aside before it starts (reserve_when's
+// default, not written). Both keys go for 0. existing may be empty: then a
+// [title] for title_id is written. Returns the size written, or capacity when
+// it did not fit.
 [[nodiscard]] std::size_t with_reserve(std::string_view existing, std::uint64_t title_id, std::uint32_t reserve_mb,
-    char* out, std::size_t capacity) noexcept;
+    bool while_running, char* out, std::size_t capacity) noexcept;
 
 // Ignore unknown values, but fail on a bad known value.
 [[nodiscard]] ErrorCode parse(std::string_view text, Profile& out) noexcept;

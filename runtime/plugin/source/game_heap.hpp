@@ -45,8 +45,11 @@ void donate(void* memory, std::size_t size, bool set_aside) noexcept;
 // has left to map, which a game that declares system resource maps itself as
 // it plays (nn::os's virtual address memory): Tears of the Kingdom gives its
 // heap all but 1080 MiB as it starts, and ended there with 22 MB set aside.
-// False when the game's SDK has no such regions: nothing is taken then.
+// False when it cannot be in this game: nothing is taken then.
 [[nodiscard]] bool map_while_running(std::size_t most) noexcept;
+// Whether it can be: the game's SDK has such regions, and the game declares
+// system resource. From main, whatever the profile says.
+[[nodiscard]] bool can_map_while_running() noexcept;
 [[nodiscard]] bool maps_while_running() noexcept;
 
 struct Mapped {

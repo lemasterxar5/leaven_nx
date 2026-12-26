@@ -504,9 +504,10 @@ enum DiagCounter : std::uint32_t {
     diag_gpu_list_avg_us,
     // The memory taken while the game runs (the profile's reserve_when =
     // running, all 0 without it): mapped for the plugin's pool, KiB; why the
-    // last piece was refused (MappedRefusal, or the nn::Result); what the
-    // game's process has left to map, KiB, now and the least seen (each
-    // status period).
+    // last piece was refused (MappedRefusal, or the nn::Result), and
+    // mapped_unavailable from the start, with or without it, in a game where
+    // it cannot be; what the game's process has left to map, KiB, now and
+    // the least seen (each status period).
     diag_mapped_kib,
     diag_mapped_refused,
     diag_left_kib,

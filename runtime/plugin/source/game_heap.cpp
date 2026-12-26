@@ -472,17 +472,21 @@ void donate(void* const memory, const std::size_t size, const bool set_aside) no
     insert_free(block);
 }
 
+bool can_map_while_running() noexcept {
+    return symbols::function("_ZN2nn2os21AllocateAddressRegionEPmm") != nullptr && keeps_regions();
+}
+
 bool map_while_running(const std::size_t most) noexcept {
+    // As with memory set aside (donate): an allocator of the game's own is
+    // not asked for more, though nothing can be mapped.
+    g_aligned_aborts = g_aligned_aborts || g_aligned_own;
+    if (!can_map_while_running()) {
+        return false;
+    }
     g_allocate_region
         = reinterpret_cast<AllocateRegion>(symbols::function("_ZN2nn2os21AllocateAddressRegionEPmm"));
     g_free_region = reinterpret_cast<FreeRegion>(symbols::function("_ZN2nn2os17FreeAddressRegionEm"));
-    if (g_allocate_region == nullptr) {
-        return false;
-    }
     g_mapped_most = most;
-    // As with memory set aside (donate): an allocator of the game's own is
-    // not asked for more.
-    g_aligned_aborts = g_aligned_aborts || g_aligned_own;
     return true;
 }
 

@@ -67,6 +67,16 @@ arrancar; lo tomado después sale de los 1080. Solo existe en juegos cuyo
 `reserve_mb`. El volcado dice cuánto tomó y lo mínimo que le ha quedado al
 juego («heap taken while the game runs»).
 
+En el overlay es **Take it from the running game**, apagado de fábrica, debajo
+de **Set aside for this game**: en la página del juego y, con él cerrado, en
+«Memory set aside per game». Se guarda en el perfil y vale desde el siguiente
+arranque. Encendido, la cantidad de encima es lo máximo que puede tomar («up to
+40 MB, 28 taken»); si no había ninguna, pone la que pide el plugin o 64 MB. Al
+apagarlo vuelve lo que estuviera apartado antes de encenderlo, o nada: nunca
+deja esa misma cantidad apartada antes de arrancar, que es lo que cierra a
+Tears. Donde no se puede, el plugin lo avisa al arrancar y pone «Not in this
+game».
+
 ## Protecciones (aparte, no cuentan como optimización)
 
 Si algo no cabe, la generación se desactiva con un mensaje en vez de que deko3d

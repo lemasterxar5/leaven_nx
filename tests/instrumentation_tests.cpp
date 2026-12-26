@@ -272,7 +272,8 @@ handheld = off
                                          "[presentation]\n; for docked play\nreserve_mb = 80\nwindow_textures = 5\n"
                                          "[lsfg]\nenabled = true\n";
         std::array<char, 4096> out{};
-        const std::size_t lowered = lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, out.data(), out.size());
+        const std::size_t lowered
+            = lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, false, out.data(), out.size());
         require(lowered < out.size(), "the reserve fits");
         const std::string text_out{out.data(), lowered};
         lsfg::profile::Profile parsed;
@@ -283,21 +284,56 @@ handheld = off
         require(text_out.starts_with("; reserve_mb is the plugin's pool\n") && text_out.find("; for docked play") != std::string::npos,
             "comments kept, those naming the key too");
 
-        const std::size_t removed = lsfg::profile::with_reserve(text_out, 0x010035F022078000ULL, 0, out.data(), out.size());
+        const std::size_t removed
+            = lsfg::profile::with_reserve(text_out, 0x010035F022078000ULL, 0, false, out.data(), out.size());
         lsfg::profile::Profile none;
         require(removed < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), removed}, none))
                 && none.presentation.reserve_mb == 0 && none.presentation.window_textures == 5,
             "a reserve of 0 takes the key out");
 
-        // When it is taken stays as the profile says: set aside before the
-        // start instead, it would end the game there.
-        const std::string_view late = "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\nreserve_when = running\n"
-                                      "reserve_mb = 32\n[lsfg]\nenabled = true\n";
-        const std::size_t raised = lsfg::profile::with_reserve(late, 0x0100F2C0115B6000ULL, 40, out.data(), out.size());
+        // Taken from the running game: a new amount, then set aside before
+        // the start instead, and nothing at all.
+        const std::string_view late = "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\n; reserve_when = start\n"
+                                      "reserve_when = running\nreserve_whenever = 1\nreserve_mb = 32\n[lsfg]\nenabled = true\n";
+        const std::size_t raised
+            = lsfg::profile::with_reserve(late, 0x0100F2C0115B6000ULL, 40, true, out.data(), out.size());
         lsfg::profile::Profile still_late;
         require(raised < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), raised}, still_late))
                 && still_late.presentation.reserve_mb == 40 && still_late.presentation.reserve_running,
-            "a new reserve is taken when the old one was");
+            "a new amount from the running game");
+        {
+            const std::string late_out{out.data(), raised};
+            const auto count = [&late_out](const std::string_view what) {
+                std::size_t found = 0;
+                for (std::size_t at = late_out.find(what); at != std::string::npos; at = late_out.find(what, at + 1)) {
+                    ++found;
+                }
+                return found;
+            };
+            require(count("\nreserve_when = ") == 1 && count("\nreserve_mb = ") == 1, "each key once");
+            require(count("; reserve_when = start\n") == 1 && count("reserve_whenever = 1\n") == 1,
+                "comments and other keys that begin the same are kept");
+            std::array<char, 4096> other{};
+            const std::size_t before
+                = lsfg::profile::with_reserve(late_out, 0x0100F2C0115B6000ULL, 40, false, other.data(), other.size());
+            lsfg::profile::Profile early;
+            require(before < other.size() && lsfg::succeeded(lsfg::profile::parse({other.data(), before}, early))
+                    && early.presentation.reserve_mb == 40 && !early.presentation.reserve_running,
+                "set aside before the start");
+            const std::size_t nothing
+                = lsfg::profile::with_reserve(late_out, 0x0100F2C0115B6000ULL, 0, true, other.data(), other.size());
+            const std::string_view nothing_out{other.data(), nothing};
+            lsfg::profile::Profile neither;
+            require(nothing < other.size() && lsfg::succeeded(lsfg::profile::parse(nothing_out, neither))
+                    && neither.presentation.reserve_mb == 0 && !neither.presentation.reserve_running
+                    && nothing_out.find("\nreserve_when = ") == std::string_view::npos,
+                "with no amount, no word on when");
+            // Off and on again: the same file as the first time.
+            const std::string off{nothing_out};
+            const std::size_t again_size
+                = lsfg::profile::with_reserve(off, 0x0100F2C0115B6000ULL, 40, true, other.data(), other.size());
+            require(std::string_view(other.data(), again_size) == late_out, "off and on again leaves the same file");
+        }
         const std::size_t saved = lsfg::profile::merge_settings(
             {out.data(), raised}, 0x0100F2C0115B6000ULL, settings, written.data(), written.size());
         lsfg::profile::Profile after_save;
@@ -306,19 +342,20 @@ handheld = off
             "and the overlay's save keeps it");
 
         const std::string_view bare = "[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nenabled = true";
-        const std::size_t added = lsfg::profile::with_reserve(bare, 0x0100ECD018EBE000ULL, 48, out.data(), out.size());
+        const std::size_t added = lsfg::profile::with_reserve(bare, 0x0100ECD018EBE000ULL, 48, true, out.data(), out.size());
         lsfg::profile::Profile with_section;
         require(added < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), added}, with_section))
-                && with_section.presentation.reserve_mb == 48 && with_section.settings.enabled == 1,
+                && with_section.presentation.reserve_mb == 48 && with_section.presentation.reserve_running
+                && with_section.settings.enabled == 1,
             "a profile without [presentation] gets one");
 
-        const std::size_t fresh = lsfg::profile::with_reserve({}, 0x0100ECD018EBE000ULL, 32, out.data(), out.size());
+        const std::size_t fresh = lsfg::profile::with_reserve({}, 0x0100ECD018EBE000ULL, 32, false, out.data(), out.size());
         lsfg::profile::Profile made;
         require(fresh < out.size() && lsfg::succeeded(lsfg::profile::parse({out.data(), fresh}, made))
                 && made.title_id == 0x0100ECD018EBE000ULL && made.presentation.reserve_mb == 32,
             "a new profile gets its title and reserve");
         std::array<char, 16> tiny{};
-        require(lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, tiny.data(), tiny.size()) == tiny.size(),
+        require(lsfg::profile::with_reserve(shipped, 0x010035F022078000ULL, 64, true, tiny.data(), tiny.size()) == tiny.size(),
             "too small an output says so");
     }
 

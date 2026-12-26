@@ -283,6 +283,11 @@ int main() {
     } else {
         SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
     }
+    // The overlay offers to take memory from the running game (reserve_when =
+    // running) unless it is told that this one has none to map then.
+    if (!lsfg::plugin::game_heap::can_map_while_running()) {
+        lsfg::plugin::link::set(lsfg::protocol::diag_mapped_refused, lsfg::protocol::mapped_unavailable);
+    }
     register_exit();
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
@@ -307,7 +312,7 @@ int main() {
         if (running) {
             const bool can = lsfg::plugin::game_heap::map_while_running(amount);
             SaltySDCore_printf(can ? "lsfg switch: up to %u MB mapped once the game runs, none set aside before\n"
-                                   : "lsfg switch: this game's SDK maps no memory while it runs, "
+                                   : "lsfg switch: this game maps no memory while it runs, "
                                      "the %u MB are not taken\n",
                 static_cast<unsigned>(amount >> 20U));
         }

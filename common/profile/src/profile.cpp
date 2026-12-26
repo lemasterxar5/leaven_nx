@@ -691,7 +691,7 @@ void format_id(const std::uint64_t value, std::array<char, 17>& out) noexcept {
 }
 
 std::size_t with_reserve(const std::string_view existing, const std::uint64_t title_id, const std::uint32_t reserve_mb,
-    char* const out, const std::size_t capacity) noexcept {
+    const bool while_running, char* const out, const std::size_t capacity) noexcept {
     std::size_t size = 0;
     const auto append = [&](const std::string_view text) noexcept {
         if (size + text.size() > capacity) {
@@ -701,12 +701,20 @@ std::size_t with_reserve(const std::string_view existing, const std::uint64_t ti
         std::memcpy(out + size, text.data(), text.size());
         size += text.size();
     };
-    std::array<char, 32> key{};
-    const int key_size = std::snprintf(key.data(), key.size(), "reserve_mb = %u\n", static_cast<unsigned>(reserve_mb));
-    if (key_size <= 0) {
+    std::array<char, 64> keys{};
+    const int keys_size = std::snprintf(keys.data(), keys.size(), "reserve_mb = %u\n%s",
+        static_cast<unsigned>(reserve_mb), while_running ? "reserve_when = running\n" : "");
+    if (keys_size <= 0) {
         return capacity;
     }
-    const std::string_view key_line{key.data(), static_cast<std::size_t>(key_size)};
+    const std::string_view key_lines{keys.data(), static_cast<std::size_t>(keys_size)};
+    const auto is_key = [](const std::string_view line, const std::string_view key) noexcept {
+        if (!line.starts_with(key)) {
+            return false;
+        }
+        const std::string_view after = line.substr(key.size());
+        return !after.empty() && (after.front() == ' ' || after.front() == '\t' || after.front() == '=');
+    };
 
     if (existing.empty()) {
         std::array<char, 64> head{};
@@ -731,11 +739,8 @@ std::size_t with_reserve(const std::string_view existing, const std::uint64_t ti
         }
         if (!trimmed.empty() && trimmed.front() == '[') {
             in_presentation = trimmed.starts_with("[presentation]");
-        } else if (in_presentation && trimmed.starts_with("reserve_mb")) {
-            const std::string_view after = trimmed.substr(10);
-            if (!after.empty() && (after.front() == ' ' || after.front() == '\t' || after.front() == '=')) {
-                continue;  // the old value
-            }
+        } else if (in_presentation && (is_key(trimmed, "reserve_mb") || is_key(trimmed, "reserve_when"))) {
+            continue;  // the old values
         }
         append(line);
         if (end == std::string_view::npos) {
@@ -743,7 +748,7 @@ std::size_t with_reserve(const std::string_view existing, const std::uint64_t ti
         }
         // Right below the section's name.
         if (in_presentation && !placed && !trimmed.empty() && trimmed.front() == '[') {
-            append(key_line);
+            append(key_lines);
             placed = true;
         }
     }
@@ -752,7 +757,7 @@ std::size_t with_reserve(const std::string_view existing, const std::uint64_t ti
             append("\n");
         }
         append("\n[presentation]\n");
-        append(key_line);
+        append(key_lines);
     }
     return size >= capacity ? capacity : size;
 }
