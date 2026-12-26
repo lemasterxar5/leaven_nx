@@ -147,6 +147,7 @@ struct Frame {
     int game{-1};         // with a virtual window, the game's texture it holds
     std::uint32_t source{};  // the bridge's index of the texture the real frame is in
     std::uint64_t submitted_ns{};
+    std::uint64_t start_ns{};  // a shared window: when the game got its texture for it, 0 none
     bool generate{};
     bool upscale{};
     bool show_generated{true};
@@ -372,6 +373,17 @@ std::uint64_t g_present_lead_ns{4'000'000ULL};
 policy::StartHold g_start_hold;
 std::uint64_t g_frame_start_ns{};
 bool g_release_unseen{};
+// opt_early_start: the last frame of a shared window's game started with the
+// pair before it still being generated, and that pair is still to go out. Its
+// real frame is read out of the texture the game has back, so it goes out
+// before anything more of the game's does (settle), on whichever of the
+// game's threads sends that, one at a time. Out, its copies are on the queue
+// the game presents on until that frame is drawn.
+enum class Pair : std::uint8_t { none, owed, queued };
+bool g_started_early{};
+std::atomic<Pair> g_pair{};
+Mutex g_pair_lock{};
+bool g_settling{};
 // diag_t_layout as the last build left it.
 std::uint32_t g_layout_word{};
 // The thread the game presents on: the frames run there.
@@ -979,10 +991,10 @@ void note_second(const std::uint64_t now, const std::uint64_t period) noexcept {
 }
 
 // The steady pace's model follows every present the runtime makes on the
-// game's present thread; one with an interval not the runtime's (the game's
-// own frames, a window not active) drops its grid.
+// game's present thread, or for it (settle); one with an interval not the
+// runtime's (the game's own frames, a window not active) drops its grid.
 void steady_presented(const std::uint64_t at, const int interval, const Shown shown) noexcept {
-    if (armGetTls() != g_present_thread) {
+    if (armGetTls() != g_present_thread && !g_settling) {
         return;
     }
     using Kind = policy::SteadyPace::Kind;
@@ -1636,13 +1648,14 @@ float g_chain_avg_us{};
 float g_list_avg_us{};
 
 // Moves the frames in flight on: generation once the capture is done, the
-// presents once the generation is. none: what is ready only; head: the
-// oldest frame shown, waiting for each step (bounded), the next ones as far
+// presents once the generation is. none: what is ready only; capture: the
+// oldest frame's generation on the GPU, waiting for its capture (bounded);
+// head: the oldest frame shown, waiting for each step, the next ones as far
 // as they are ready; all: every frame shown.
-enum class Wait : std::uint8_t { none, head, all };
+enum class Wait : std::uint8_t { none, capture, head, all };
 bool g_advancing{};
 
-void advance_head(const bool block) noexcept {
+void advance_head(const bool block, const bool block_generation) noexcept {
     if (g_pending.phase == Phase::captured) {
         nvn::Sync* const sync = g_bridge.sync(g_pending.capture);
         const int state = g_chain.sync_wait(sync, 0);
@@ -1671,7 +1684,7 @@ void advance_head(const bool block) noexcept {
             present_captured(g_pending.frame, g_pending.capture);
         }
     }
-    if (g_pending_valid && g_pending.phase == Phase::generating && (block || g_gpu.current_done())) {
+    if (g_pending_valid && g_pending.phase == Phase::generating && (block_generation || g_gpu.current_done())) {
         ++g_progress;
         finish_frame_body();
     }
@@ -1694,12 +1707,12 @@ void advance(const Wait wait) noexcept {
             g_queued_valid = false;
             g_pending_valid = true;
         }
-        advance_head(block);
+        advance_head(block, block && wait != Wait::capture);
         if (g_pending_valid) {
             break;
         }
         // Shown: with head, a slot is free and the rest go on unwaited.
-        if (wait == Wait::head) {
+        if (wait != Wait::all) {
             block = false;
         }
     }
@@ -1765,8 +1778,15 @@ void finish_frame_body() noexcept {
     }
     // A shared window: what the frame took from its start to here, against
     // the refreshes its pair stays, decides when the next one starts.
-    if (const std::uint64_t start = std::exchange(g_frame_start_ns, 0); start != 0) {
-        if (const std::uint64_t ready = now_ns(); late) {
+    if (const std::uint64_t start = frame.start_ns; start != 0) {
+        std::uint64_t ready = now_ns();
+        // Settled, the pair waited for the game's next commands: its
+        // generation was done before.
+        if (g_settling && !late && generating_ns != 0) {
+            ready = std::min(ready, generating_ns + g_gpu.timestamp_ns(timestamp_list_end)
+                    - g_gpu.timestamp_ns(timestamp_list_start));
+        }
+        if (late) {
             g_start_hold.reset();
         } else if (shown && ready > start) {
             g_start_hold.frame(ready - start,
@@ -2505,6 +2525,8 @@ void deactivate() noexcept {
     g_start_hold.reset();
     g_frame_start_ns = 0;
     g_release_unseen = false;
+    g_started_early = false;
+    g_pair.store(Pair::none, std::memory_order_release);
     limiter::release(docked_now());
     if (g_gen) {
         g_gen->reset();
@@ -2543,6 +2565,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         link::set(protocol::diag_window_extend, 1);
         return false;
     }
+    settle();
     g_shared_window = false;
     if (g_window_textures == profile::Presentation::window_textures_off) {
         link::set(protocol::diag_window_extend, 3);
@@ -2624,6 +2647,7 @@ void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
     g_focus_state = reinterpret_cast<OeQuery>(symbols::function("_ZN2nn2oe20GetCurrentFocusStateEv"));
     mutexInit(&g_queue_lock);
     mutexInit(&g_state_lock);
+    mutexInit(&g_pair_lock);
     condvarInit(&g_wake);
     condvarInit(&g_idle);
     g_configured = procs.complete() && chain.acquire != nullptr && chain.present != nullptr && chain.submit != nullptr
@@ -2684,6 +2708,10 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
 void on_crop(const nvn::Window* const window, const CropRect crop) noexcept {
     if (g_map.window != reinterpret_cast<std::uint64_t>(window)) {
         return;
+    }
+    // The pair of a frame of the last crop: before the window has the new one.
+    if (crop != g_game_crop) {
+        settle();
     }
     g_game_crop = crop;
     g_crop_seen = true;
@@ -3109,7 +3137,8 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
     link::set(protocol::diag_t_captures, ten_bits(g_timing.captures[0]) | (ten_bits(g_timing.captures[1]) << 10U)
             | (ten_bits(g_timing.captures[2]) << 20U));
     link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
-    link::set(protocol::diag_t_layout, g_layout_word | (g_start_hold.holding() ? protocol::layout_held : 0U));
+    link::set(protocol::diag_t_layout, g_layout_word | (g_start_hold.holding() ? protocol::layout_held : 0U)
+            | (g_started_early ? protocol::layout_early : 0U));
     {
         // The steady pace: the steps on screen against the game's (RMS, us),
         // the delay it holds for (100 us), whether it held; pairs in time and late.
@@ -3291,6 +3320,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         frame.source = g_map.texture_count + static_cast<std::uint32_t>(texture);
     }
     frame.submitted_ns = now;
+    frame.start_ns = std::exchange(g_frame_start_ns, 0);
     frame.generate = g_built.generate;
     frame.upscale = g_crop_owned;
     frame.optimizations = g_control.optimizations;
@@ -3439,6 +3469,20 @@ bool owns_acquire(const nvn::Window* const window) noexcept {
 
 namespace {
 
+// Waits for the display to let go of the last window texture acquired, and
+// says how long that took.
+[[nodiscard]] std::uint64_t see_release() noexcept {
+    g_release_unseen = false;
+    // Not gpu_wait: a display that takes long is no reason to give
+    // generation up, and the queue waits for the same sync by itself.
+    const std::uint64_t asked = now_ns();
+    static_cast<void>(g_chain.sync_wait(g_acquire_sync.as<nvn::Sync>(), 4U * g_refresh_ns));
+    const std::uint64_t waited = now_ns() - asked;
+    add(g_timing.acquires, waited);
+    g_display_held_ns += waited;
+    return waited;
+}
+
 // A shared window's game gets its texture back: every present of its last
 // frame out first, as the real one reads that texture. What it draws then is
 // queued behind the pair's copies, and they behind the display letting go of
@@ -3448,20 +3492,44 @@ namespace {
 // spare (policy::StartHold) the next pair's first window texture is acquired
 // now, and the game starts when the display lets go of that one, as a game
 // does that draws into its window's own textures. Gives that texture, or -1.
+// Behind time that way everything is in turn, the game's GPU work, the
+// generation and the game's own preparing of its next frame, for which the
+// GPU has nothing to do (Super Mario Odyssey docked at 120 Hz: 11.7, 3.5 and
+// 4.5 ms, 48 real frames with a fifth of the GPU idle). With opt_early_start
+// a game behind that way starts once its last frame is drawn and copied for
+// the generator, as done with by the GPU as ever, and prepares the next one
+// while the GPU generates; the pair goes out before that one's commands do
+// (settle). Not a game whose frames fit: they would only be older on screen.
 [[nodiscard]] int start_shared_frame() noexcept {
+    settle();
+    // The frame it just presented waited on the GPU behind its last pair's
+    // copies, and they for the display: no time that frame needs.
+    if (g_started_early && g_release_unseen) {
+        const std::uint64_t waited = see_release();
+        if (g_pending_valid && g_pending.frame.start_ns != 0) {
+            g_pending.frame.start_ns += waited;
+        }
+    }
+    g_started_early = in_flight() != 0 && g_start_hold.behind()
+        && has(g_control.optimizations, protocol::opt_early_start);
+    if (g_started_early) {
+        advance(Wait::capture);
+        if (g_gpu.timed_out()) {
+            abandon();
+        }
+        g_frame_start_ns = now_ns();
+        g_last_idle_ns = g_frame_start_ns;
+        g_pair.store(in_flight() != 0 ? Pair::owed : Pair::none, std::memory_order_release);
+        return -1;
+    }
     before_draw();
+    g_pair.store(Pair::none, std::memory_order_release);
     int taken = -1;
     if (g_active && g_start_hold.holding()) {
         taken = acquire_target(g_game_queue, g_active_window);
     }
-    if (std::exchange(g_release_unseen, false)) {
-        // Not gpu_wait: a display that takes long is no reason to give
-        // generation up, and the queue waits for the same sync by itself.
-        const std::uint64_t asked = now_ns();
-        static_cast<void>(g_chain.sync_wait(g_acquire_sync.as<nvn::Sync>(), 4U * g_refresh_ns));
-        const std::uint64_t waited = now_ns() - asked;
-        add(g_timing.acquires, waited);
-        g_display_held_ns += waited;
+    if (g_release_unseen) {
+        static_cast<void>(see_release());
     }
     g_frame_start_ns = now_ns();
     g_last_idle_ns = g_frame_start_ns;
@@ -3540,7 +3608,9 @@ void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const i
 }
 
 void poll() noexcept {
-    if (in_flight() != 0 && armGetTls() == g_present_thread) {
+    // A pair owed goes out with the game's next commands (settle).
+    if (in_flight() != 0 && armGetTls() == g_present_thread
+        && g_pair.load(std::memory_order_acquire) != Pair::owed) {
         const std::uint32_t before = g_progress;
         advance(Wait::none);
         bump(g_timing.polls);
@@ -3551,6 +3621,40 @@ void poll() noexcept {
             abandon();
         }
     }
+}
+
+void settle(const nvn::Queue* const queue) noexcept {
+    // Another queue's commands wait for nothing on the one the copies are on.
+    const bool apart = queue != nullptr && queue != g_game_queue;
+    const Pair pair = g_pair.load(std::memory_order_acquire);
+    if (pair == Pair::none || (pair == Pair::queued && !apart)) {
+        return;
+    }
+    mutexLock(&g_pair_lock);
+    const std::uint64_t begin = now_ns();
+    if (g_pair.load(std::memory_order_relaxed) == Pair::owed) {
+        g_settling = true;
+        finish_frame();
+        g_settling = false;
+        if (g_gpu.timed_out()) {
+            abandon();
+        }
+        g_pair.store(Pair::queued, std::memory_order_release);
+    }
+    if (apart && g_pair.load(std::memory_order_relaxed) == Pair::queued) {
+        static_cast<void>(drain_game_queue());
+        g_pair.store(Pair::none, std::memory_order_release);
+    }
+    // Not the time of the frame the game is on, nor its work: the last one's
+    // pair.
+    const std::uint64_t held = now_ns() - begin;
+    if (g_frame_start_ns != 0) {
+        g_frame_start_ns += held;
+    }
+    if (g_last_idle_ns != 0) {
+        g_last_idle_ns += held;
+    }
+    mutexUnlock(&g_pair_lock);
 }
 
 void note_game_wait(const std::uint64_t ns) noexcept {
@@ -3581,6 +3685,7 @@ void before_draw() noexcept {
     if (!g_thread_started) {
         return;
     }
+    settle();
     // Every present of the last frame goes out before the game acquires its
     // next texture: presenting after it (only polling here) broke the
     // window's order and the game's acquire crashed (NvRmSyncWait).
@@ -3593,6 +3698,7 @@ void drain() noexcept {
     if (!g_thread_started) {
         return;
     }
+    settle();
     if (g_active) {
         deactivate();
     }

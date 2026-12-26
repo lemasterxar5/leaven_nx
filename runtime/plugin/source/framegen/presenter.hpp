@@ -76,6 +76,13 @@ void submit_frame(nvn::Queue* queue, nvn::Window* window, int texture) noexcept;
 // From the game's NVN calls on its present thread: moves a pending frame on
 // (generation, then presents) without waiting.
 void poll() noexcept;
+// Before the game's next commands, fence, finish or present, from any of its
+// threads, and before its window changes or goes: the pair still to go out
+// when a shared window's game got its texture back early (opt_early_start),
+// waited for and presented. With commands, the queue they go to: another than
+// the game presents on has the pair's copies over first. Nothing at any other
+// time.
+void settle(const nvn::Queue* queue = nullptr) noexcept;
 
 // The game's time in its own NVN calls, for the overlay's timing
 // (diag_t_*), from any thread: an nvnSyncWait acquire_wait did not answer,

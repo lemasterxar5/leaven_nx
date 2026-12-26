@@ -526,6 +526,29 @@ void test_start_hold() {
     require(!hold.holding(), "a stall lets go");
     hold.frame(1U, 0);
     require(!hold.holding(), "no room is no time to spare");
+    // Behind (opt_early_start), by the frames' average.
+    hold.reset();
+    require(!hold.behind(), "not behind before a frame says so");
+    run(hold, 14U * ms + ms / 2U, fast, 1000);
+    require(!hold.behind() && !hold.holding(), "a frame that just fits is neither behind nor held");
+    hold.frame(19U * ms, fast);
+    require(!hold.behind(), "one long frame is not behind");
+    // Super Mario Odyssey docked: 4.5 ms of its own, 11.7 of its GPU's, 3.5 of the generator's.
+    run(hold, 19U * ms + 7U * ms / 10U, fast, 8);
+    require(hold.behind(), "behind once its frames do not fit");
+    run(hold, 14U * ms, fast, 1000);
+    require(hold.behind(), "and still while they fit with little to spare");
+    run(hold, 13U * ms + ms / 2U, fast, 60);
+    require(!hold.behind(), "not behind once they fit as a held start asks");
+    run(hold, 12U * ms, fast, StartHold::run_to_hold);
+    require(hold.holding() && !hold.behind(), "held after a run with time to spare, behind no more");
+    run(hold, 19U * ms, fast, 8);
+    require(!hold.holding() && hold.behind(), "a heavier scene: let go, and behind");
+    run(hold, 19U * ms, slow, 60);
+    require(!hold.behind(), "the same frames at 60 Hz fit");
+    hold.frame(19U * ms, fast);
+    hold.reset();
+    require(!hold.behind(), "reset is not behind");
 }
 
 void test_cache_directories() {
@@ -576,6 +599,7 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
+    require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;

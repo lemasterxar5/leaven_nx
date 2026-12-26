@@ -544,6 +544,11 @@ public:
         // with time to spare. One frame at a time wins over it.
         list->addItem(new tsl::elm::CategoryHeader("Less waiting, more delay (takes game memory)"));
         add(Entry{"LSFG: Room for two frames", protocol::opt_two_frames});
+        // The profile's window_textures = shared only: short of time, the
+        // game prepares its next frame while the last one's is generated,
+        // and the GPU does not wait for it to.
+        list->addItem(new tsl::elm::CategoryHeader("Less waiting, same memory (shared window)"));
+        add(Entry{"LSFG: Start next frame early", protocol::opt_early_start});
         frame->setContent(list);
         return frame;
     }
@@ -1129,7 +1134,9 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 std::fprintf(file, "  shared window: the game draws into one texture of its own, the rest are the window's; %s; its frames start %s\n",
                     (layout & protocol::layout_from_drawn) != 0 ? "real frames straight from it, no full-size capture"
                                                                 : "with a full-size capture",
-                    (layout & protocol::layout_held) != 0 ? "a refresh later, having the time" : "at once");
+                    (layout & protocol::layout_early) != 0  ? "while the pair before is generated"
+                        : (layout & protocol::layout_held) != 0 ? "a refresh later, having the time"
+                                                                : "at once");
             }
             const std::uint32_t steady = counters[protocol::diag_t_steady];
             const std::uint32_t steady_pairs = counters[protocol::diag_t_steady_pairs];
@@ -1211,6 +1218,8 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_two_frames) == 0  ? "off"
             : (control.optimizations & protocol::opt_one_frame) != 0 ? "on, but one frame at a time is on too"
                                                                      : "on (with bridge slots 1 above: the game had no memory for it)");
+        std::fprintf(file, "LSFG start next frame early (Optimizations): %s\n",
+            (control.optimizations & protocol::opt_early_start) == 0 ? "off" : "on (a shared window only)");
         std::fprintf(file, "generated frame scaled once (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"

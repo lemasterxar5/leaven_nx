@@ -45,6 +45,7 @@ enum class Fn : std::size_t {
     texture_initialize,
     window_builder_set_textures,
     window_initialize,
+    window_finalize,
     window_set_present_interval,
     window_set_num_active_textures,
     window_acquire_texture,
@@ -385,6 +386,12 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
     return result;
 }
 
+// Nothing of the runtime's is presented to a window that is gone.
+void window_finalize(Window* const window) noexcept {
+    framegen::settle();
+    chained<WindowFinalize>(Fn::window_finalize)(window);
+}
+
 void window_set_present_interval(Window* const window, const int interval) noexcept {
     const auto original
         = chained<WindowSetPresentInterval>(Fn::window_set_present_interval);
@@ -492,6 +499,7 @@ int window_acquire_texture(
 
 void queue_present_texture(
     Queue* const queue, Window* const window, const int texture_index) noexcept {
+    framegen::settle();
     link::count(lsfg::protocol::diag_present_calls);
     const std::uint64_t tick = now();
     {
@@ -554,6 +562,8 @@ void queue_submit_commands(
     Queue* const queue, const int count, const std::uint64_t* const handles) noexcept {
     const std::uint64_t begin = now();
     const auto original = chained<QueueSubmitCommands>(Fn::queue_submit_commands);
+    // A pair whose real frame is still in the texture these may draw into.
+    framegen::settle(queue);
     framegen::lock_queue();
     original(queue, count, handles);
     framegen::unlock_queue();
@@ -571,6 +581,7 @@ void queue_submit_commands(
 void queue_fence_sync(
     Queue* const queue, Sync* const sync, const int condition, const int flags) noexcept {
     const auto original = chained<QueueFenceSync>(Fn::queue_fence_sync);
+    framegen::settle();
     framegen::lock_queue();
     original(queue, sync, condition, flags);
     framegen::unlock_queue();
@@ -585,6 +596,7 @@ void queue_fence_sync(
 
 void queue_finish(Queue* const queue) noexcept {
     const auto original = chained<QueueFinish>(Fn::queue_finish);
+    framegen::settle();
     framegen::lock_queue();
     const std::uint64_t begin = now();
     original(queue);
@@ -652,6 +664,7 @@ const std::array<Binding, static_cast<std::size_t>(Fn::count)> g_bindings{
         reinterpret_cast<void*>(&window_builder_set_textures)},
     Binding{"nvnWindowInitialize", Fn::window_initialize,
         reinterpret_cast<void*>(&window_initialize)},
+    Binding{"nvnWindowFinalize", Fn::window_finalize, reinterpret_cast<void*>(&window_finalize)},
     Binding{"nvnWindowSetPresentInterval", Fn::window_set_present_interval,
         reinterpret_cast<void*>(&window_set_present_interval)},
     Binding{"nvnWindowSetNumActiveTextures", Fn::window_set_num_active_textures,

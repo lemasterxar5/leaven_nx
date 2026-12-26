@@ -473,8 +473,16 @@ void SteadyRelease::reset() noexcept {
 }
 
 void StartHold::frame(const std::uint64_t needed_ns, const std::uint64_t room_ns) noexcept {
+    // An eighth of each new frame.
+    average_ns_ = average_ns_ - average_ns_ / 8U + needed_ns / 8U;
+    if (average_ns_ + behind_ns > room_ns) {
+        behind_ = true;
+    } else if (average_ns_ + leave_ns <= room_ns) {
+        behind_ = false;
+    }
     if (needed_ns + leave_ns > room_ns) {
-        reset();
+        holding_ = false;
+        run_ = 0;
         return;
     }
     if (holding_) {

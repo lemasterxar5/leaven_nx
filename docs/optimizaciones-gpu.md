@@ -768,3 +768,54 @@ diciembre a las 17:21, escena cargada: 80 de 80 frames a 3 refrescos justos
 GPU del juego, 1,8 la generación y 5,4 esperar a la pantalla. Un modelo que
 reproduce ese volcado da 50 a 55 reales con la ventana compartida; no llega a
 60 porque a esa escena no le caben 16,7 ms. Es un modelo: sin medir en consola.
+
+# Empezar el cuadro siguiente antes (`opt_early_start`)
+
+Con la ventana compartida el juego no recupera su textura hasta que el par de su
+último cuadro ha salido. Si va justo de tiempo, todo va en fila: lo que el juego
+prepara en la CPU, su dibujo en la GPU y la generación. Y mientras el juego
+prepara, la GPU no tiene nada que hacer.
+
+Super Mario Odyssey en dock (120 Hz, GPU a 768 MHz), volcado del 26 de diciembre:
+21,2 ms por cuadro, de los que 4,5 son del juego en la CPU, 11,7 de su dibujo y
+3,5 de la generación. 48 reales con la GPU al 80 %.
+
+Con la opción, el juego recupera su textura en cuanto su último cuadro está
+dibujado y copiado para el generador, y prepara el siguiente mientras la GPU
+genera.
+
+- El cuadro real se copia a la ventana desde la textura en la que el juego va a
+  dibujar. Por eso el par sale antes de lo siguiente que el juego mande a la GPU
+  (`settle`): sus comandos, un fence, vaciar la cola, presentar, cambiar el
+  recorte o deshacer la ventana, desde el hilo que sea. Si los comandos van a
+  otra cola, se espera además a que las copias acaben.
+- Solo cuando sus cuadros no caben en los refrescos del par, por la media
+  (`policy::StartHold::behind`): desde que sobran menos de 1,5 ms hasta que
+  vuelven a sobrar 3. Si caben, todo va como sin la opción: adelantar solo haría
+  que la imagen llegara más tarde (de 8 a 11 ms).
+- Las mismas copias y la misma generación, en otro momento: ni un píxel cambia,
+  ni un cuadro generado más, ni memoria.
+- Apagada de fábrica. En el overlay, Optimizations, "LSFG: Start next frame
+  early". Sin `window_textures = shared` no hace nada.
+
+| Juego, por cuadro (modelo)      | Sin la opción             | Con ella                  |
+|---------------------------------|---------------------------|---------------------------|
+| GPU 11,4 ms, CPU 4,4 (volcado)  | 48,7 reales, GPU al 76 %  | 57,9 reales, GPU al 91 %  |
+| GPU 12,2 ms, CPU 4,5            | 46,6 reales, GPU al 77 %  | 55,1 reales, GPU al 91 %  |
+| GPU 15 ms, CPU 5                | 40,4 reales, GPU al 78 %  | 46,6 reales, GPU al 90 %  |
+| GPU 8 ms, CPU 4,5               | 58,1 reales, 25 ms        | 60,0 reales, 36 ms        |
+| GPU 6,5 ms, CPU 4,5             | 60,0 reales, 29 ms        | igual                     |
+
+Los ms de las dos últimas filas son del present del juego a la pantalla; en las
+tres primeras la opción añade de 1 a 2.
+
+Es un modelo, sin medir en consola: el código real de los enganches y del
+presentador con el reloj, la GPU y la pantalla simulados. En él, 200 partidas al
+azar (dock, recortes, ventanas nuevas, ajustes, vídeos, pausas, otros hilos, dos
+colas y la GPU colgada) no pisan una sola imagen antes de copiarla, y quitando
+cualquiera de las esperas de `settle` sí. Con la opción apagada, las llamadas a
+NVN son las mismas, en el mismo orden y momento, que en `2d2f11d`.
+
+La GPU no pasa del 91 % en el modelo porque el par sale con el primer envío del
+juego, no en cuanto está generado. Sacarlo antes pediría otro hilo usando la cola
+del juego, que NVN no protege: no se hace.

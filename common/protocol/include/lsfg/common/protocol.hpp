@@ -90,12 +90,18 @@ enum Optimization : std::uint32_t {
     // present does not wait for the last frame's generation. Off by default:
     // more of the game's memory, and more delay.
     opt_two_frames = 1U << 18U,
+    // A window shared with the game's own textures (the profile's
+    // window_textures = shared): short of time, the game gets its texture
+    // back once its last frame is drawn and copied for the generator, not
+    // once that frame's pair is out, and prepares its next frame while the
+    // GPU generates. No memory, no pixel changed. Off by default.
+    opt_early_start = 1U << 19U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_two_frames << 1U) - 1U;
+inline constexpr std::uint32_t known_optimizations = (opt_early_start << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {
@@ -533,10 +539,12 @@ enum MappedRefusal : std::uint32_t {
 // diag_t_layout, above its three counts: the window shares the game's
 // textures (window_textures = shared); the bridge makes no image of the
 // window's size (NvnBridge::from_drawn); the game's frames start a refresh
-// later, having the time (policy::StartHold).
+// later, having the time (policy::StartHold); or, short of it, while the pair
+// before is generated (opt_early_start).
 inline constexpr std::uint32_t layout_shared = 1U << 24U;
 inline constexpr std::uint32_t layout_from_drawn = 1U << 25U;
 inline constexpr std::uint32_t layout_held = 1U << 26U;
+inline constexpr std::uint32_t layout_early = 1U << 27U;
 
 struct Second {
     std::uint32_t reals{};       // the game's presents

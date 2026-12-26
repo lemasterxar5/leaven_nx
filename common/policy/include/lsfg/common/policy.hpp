@@ -405,6 +405,13 @@ private:
 // right only while a frame, from its start to its generated one, takes less
 // than its pair's refreshes. Held after run_to_hold frames in a row with
 // enter_ns to spare, let go at the first with less than leave_ns.
+//
+// And whether the game is behind: with everything in turn its pairs come
+// late, and what helps is a frame started before the last one's pair is made
+// (opt_early_start). By the average of its frames, from less than behind_ns to
+// spare until leave_ns: in the PC model 1 frame in 100 is late with 0.9 ms to
+// spare and none with 1.5, and one that fits would only be older on screen
+// (8 to 11 ms). One long frame is no reason.
 class StartHold {
 public:
     static constexpr std::uint32_t run_to_hold = 240;
@@ -412,19 +419,26 @@ public:
     // The pair's copies and presents, and the display's own time to take
     // them (a pair out 3 ms before its refresh was in time in Splatoon 2).
     static constexpr std::uint64_t leave_ns = 3'000'000ULL;
+    static constexpr std::uint64_t behind_ns = 1'500'000ULL;
 
     // A frame's generated one was ready needed_ns after the game got its
-    // texture; its pair stays room_ns on screen.
+    // texture, what the display held it for aside; its pair stays room_ns on
+    // screen.
     void frame(std::uint64_t needed_ns, std::uint64_t room_ns) noexcept;
 
     [[nodiscard]] bool holding() const noexcept {
         return holding_;
     }
+    [[nodiscard]] bool behind() const noexcept {
+        return behind_;
+    }
     void reset() noexcept;
 
 private:
     bool holding_{};
+    bool behind_{};
     std::uint32_t run_{};
+    std::uint64_t average_ns_{};
 };
 
 // The memory a profile lets the plugin take while the game runs (reserve_when
