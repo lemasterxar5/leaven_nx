@@ -77,6 +77,23 @@ deja esa misma cantidad apartada antes de arrancar, que es lo que cierra a
 Tears. Donde no se puede, el plugin lo avisa al arrancar y pone «Not in this
 game».
 
+## Pedir el resto al juego (`ask_game`)
+
+Cuando un perfil aparta memoria (`reserve_mb`) y el juego trae su propio
+`aligned_alloc`, el plugin no le pide nada más: el de Pokémon Espada cierra el
+juego cuando no tiene qué dar. Todo tiene que caber entonces en lo apartado.
+
+Super Mario Odyssey no puede con eso: pide una cantidad fija al arrancar y
+con 26 MB apartados se cierra (con 12 arranca), y el generador necesita 27 en
+una ventana compartida a 720 líneas. Su asignador, en cambio, dio 19 MiB y al
+no poder dar más dijo que no sin cerrarse.
+
+Con `ask_game = true` en `[presentation]`, lo que falta se le pide al juego en
+cuanto crea su ventana, en una pieza, dejándole siempre 16 MiB. Apagado de
+fábrica: sin él todo sigue igual. Un asignador que se vio que cierra el juego
+no se toca ni con la opción. El volcado dice además cuánta memoria le queda al
+proceso («left to map»), que es lo que aún se podría apartar.
+
 ## Protecciones (aparte, no cuentan como optimización)
 
 Si algo no cabe, la generación se desactiva con un mensaje en vez de que deko3d

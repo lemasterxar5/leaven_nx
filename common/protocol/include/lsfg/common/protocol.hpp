@@ -507,7 +507,7 @@ enum DiagCounter : std::uint32_t {
     // last piece was refused (MappedRefusal, or the nn::Result), and
     // mapped_unavailable from the start, with or without it, in a game where
     // it cannot be; what the game's process has left to map, KiB, now and
-    // the least seen (each status period).
+    // the least seen (each status period; with the profile's ask_game too).
     diag_mapped_kib,
     diag_mapped_refused,
     diag_left_kib,

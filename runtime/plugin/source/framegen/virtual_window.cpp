@@ -23,6 +23,7 @@ constexpr std::uint32_t texture_flags_compressible = 0x8;
 constexpr std::uint32_t texture_flags_linear = 0x10;
 
 constexpr std::size_t page = 0x1000;
+constexpr std::size_t asked_room = 1U << 20;  // extend, asking the game
 constexpr std::size_t pool_alignment = 0x10000;
 constexpr std::size_t command_memory = 0x4000;
 constexpr std::size_t control_memory = 0x4000;
@@ -304,9 +305,14 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
             s.layout = layout;
             // Memory mapped while the game runs (reserve_when = running): the
             // textures' and the build's asked for in one piece, as what is
-            // set aside before the start is, not a texture at a time.
-            if (game_heap::maps_while_running()) {
-                static_cast<void>(game_heap::reserve(bytes_for(layout, trying) + leave));
+            // set aside before the start is, not a texture at a time. Asked
+            // of the game (ask_game), now too, while it has used little of
+            // its own yet, and not seconds later, ahead of the build: with
+            // room for the pool's headers, as a build a few KiB short would
+            // have to ask again then.
+            if (game_heap::maps_while_running() || game_heap::asks_game()) {
+                static_cast<void>(game_heap::reserve(
+                    bytes_for(layout, trying) + leave + (game_heap::asks_game() ? asked_room : 0U)));
             }
             if (!create(trying)) {
                 continue;

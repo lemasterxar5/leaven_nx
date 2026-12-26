@@ -39,6 +39,12 @@ void enable() noexcept;
 // it, not only what the shader caches left of theirs.
 void donate(void* memory, std::size_t size, bool set_aside) noexcept;
 
+// The profile's ask_game, from main and before donate(): with memory set
+// aside, an allocator of the game's own is asked for what it lacks all the
+// same, unless it was seen to end the game.
+void ask_game() noexcept;
+[[nodiscard]] bool asks_game() noexcept;
+
 // The profile's reserve_when = running, from main: nothing is set aside
 // before the game starts, and the pool grows, by most bytes at the most,
 // with pages mapped once the game runs. They come out of what its process

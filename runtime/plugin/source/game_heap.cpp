@@ -61,6 +61,8 @@ std::atomic<bool> g_ready{false};
 bool g_aligned_aborts{};
 // It is the game's own, not nnSdk's.
 bool g_aligned_own{};
+// The profile's ask_game: it is asked with memory set aside too.
+bool g_ask_game{};
 
 // nn::os's virtual address memory: a region of addresses from the SDK, which
 // then puts none of the game's there, and pages the kernel maps into it out
@@ -462,14 +464,23 @@ void donate(void* const memory, const std::size_t size, const bool set_aside) no
     // game when the generator went to 900 lines. Not for what the shader
     // caches left of their 4 MiB, which comes here in every game: with those
     // 3 MiB for all its memory, one with an allocator of its own and no
-    // reserve_mb would never generate.
-    g_aligned_aborts = g_aligned_aborts || (set_aside && g_aligned_own);
+    // reserve_mb would never generate. Nor where the profile says the game's
+    // was seen to refuse and go on (ask_game).
+    g_aligned_aborts = g_aligned_aborts || (set_aside && g_aligned_own && !g_ask_game);
     ++g_chunks;
     g_total_bytes += size & ~(granule - 1);
     auto* const block = static_cast<Block*>(memory);
     block->size = size & ~(granule - 1);
     block->next = nullptr;
     insert_free(block);
+}
+
+void ask_game() noexcept {
+    g_ask_game = true;
+}
+
+bool asks_game() noexcept {
+    return g_ask_game;
 }
 
 bool can_map_while_running() noexcept {

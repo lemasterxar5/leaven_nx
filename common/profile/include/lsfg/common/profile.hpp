@@ -64,6 +64,14 @@ struct Presentation {
     // starts, and ends there with less (Tears of the Kingdom, with 22 MB set
     // aside). Read at boot.
     bool reserve_running{};
+    // ask_game: what reserve_mb, set aside before the start, lacks is asked
+    // of an allocator of the game's own too, as soon as the game makes its
+    // window. Without it such a game is never asked for more than was set
+    // aside, as some end when they have nothing to give (Pokemon Sword). For
+    // one that does not start with all of it set aside and was seen to give
+    // the rest (Super Mario Odyssey: it starts with 12 MB, not with 26, and
+    // gave 19 of its own). Read at boot.
+    bool ask_game{};
     // nv_memory_mb: memory for the game's nvdrv session, set aside with
     // reserve_mb and given to nv::InitializeGraphics in place of the game's
     // own when larger: the runtime's GPU channel lives in that session. 0-64;

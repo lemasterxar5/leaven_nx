@@ -224,6 +224,37 @@ handheld = off
                     "[title]\ntitle_id = 0100F2C0115B6000\n[presentation]\nreserve_when = start\n", start))
                 && !start.presentation.reserve_running,
             "a reserve taken before the start");
+        // The game's own allocator, asked for the rest only when told to.
+        require(!plain.presentation.ask_game && !running.presentation.ask_game && !start.presentation.ask_game,
+            "the game is not asked for more by default");
+        const std::string_view asking = "[title]\ntitle_id = 0100000000010000\n[presentation]\n"
+                                        "window_textures = shared\nreserve_mb = 12\nask_game = true\n";
+        lsfg::profile::Profile asks;
+        require(lsfg::succeeded(lsfg::profile::parse(asking, asks)) && asks.presentation.ask_game
+                && asks.presentation.reserve_mb == 12 && !asks.presentation.reserve_running,
+            "what the reserve lacks asked of the game");
+        lsfg::profile::Profile not_asked;
+        require(lsfg::succeeded(lsfg::profile::parse(
+                    "[title]\ntitle_id = 0100000000010000\n[presentation]\nreserve_mb = 12\nask_game = false\n",
+                    not_asked))
+                && !not_asked.presentation.ask_game,
+            "and not when it says no");
+        // The overlay's two ways of writing the profile keep it.
+        std::array<char, 4096> kept{};
+        const std::size_t with_settings = lsfg::profile::merge_settings(
+            asking, 0x0100000000010000ULL, settings, kept.data(), kept.size());
+        lsfg::profile::Profile saved_asks;
+        require(with_settings < kept.size()
+                && lsfg::succeeded(lsfg::profile::parse({kept.data(), with_settings}, saved_asks))
+                && saved_asks.presentation.ask_game && saved_asks.presentation.reserve_mb == 12,
+            "kept by the overlay's save");
+        const std::size_t with_amount
+            = lsfg::profile::with_reserve(asking, 0x0100000000010000ULL, 14, false, kept.data(), kept.size());
+        lsfg::profile::Profile raised_asks;
+        require(with_amount < kept.size()
+                && lsfg::succeeded(lsfg::profile::parse({kept.data(), with_amount}, raised_asks))
+                && raised_asks.presentation.ask_game && raised_asks.presentation.reserve_mb == 14,
+            "and with another amount");
     }
 
     std::array<char, 4096> written{};
@@ -369,6 +400,7 @@ handheld = off
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nwindow_textures = 6\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_mb = 129\n"},
              std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nreserve_when = later\n"},
+             std::string_view{"[title]\ntitle_id = 0100ECD018EBE000\n[presentation]\nask_game = maybe\n"},
          }) {
         lsfg::profile::Profile refused;
         require(!lsfg::succeeded(lsfg::profile::parse(bad, refused)), "a bad setting is refused");

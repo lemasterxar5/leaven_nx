@@ -2357,13 +2357,16 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     }
     // What the plugin took while the game runs, and what the game has left
     // for itself: at the least seen it is how near it came to its limit.
-    if (game_heap::maps_while_running()) {
+    // With ask_game, how much more could have been set aside.
+    if (game_heap::maps_while_running() || game_heap::asks_game()) {
         const game_heap::Mapped mapped = game_heap::mapped();
         const auto left = static_cast<std::uint32_t>(std::min<std::size_t>(mapped.left >> 10U, 0xFFFFFFFFU));
         static std::uint32_t least = 0xFFFFFFFFU;
         least = std::min(least, left);
-        link::set(protocol::diag_mapped_kib, static_cast<std::uint32_t>(mapped.bytes >> 10U));
-        link::set(protocol::diag_mapped_refused, mapped.refused);
+        if (game_heap::maps_while_running()) {
+            link::set(protocol::diag_mapped_kib, static_cast<std::uint32_t>(mapped.bytes >> 10U));
+            link::set(protocol::diag_mapped_refused, mapped.refused);
+        }
         link::set(protocol::diag_left_kib, left);
         link::set(protocol::diag_left_least_kib, least);
     }

@@ -230,6 +230,10 @@ struct Seen {
         return ErrorCode::ok;
     }
 
+    if (key == "ask_game") {
+        return parse_boolean(value, out.ask_game) ? ErrorCode::ok : ErrorCode::invalid_argument;
+    }
+
     if (key == "window_textures") {
         if (value == "auto") {
             out.window_textures = Presentation::window_textures_auto;

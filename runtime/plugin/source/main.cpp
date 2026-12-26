@@ -334,6 +334,12 @@ int main() {
             reserved += nv_bytes;
             extra -= nv_bytes;
         }
+        // The profile's ask_game: the rest from the game's own allocator.
+        if (asked != 0 && g_profile.presentation.ask_game) {
+            lsfg::plugin::game_heap::ask_game();
+            SaltySDCore_printf("lsfg switch: the game is asked for what the %u MB set aside lack\n",
+                static_cast<unsigned>(asked >> 20U));
+        }
         lsfg::plugin::game_heap::donate(reserved, extra, asked != 0 && extra >= asked);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,
