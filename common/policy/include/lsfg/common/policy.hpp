@@ -441,6 +441,39 @@ private:
     std::uint64_t average_ns_{};
 };
 
+// Whether a shared window's game sends most of a frame's commands before it
+// asks for the texture it ends in (Sonic Frontiers: 22 lists in one go, its
+// acquire, the last one and its present). The last pair's copies would then
+// queue behind that whole frame, so the pair goes out ahead of it instead.
+// After run_to_take such frames in a row, until one that is not.
+class SendsFirst {
+public:
+    static constexpr std::uint32_t run_to_take = 8;
+
+    // Commands sent on the queue the game presents on: before its acquire, or
+    // after it.
+    constexpr void sent(const bool acquired) noexcept {
+        ++(acquired ? after_ : before_);
+    }
+    // The game presents what they drew.
+    constexpr void presented() noexcept {
+        run_ = before_ > after_ ? (run_ < run_to_take ? run_ + 1U : run_) : 0U;
+        before_ = 0;
+        after_ = 0;
+    }
+    [[nodiscard]] constexpr bool taken() const noexcept {
+        return run_ >= run_to_take;
+    }
+    constexpr void reset() noexcept {
+        *this = SendsFirst{};
+    }
+
+private:
+    std::uint32_t before_{};
+    std::uint32_t after_{};
+    std::uint32_t run_{};
+};
+
 // The memory a profile lets the plugin take while the game runs (reserve_when
 // = running): the next piece, for at least needed bytes. In whole 2 MiB, the
 // kernel's own large pages, while the profile's amount (most, of which taken

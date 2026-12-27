@@ -87,6 +87,13 @@ void poll() noexcept;
 // the game presents on has the pair's copies over first. Nothing at any other
 // time.
 void settle(const nvn::Queue* queue = nullptr) noexcept;
+// Before the game's next commands go to a queue: a shared window's game that
+// sends its frame ahead of its acquire (policy::SendsFirst) has the last
+// pair out first, waited for, or its copies would queue behind that frame.
+void before_commands(const nvn::Queue* queue) noexcept;
+// Once a wait of the game's own is over: such a game sends nothing until its
+// next frame is ready, and the generation starts here, not then.
+void after_wait(std::uint64_t waited_ns) noexcept;
 
 // The game's time in its own NVN calls, for the overlay's timing
 // (diag_t_*), from any thread: an nvnSyncWait acquire_wait did not answer,
@@ -105,7 +112,11 @@ void note_acquire_hook(std::uint64_t ns) noexcept;
 // From nvnSyncWait: a wait on the sync acquire_for_game gave the game, from
 // then to its present, waits for its texture's last copy instead and gives
 // that result (true); any other sync is the game's (false).
+// In a shared window also from its present on: signalled, as the display's
+// would be by then, until take_back.
 [[nodiscard]] bool acquire_wait(nvn::Sync* sync, std::uint64_t timeout_ns, int& result) noexcept;
+// The game acquires with this sync or fences it: it says something else now.
+void take_back(const nvn::Sync* sync) noexcept;
 // A game texture with no window texture yet (the runtime owned the window
 // at its acquire), presented as it is.
 void present_virtual(nvn::Queue* queue, nvn::Window* window, int game) noexcept;

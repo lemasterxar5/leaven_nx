@@ -207,6 +207,10 @@ std::atomic<int> g_game_sync_texture{-1};
 std::atomic<std::uint32_t> g_game_sync_waits{0};
 std::atomic<std::uint32_t> g_game_sync_sooner{0};
 std::atomic<std::uint32_t> g_game_sync_max_us{0};
+// The syncs of a shared window's frames the game has presented since, each
+// until the game acquires with it or fences it again (acquire_wait).
+std::array<std::atomic<nvn::Sync*>, 4> g_presented_syncs{};
+std::uint32_t g_presented_next{};
 // Set when the GPU or the worker took too long: generation is given up for
 // the rest of the run, so nothing can hold the game.
 std::atomic<bool> g_abandoned{false};
@@ -388,6 +392,10 @@ bool g_started_early{};
 std::atomic<Pair> g_pair{};
 Mutex g_pair_lock{};
 bool g_settling{};
+// A shared window's game that sends its frame before it asks for the texture
+// (policy::SendsFirst): whether it asked for one since its last present.
+policy::SendsFirst g_sends_first;
+std::atomic<bool> g_asked{};
 // diag_t_layout as the last build left it.
 std::uint32_t g_layout_word{};
 // The thread the game presents on: the frames run there.
@@ -2672,6 +2680,7 @@ void deactivate() noexcept {
     finish_frame();
     g_owns_window = false;
     g_game_sync.store(nullptr, std::memory_order_release);
+    g_sends_first.reset();
     for (std::atomic<bool>& fenced : g_texture_fenced) {
         fenced.store(false, std::memory_order_relaxed);
     }
@@ -3523,7 +3532,8 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
             | (ten_bits(g_timing.captures[2]) << 20U));
     link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
     link::set(protocol::diag_t_layout, g_layout_word | (g_start_hold.holding() ? protocol::layout_held : 0U)
-            | (g_started_early ? protocol::layout_early : 0U));
+            | (g_started_early ? protocol::layout_early : 0U)
+            | (g_sends_first.taken() && virtual_window::shared() ? protocol::layout_sends_first : 0U));
     {
         // The steady pace: the steps on screen against the game's (RMS, us),
         // the delay it holds for (100 us), whether it held; pairs in time and late.
@@ -3678,8 +3688,14 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
 
 void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     const std::uint64_t now = now_ns();
-    // The acquire's sync is the game's again (acquire_wait).
-    g_game_sync.store(nullptr, std::memory_order_release);
+    // The acquire's sync is the game's again (acquire_wait), but for a wait on
+    // it still to come.
+    nvn::Sync* const acquired = g_game_sync.exchange(nullptr, std::memory_order_acq_rel);
+    if (acquired != nullptr && virtual_window::shared()) {
+        g_presented_syncs[g_presented_next++ % g_presented_syncs.size()].store(acquired, std::memory_order_release);
+    }
+    g_sends_first.presented();
+    g_asked.store(false, std::memory_order_release);
     static_cast<void>(g_pacing.on_real(now));
     static_cast<void>(g_own_pacing.on_real(now, std::exchange(g_display_held_ns, 0)));
     // Status Monitor clears NX-FPS's mark and gives it 100 ms to come back:
@@ -3925,6 +3941,7 @@ namespace {
 } // namespace
 
 int acquire_for_game(nvn::Sync* const sync) noexcept {
+    g_asked.store(true, std::memory_order_release);
     int taken = -1;
     if (virtual_window::shared()) {
         taken = start_shared_frame();
@@ -3956,7 +3973,28 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
     // 60 fps without generation, 42 real with it, CPU and GPU at 60-70 %).
     // The texture is free once the copy that read it last is done; the
     // game's drawing into it is queued behind that copy on the same queue.
-    if (sync == nullptr || g_chain.sync_wait == nullptr || sync != g_game_sync.load(std::memory_order_acquire)) {
+    if (sync == nullptr || g_chain.sync_wait == nullptr) {
+        return false;
+    }
+    if (sync != g_game_sync.load(std::memory_order_acquire)) {
+        // A game may wait for it after its present, ahead of its next frame
+        // (Sonic Frontiers: 25.7 of every 42.8 ms, the GPU idle a quarter of
+        // the time). From NVN it is the display letting go of the texture,
+        // before the frame it was acquired for is drawn: long past. The fence
+        // acquire_for_game made of it is behind all that the game had sent by
+        // then, for this game its whole frame. A shared window's texture was
+        // free as the game got it (start_shared_frame).
+        for (const std::atomic<nvn::Sync*>& presented : g_presented_syncs) {
+            if (presented.load(std::memory_order_acquire) == sync) {
+                g_game_sync_waits.fetch_add(1, std::memory_order_relaxed);
+                const int own = g_chain.sync_wait(sync, 0);
+                if (own != 0 && own != 1) {
+                    g_game_sync_sooner.fetch_add(1, std::memory_order_relaxed);
+                }
+                result = 0;
+                return true;
+            }
+        }
         return false;
     }
     const int texture = g_game_sync_texture.load(std::memory_order_relaxed);
@@ -4041,6 +4079,50 @@ void settle(const nvn::Queue* const queue) noexcept {
         g_last_idle_ns += held;
     }
     mutexUnlock(&g_pair_lock);
+}
+
+void take_back(const nvn::Sync* const sync) noexcept {
+    if (sync == nullptr) {
+        return;
+    }
+    for (std::atomic<nvn::Sync*>& presented : g_presented_syncs) {
+        if (presented.load(std::memory_order_acquire) == sync) {
+            presented.store(nullptr, std::memory_order_release);
+        }
+    }
+}
+
+void before_commands(const nvn::Queue* const queue) noexcept {
+    if (!virtual_window::shared() || queue != g_game_queue || g_present_thread == nullptr
+        || armGetTls() != g_present_thread) {
+        return;
+    }
+    const bool asked = g_asked.load(std::memory_order_acquire);
+    g_sends_first.sent(asked);
+    if (asked || !g_sends_first.taken() || in_flight() == 0) {
+        return;
+    }
+    // The GPU has nothing of the game's after its last frame until these:
+    // the pair is what it does meanwhile.
+    const std::uint64_t begin = now_ns();
+    finish_frame();
+    if (g_gpu.timed_out()) {
+        abandon();
+    }
+    if (g_last_idle_ns != 0) {
+        g_last_idle_ns += now_ns() - begin;
+    }
+}
+
+void after_wait(const std::uint64_t waited_ns) noexcept {
+    if (waited_ns < 1'000'000ULL || !g_sends_first.taken() || !virtual_window::shared()
+        || armGetTls() != g_present_thread || !g_pending_valid || g_pending.phase != Phase::captured) {
+        return;
+    }
+    // A fence at the end of its last frame has that frame's capture right
+    // behind it; any other leaves the frame in flight as it was.
+    static_cast<void>(g_chain.sync_wait(g_bridge.sync(g_pending.capture), 300'000ULL));
+    poll();
 }
 
 void note_game_wait(const std::uint64_t ns) noexcept {

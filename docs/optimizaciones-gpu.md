@@ -819,3 +819,47 @@ NVN son las mismas, en el mismo orden y momento, que en `2d2f11d`.
 La GPU no pasa del 91 % en el modelo porque el par sale con el primer envío del
 juego, no en cuanto está generado. Sacarlo antes pediría otro hilo usando la cola
 del juego, que NVN no protege: no se hace.
+
+# Un juego que manda su cuadro antes de pedir la textura (`policy::SendsFirst`)
+
+Sonic Frontiers en ventana compartida (720p, 60 Hz, GPU a 768 MHz), volcado del
+27 de diciembre: 23,4 reales con la GPU al 73 %, con las opciones y sin ellas.
+De 42,8 ms por cuadro, su hilo pasa 25,7 esperando a la GPU, y la GPU unos 11
+sin trabajo. Dos frenos, los dos del plugin:
+
+1. **La señal de su textura anterior.** Frontiers espera en la CPU la señal que
+   le dio su último `nvnWindowAcquireTexture` (está en la lista «Sync Wait» de
+   FPSLocker), pero después de presentar. En NVN esa señal es la pantalla
+   soltando la textura, antes de que ese cuadro se dibuje. Con la ventana del
+   plugin es una valla en la cola del juego, detrás de lo que ya había mandado:
+   para él, casi todo el cuadro. `acquire_wait` solo cubría la espera hasta el
+   present. Ahora, en una ventana compartida, responde también después, hasta que
+   el juego vuelve a pedir textura con ella o le pone una valla suya. Lo que el
+   juego sabe entonces es lo mismo que con la señal de la pantalla: el cuadro
+   anterior a ese ya está hecho en la GPU.
+2. **El orden en la cola.** Manda unas 22 listas de golpe, pide la textura, manda
+   la última y presenta. Las copias del par anterior quedaban detrás de esas
+   listas, un cuadro entero de GPU más tarde. Ahora el par sale antes que la
+   primera. Quitar solo el primer freno empeora (21,8 en el modelo).
+
+Solo con ventana compartida y tras ocho cuadros seguidos en que el juego mande
+más listas antes de pedir la textura que después. Los otros tres juegos que la
+comparten (Splatoon 2, Tears of the Kingdom, Mario Odyssey) la piden primero:
+«polls 0.0» en sus volcados. No es una opción: es un fallo corregido. Las mismas
+copias y la misma generación; ni un píxel cambia, ni memoria.
+
+| Frontiers, por cuadro (modelo) | Antes                      | Ahora                      |
+|--------------------------------|----------------------------|----------------------------|
+| GPU 28,3 ms, CPU 11 (volcado)  | 24,2 reales, GPU al 75 %   | 30,0 reales, GPU al 94 %   |
+| GPU 25 ms, CPU 11              | 26,2 reales, GPU al 73 %   | 30,0 reales, GPU al 84 %   |
+| GPU 32 ms, CPU 11              | 22,2 reales, GPU al 77 %   | 27,9 reales, GPU al 97 %   |
+| GPU 36 ms, CPU 11              | 20,4 reales, GPU al 79 %   | 25,1 reales, GPU al 98 %   |
+| GPU 14 ms, CPU 11              | 30,0 reales                | igual, el mismo retardo    |
+
+Es un modelo, sin medir en consola. Antes de cambiar nada repite el volcado
+(24,2 reales, GPU al 76 %, 22 consultas y ninguna espera de la captura; en la
+consola 23,4, 73 %, 23 y ninguna). Que la espera sea la de esa señal se deduce de
+la lista de FPSLocker y del volcado; si fuera una valla propia del final de su
+cuadro, la ganancia sería de 0 a 3 cuadros (24,0 en vez de 23,7 en esa escena, y
+en dos combinaciones con 18 ms de CPU, hasta 1,6 menos). En el volcado, `game
+sync waits` por encima de 0 la confirma.

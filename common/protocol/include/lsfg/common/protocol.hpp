@@ -578,11 +578,13 @@ inline constexpr std::uint32_t memory_window_shared = 1U << 8U;
 // textures (window_textures = shared); the bridge makes no image of the
 // window's size (NvnBridge::from_drawn); the game's frames start a refresh
 // later, having the time (policy::StartHold); or, short of it, while the pair
-// before is generated (opt_early_start).
+// before is generated (opt_early_start); the game sends a frame before it asks
+// for its texture, and the last pair goes out ahead of it (policy::SendsFirst).
 inline constexpr std::uint32_t layout_shared = 1U << 24U;
 inline constexpr std::uint32_t layout_from_drawn = 1U << 25U;
 inline constexpr std::uint32_t layout_held = 1U << 26U;
 inline constexpr std::uint32_t layout_early = 1U << 27U;
+inline constexpr std::uint32_t layout_sends_first = 1U << 28U;
 
 struct Second {
     std::uint32_t reals{};       // the game's presents

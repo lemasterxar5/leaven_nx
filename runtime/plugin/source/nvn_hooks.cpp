@@ -449,6 +449,7 @@ int window_acquire_texture(
         observe->timeline.on_acquire_begin(begin);
     }
 
+    framegen::take_back(sync);
     // While frames run the window is the runtime's: the game gets its own
     // next texture at once, whatever the last frame's presents are doing (in
     // a shared window, its only one: once they are out).
@@ -565,6 +566,7 @@ void queue_submit_commands(
     const auto original = chained<QueueSubmitCommands>(Fn::queue_submit_commands);
     // A pair whose real frame is still in the texture these may draw into.
     framegen::settle(queue);
+    framegen::before_commands(queue);
     framegen::lock_queue();
     original(queue, count, handles);
     framegen::unlock_queue();
@@ -583,6 +585,7 @@ void queue_fence_sync(
     Queue* const queue, Sync* const sync, const int condition, const int flags) noexcept {
     const auto original = chained<QueueFenceSync>(Fn::queue_fence_sync);
     framegen::settle();
+    framegen::take_back(sync);
     framegen::lock_queue();
     original(queue, sync, condition, flags);
     framegen::unlock_queue();
@@ -635,6 +638,7 @@ int sync_wait(Sync* const sync, const std::uint64_t timeout_ns) noexcept {
     const std::uint64_t end = now();
     if (!ours) {
         framegen::note_game_wait(armTicksToNs(end - begin));
+        framegen::after_wait(armTicksToNs(end - begin));
     }
 
     const Observe observe;

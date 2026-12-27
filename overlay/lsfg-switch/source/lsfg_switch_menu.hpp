@@ -1194,12 +1194,14 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 static_cast<unsigned>(layout & 0xFFU), static_cast<unsigned>((layout >> 8U) & 0xFFU),
                 static_cast<unsigned>((layout >> 16U) & 0xFFU));
             if ((layout & protocol::layout_shared) != 0) {
-                std::fprintf(file, "  shared window: the game draws into one texture of its own, the rest are the window's; %s; its frames start %s\n",
+                std::fprintf(file, "  shared window: the game draws into one texture of its own, the rest are the window's; %s; its frames start %s%s\n",
                     (layout & protocol::layout_from_drawn) != 0 ? "real frames straight from it, no full-size capture"
                                                                 : "with a full-size capture",
                     (layout & protocol::layout_early) != 0  ? "while the pair before is generated"
                         : (layout & protocol::layout_held) != 0 ? "a refresh later, having the time"
-                                                                : "at once");
+                                                                : "at once",
+                    (layout & protocol::layout_sends_first) != 0
+                        ? "; it sends them before asking for its texture, the last pair out ahead of them" : "");
             }
             const std::uint32_t steady = counters[protocol::diag_t_steady];
             const std::uint32_t steady_pairs = counters[protocol::diag_t_steady_pairs];

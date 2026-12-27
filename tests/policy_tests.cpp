@@ -713,6 +713,45 @@ void test_start_notice() {
     require(notice.look(true, 2) && !notice.look(true, 2), "told again after a stop");
 }
 
+void test_sends_first() {
+    using lsfg::policy::SendsFirst;
+    SendsFirst game;
+    const auto frame = [&game](const std::uint32_t before, const std::uint32_t after) {
+        for (std::uint32_t i = 0; i < before; ++i) {
+            game.sent(false);
+        }
+        for (std::uint32_t i = 0; i < after; ++i) {
+            game.sent(true);
+        }
+        game.presented();
+    };
+    // Sonic Frontiers: 22 lists, its acquire, the last one.
+    for (std::uint32_t i = 0; i + 1U < SendsFirst::run_to_take; ++i) {
+        frame(22, 1);
+        require(!game.taken(), "not from a few frames");
+    }
+    frame(22, 1);
+    require(game.taken(), "after a run of them");
+    frame(0, 0);
+    require(!game.taken(), "not a frame that sent nothing");
+    for (std::uint32_t i = 0; i < 4U * SendsFirst::run_to_take; ++i) {
+        frame(22, 1);
+    }
+    frame(3, 3);
+    require(!game.taken(), "let go at the first that is not one");
+    // The others: the texture first, a stray list ahead of it now and then.
+    for (std::uint32_t i = 0; i < 100U; ++i) {
+        frame(i % 9U == 0U ? 1U : 0U, 5);
+        require(!game.taken(), "never a game that acquires first");
+    }
+    for (std::uint32_t i = 0; i < SendsFirst::run_to_take; ++i) {
+        frame(2, 1);
+    }
+    require(game.taken(), "again");
+    game.reset();
+    require(!game.taken(), "reset");
+}
+
 } // namespace
 
 int main() {
@@ -730,6 +769,7 @@ int main() {
     test_steady_pace();
     test_steady_release();
     test_start_hold();
+    test_sends_first();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {
