@@ -263,6 +263,27 @@ std::size_t bytes_for(const instrument::TextureRecord& layout, const std::uint32
     return (slot + std::max(alignment, pool_alignment)) * count + command_memory + control_memory;
 }
 
+bool keeps(const instrument::TextureRecord& layout, bool& shared) noexcept {
+    if (g_state.made == 0 || !same_layout(g_state.layout, layout)) {
+        return false;
+    }
+    shared = g_state.shared;
+    return true;
+}
+
+void release() noexcept {
+    destroy();
+}
+
+std::size_t bytes_now() noexcept {
+    return g_state.made != 0 ? bytes_for(g_state.layout, g_state.made) : 0U;
+}
+
+std::size_t bytes_if_shared() noexcept {
+    const std::uint32_t kept = std::min(g_state.game_count > 1U ? g_state.game_count - 1U : 0U, shared_textures - 1U);
+    return g_state.made != 0 ? bytes_for(g_state.layout, shared_textures - kept) : 0U;
+}
+
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
     nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave, const bool shared) noexcept {

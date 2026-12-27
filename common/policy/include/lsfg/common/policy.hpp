@@ -462,6 +462,50 @@ private:
     return whole <= room ? whole : exact <= room ? exact : 0U;
 }
 
+// The next height to try under lines when the memory bar (memory_mb) has no
+// room for them, 0 when the generator is not made any smaller: 360 lines, 512
+// with flow at a quarter (generator_max_height's own limits).
+[[nodiscard]] constexpr std::uint32_t lower_height(
+    const std::uint32_t lines, const std::uint32_t flow_denominator) noexcept {
+    constexpr std::array<std::uint32_t, 11> heights{1080, 900, 810, 720, 648, 600, 540, 512, 480, 432, 360};
+    const std::uint32_t least = flow_denominator >= 3U ? 512U : 360U;
+    for (const std::uint32_t height : heights) {
+        if (height < lines && height >= least) {
+            return height;
+        }
+    }
+    return 0;
+}
+
+// When the overlay says that generation started: once the runtime generates,
+// and again only after a change (another start of the game, other memory or
+// another size) or a real stop, not after each pause of a moment (a loading
+// screen, the HOME menu's first frames).
+class StartNotice {
+public:
+    // Looks in a row without generating, for a stop to be one.
+    static constexpr std::uint32_t stopped_looks = 20;
+
+    // One look at the runtime: whether it generates, and what it does it
+    // with, as one number. True when it is to be told.
+    [[nodiscard]] constexpr bool look(const bool generating, const std::uint64_t with) noexcept {
+        if (!generating) {
+            idle_ = idle_ < stopped_looks ? idle_ + 1U : idle_;
+            return false;
+        }
+        const bool tell = !told_ || with != with_ || idle_ >= stopped_looks;
+        told_ = true;
+        with_ = with;
+        idle_ = 0;
+        return tell;
+    }
+
+private:
+    bool told_{};
+    std::uint64_t with_{};
+    std::uint32_t idle_{};
+};
+
 // Whether the plugin keeps an NVN function hooked in a game that started with
 // generation off, where nothing is built for the rest of the run: only those
 // that tell the overlay about the game's window (its textures, its crop, its

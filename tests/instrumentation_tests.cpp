@@ -14,6 +14,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -160,6 +161,7 @@ steady_pace = false
 height_docked = 900
 height_handheld = 540
 max_height = 720
+memory_mb = 28
 fps_target = 30
 opt_waves = false
 opt_sampler_base_level = true
@@ -187,6 +189,20 @@ handheld = off
     require(settings.pace_as_ready == 1, "the steady pace off");
     require(settings.height_docked == 900 && settings.height_handheld == 540, "heights");
     require(settings.fps_target == 30, "limiter target");
+    require(settings.memory_mb == 28, "the memory bar");
+    {
+        // The overlay's save, read back; without the key, none.
+        char saved[8192];
+        const std::size_t size = lsfg::profile::merge_settings(text, 0x0100ECD018EBE000ULL, settings, saved, sizeof(saved));
+        lsfg::profile::Profile again;
+        require(size < sizeof(saved) && lsfg::succeeded(lsfg::profile::parse({saved, size}, again)), "saved settings parse");
+        require(again.settings.memory_mb == 28, "the memory bar is saved");
+        for (const auto& [value, good] : {std::pair{"0", true}, {"16", true}, {"128", true}, {"15", false}, {"129", false}, {"x", false}}) {
+            lsfg::profile::Profile bar;
+            const std::string one = std::string("[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nenabled = true\nmemory_mb = ") + value + "\n";
+            require(lsfg::succeeded(lsfg::profile::parse(one, bar)) == good, "the memory bar's range");
+        }
+    }
     require((settings.optimizations & lsfg::protocol::opt_waves) == 0, "an optimisation off");
     require((settings.optimizations & lsfg::protocol::opt_sampler_base_level) != 0, "an optimisation on");
     require((settings.optimizations & lsfg::protocol::opt_one_frame) != 0, "one frame at a time on");
@@ -210,6 +226,7 @@ handheld = off
         require(plain.presentation.window_textures == lsfg::profile::Presentation::window_textures_auto,
             "window textures default to auto");
         require(plain.settings.pace_as_ready == 0, "the steady pace on by default");
+        require(plain.settings.memory_mb == 0, "no memory bar by default");
         lsfg::profile::Profile shared;
         require(lsfg::succeeded(lsfg::profile::parse(
                     "[title]\ntitle_id = 0100F8F0000A2000\n[presentation]\nwindow_textures = shared\n", shared))

@@ -586,7 +586,7 @@ void test_protocol_v3() {
             "block-linear places as the Tegra X1 has them");
         require(bl::size(960 * 4, 540, 16) == 2457600, "a 960x540 image with blocks of 16 GOBs");
     }
-    require(lsfg::protocol::abi_version == 8, "protocol bumped to 8");
+    require(lsfg::protocol::abi_version == 9, "protocol bumped to 9");
     const auto second = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({30, 29, 2, 50, 68}));
     require(second.reals == 30 && second.generated == 29 && second.late == 2 && second.longest_ms == 50
             && second.delay_ms == 68, "a second's word gives back what went in");
@@ -681,9 +681,43 @@ void test_hooked_when_off() {
             && !hooked_when_off("nvnQueuePresentTexture2"), "whole names only");
 }
 
+// The heights the memory bar goes down through.
+void test_lower_height() {
+    using policy::lower_height;
+    std::uint32_t lines = 1080;
+    std::uint32_t steps = 0;
+    while (const std::uint32_t next = lower_height(lines, 4)) {
+        require(next < lines && next >= 512, "each one lower, none under a flow of 1/4's 512");
+        lines = next;
+        ++steps;
+    }
+    require(lines == 512 && steps == 7, "down to 512 with a flow of 1/4");
+    require(lower_height(720, 4) == 648 && lower_height(700, 4) == 648, "from any height, the next one down");
+    require(lower_height(512, 4) == 0 && lower_height(512, 2) == 480, "a flow of 1/2 goes lower");
+    require(lower_height(432, 1) == 360 && lower_height(360, 1) == 0, "never under 360");
+}
+
+// The overlay's notice that the generator starts.
+void test_start_notice() {
+    policy::StartNotice notice;
+    require(!notice.look(false, 1), "nothing while it does not generate");
+    require(notice.look(true, 1), "told when it starts");
+    for (int i = 0; i < 100; ++i) {
+        require(!notice.look(true, 1), "told once");
+    }
+    require(!notice.look(false, 1) && !notice.look(true, 1), "a moment without is no new start");
+    require(notice.look(true, 2), "told again with something else");
+    for (std::uint32_t i = 0; i < policy::StartNotice::stopped_looks; ++i) {
+        require(!notice.look(false, 2), "stopped");
+    }
+    require(notice.look(true, 2) && !notice.look(true, 2), "told again after a stop");
+}
+
 } // namespace
 
 int main() {
+    test_lower_height();
+    test_start_notice();
     test_mapped_chunk();
     test_hooked_when_off();
     test_refresh();

@@ -18,6 +18,7 @@ inline SharedMemory _sharedmemory{};
 
 #include "lsfg_switch_menu.hpp"
 #include "refresh_page.hpp"
+#include "start_notice.hpp"
 
 namespace {
 
@@ -124,9 +125,13 @@ public:
         }
         find_game();
         lsfg_switch::clocks::open();
+        if (g_mapped) {
+            lsfg_switch::start_notice::start();
+        }
     }
 
     void exitServices() override {
+        lsfg_switch::start_notice::stop();
         lsfg_switch::clocks::close();
         lsfg_switch::refresh::abort_test();
         if (g_mapped) {

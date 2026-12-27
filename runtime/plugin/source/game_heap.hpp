@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace lsfg::plugin::game_heap {
 
@@ -32,6 +33,27 @@ void enable() noexcept;
 // What the pool holds of the game's memory.
 [[nodiscard]] std::size_t pool_bytes() noexcept;
 [[nodiscard]] std::size_t free_bytes() noexcept;
+
+// The overlay's memory bar (memory_mb): from now on the pool never grows past
+// most bytes, and the game is left bar_margin of its own heap instead of
+// game_margin, as the player chose how much to take. 0: no bar, as without
+// one. What the pool holds already stays until trim().
+void set_limit(std::size_t most) noexcept;
+[[nodiscard]] std::size_t limit() noexcept;
+// Free bytes of the pool the bar lets be used: all of them without one.
+[[nodiscard]] std::size_t usable_bytes() noexcept;
+// Why the pool last could not grow (protocol::MemoryRefusal).
+[[nodiscard]] std::uint32_t refused() noexcept;
+
+// Room in the pool for all of these at the same time, each in one piece, the
+// game asked for what lacks: in one chunk if it has it, else in several.
+// False when they do not fit. Only an SDK thread can grow the pool; without
+// grow, it is only looked at.
+inline constexpr std::size_t max_pieces = 24;
+[[nodiscard]] bool prepare(std::span<const std::size_t> pieces, bool grow = true) noexcept;
+// The chunks of the game's allocator with nothing of the plugin's in them, back
+// to the game. On an SDK thread only.
+void trim() noexcept;
 
 // Memory the plugin set aside itself (the profile's reserve_mb), into the
 // pool as one chunk: for a game whose allocator has nothing to spare, it is

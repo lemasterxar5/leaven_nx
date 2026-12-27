@@ -53,6 +53,10 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
 2. En el overlay entra en **lsfg switch** → **Frame generation and Mako** y activa **Enabled in this game**.
 3. Pulsa **Save as this game's profile** y reinicia el juego.
 
+Si dice que no hay memoria (`not enough memory`), mueve la **Memory bar** de esa misma página: son los MB que puede tener
+el generador, y se hace de las líneas que quepan. Se mueve con el juego en marcha, pero la primera vez hay que guardar el
+perfil y reiniciar. Sube poco a poco: si se le quita demasiado, el juego puede cerrarse. En **Auto** no cambia nada.
+
 El escalador viene apagado. Para probarlo, pon **Mode** en **Auto** en **Upscaler, docked** o **Upscaler, handheld**.
 
 Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Docked

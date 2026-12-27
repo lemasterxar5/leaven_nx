@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <cstring>
 #include <reent.h>
+#include <span>
 
 extern "C" {
 void* __real__malloc_r(struct _reent* r, size_t size);
@@ -137,6 +138,10 @@ constexpr std::size_t max_chunks = 128;
 constexpr std::size_t game_margin = 16U << 20;
 // The same when what is asked for only makes things better (reserve_spare).
 constexpr std::size_t spare_margin = 24U << 20;
+// The same with the overlay's memory bar: the player says how much the plugin
+// may take, and with game_margin kept as well most of the bar did nothing
+// (Sonic Frontiers gives 15 MiB with it). Never to the last byte.
+constexpr std::size_t bar_margin = 4U << 20;
 constexpr std::uint64_t used_magic = 0x6c73666775736564ULL;
 
 // A block: its header, then what it serves. Free blocks link in address order.
@@ -158,6 +163,21 @@ Block* g_free_list{};
 std::size_t g_chunks{};
 std::size_t g_free_bytes{};
 std::size_t g_total_bytes{};
+// The memory bar, 0 for none, and why the pool could not grow last.
+std::size_t g_limit{};
+std::uint32_t g_refused{};
+
+// The chunks the game's allocator gave, for trim() to give back.
+struct GameChunk {
+    std::byte* base;
+    std::size_t size;
+};
+std::array<GameChunk, max_chunks> g_from_game{};
+std::size_t g_from_game_count{};
+
+[[nodiscard]] std::size_t kept_for_game() noexcept {
+    return g_limit != 0 ? bar_margin : game_margin;
+}
 
 struct Lock {
     Lock() noexcept {
@@ -231,11 +251,15 @@ void insert_free(Block* const block) noexcept {
         g_mapped_refused = protocol::mapped_unavailable;
         return false;
     }
-    const std::size_t size
-        = policy::mapped_chunk(at_least, g_mapped_most, g_mapped_bytes, left_to_map(), left_to_game);
+    // With the memory bar, its amount and not the profile's; the game is left
+    // as much as without it, as it maps all it plays with out of the same.
+    const std::size_t others = g_total_bytes - g_mapped_bytes;
+    const std::size_t most = g_limit == 0 ? g_mapped_most : g_limit > others ? g_limit - others : 0U;
+    const std::size_t left = left_to_game > game_margin ? left_to_game : game_margin;
+    const std::size_t size = policy::mapped_chunk(at_least, most, g_mapped_bytes, left_to_map(), left);
     if (size == 0) {
-        g_mapped_refused = at_least > g_mapped_most - g_mapped_bytes ? protocol::mapped_over_amount
-                                                                     : protocol::mapped_game_keeps;
+        g_mapped_refused = most < g_mapped_bytes || at_least > most - g_mapped_bytes ? protocol::mapped_over_amount
+                                                                                     : protocol::mapped_game_keeps;
         return false;
     }
     std::uintptr_t address = 0;
@@ -262,17 +286,28 @@ void insert_free(Block* const block) noexcept {
 
 // A chunk of the game's memory into the pool: on an SDK thread only, and
 // never from an aligned_alloc that ends the game instead of failing. Locked.
-[[nodiscard]] bool add_chunk(const std::size_t at_least, const std::size_t left_to_game = game_margin) noexcept {
+[[nodiscard]] bool add_chunk(
+    const std::size_t at_least, const std::size_t left_to_game = kept_for_game()) noexcept {
     if (g_chunks == max_chunks || !on_sdk_thread()) {
         return false;
+    }
+    std::size_t room = SIZE_MAX;
+    if (g_limit != 0) {
+        room = (g_limit > g_total_bytes ? g_limit - g_total_bytes : 0U) & ~std::size_t{0xFFF};
+        if (round_up(at_least, 0x1000) > room) {
+            g_refused = protocol::memory_over_bar;
+            return false;
+        }
     }
     if (add_mapped(at_least, left_to_game)) {
         return true;
     }
     if (g_aligned == nullptr || g_aligned_aborts) {
+        g_refused = protocol::memory_not_asked;
         return false;
     }
     std::size_t size = round_up(at_least > min_chunk ? at_least : min_chunk, 0x1000);
+    size = size < room ? size : room;
     void* memory = nullptr;
     // Less when the game has not that much to spare, down to what is needed,
     // and only while the game keeps left_to_game besides.
@@ -293,10 +328,12 @@ void insert_free(Block* const block) noexcept {
         size = round_up(size / 2 > at_least ? size / 2 : at_least, 0x1000);
     }
     if (memory == nullptr) {
+        g_refused = protocol::memory_game_keeps;
         return false;
     }
     ++g_chunks;
     g_total_bytes += size;
+    g_from_game[g_from_game_count++] = GameChunk{static_cast<std::byte*>(memory), size};
     auto* const block = static_cast<Block*>(memory);
     block->size = size;
     block->next = nullptr;
@@ -304,20 +341,33 @@ void insert_free(Block* const block) noexcept {
     return true;
 }
 
-[[nodiscard]] void* take(const std::size_t size, std::size_t alignment) noexcept {
+// What a block takes: header, back pointer, the bytes, and room to align them.
+[[nodiscard]] constexpr std::size_t block_bytes(const std::size_t size, const std::size_t alignment) noexcept {
+    return sizeof(Block) + sizeof(Back) + round_up(size == 0 ? 1 : size, granule) + (alignment > granule ? alignment : 0);
+}
+
+[[nodiscard]] void* take(const std::size_t size, std::size_t alignment, const bool grow = true) noexcept {
     if (alignment < granule) {
         alignment = granule;
     }
-    // Header, back pointer, the bytes, and room to align them.
-    const std::size_t need
-        = sizeof(Block) + sizeof(Back) + round_up(size == 0 ? 1 : size, granule) + (alignment > granule ? alignment : 0);
+    const std::size_t need = block_bytes(size, alignment);
     const Lock lock;
     for (int attempt = 0; attempt < 2; ++attempt) {
         Block* previous = nullptr;
-        for (Block* block = g_free_list; block != nullptr; previous = block, block = block->next) {
-            if (block->size < need) {
-                continue;
+        Block* found = nullptr;
+        for (Block *before = nullptr, *block = g_free_list; block != nullptr; before = block, block = block->next) {
+            if (block->size >= need && (found == nullptr || block->size < found->size)) {
+                found = block;
+                previous = before;
+                // The first that serves. With the memory bar the tightest:
+                // little is left over then, and the small blocks taken out of
+                // the largest one left the generator's images no room.
+                if (g_limit == 0) {
+                    break;
+                }
             }
+        }
+        if (Block* const block = found; block != nullptr) {
             // Off the list; what is left past need goes back to it.
             Block* const rest_next = block->next;
             if (previous != nullptr) {
@@ -340,7 +390,7 @@ void insert_free(Block* const block) noexcept {
             back->magic = used_magic;
             return reinterpret_cast<void*>(user);
         }
-        if (attempt == 0 && !add_chunk(need + sizeof(Block))) {
+        if (!grow || (attempt == 0 && !add_chunk(need + sizeof(Block)))) {
             break;
         }
     }
@@ -381,6 +431,45 @@ void give(void* const pointer) noexcept {
         }
     }
     return merged > largest ? merged : largest;
+}
+
+// A chunk whose every byte is free, out of the free list; what the block it was
+// merged into has before and after it stays there. False when some of it is
+// in use. Locked.
+[[nodiscard]] bool cut_out(const GameChunk& chunk) noexcept {
+    Block* previous = nullptr;
+    for (Block* block = g_free_list; block != nullptr; previous = block, block = block->next) {
+        auto* const begin = reinterpret_cast<std::byte*>(block);
+        std::byte* const end = begin + block->size;
+        std::byte* const chunk_end = chunk.base + chunk.size;
+        if (begin > chunk.base) {
+            return false;
+        }
+        if (end < chunk_end) {
+            continue;
+        }
+        if (previous != nullptr) {
+            previous->next = block->next;
+        } else {
+            g_free_list = block->next;
+        }
+        g_free_bytes -= block->size;
+        const auto put_back = [](std::byte* const at, const std::size_t size) noexcept {
+            if (size == 0) {
+                return;
+            }
+            auto* const rest = reinterpret_cast<Block*>(at);
+            rest->size = size;
+            rest->next = nullptr;
+            insert_free(rest);
+        };
+        const auto before = static_cast<std::size_t>(chunk.base - begin);
+        const auto after = static_cast<std::size_t>(end - chunk_end);
+        put_back(begin, before);
+        put_back(chunk_end, after);
+        return true;
+    }
+    return false;
 }
 
 [[nodiscard]] std::size_t usable(void* const pointer) noexcept {
@@ -426,6 +515,88 @@ bool reserve(const std::size_t bytes) noexcept {
         return true;
     }
     return add_chunk(bytes - g_free_bytes);
+}
+
+void set_limit(const std::size_t most) noexcept {
+    const Lock lock;
+    g_limit = most;
+}
+
+std::size_t limit() noexcept {
+    return g_limit;
+}
+
+std::size_t usable_bytes() noexcept {
+    const Lock lock;
+    if (g_limit == 0) {
+        return g_free_bytes;
+    }
+    const std::size_t used = g_total_bytes - g_free_bytes;
+    const std::size_t room = g_limit > used ? g_limit - used : 0U;
+    return room < g_free_bytes ? room : g_free_bytes;
+}
+
+std::uint32_t refused() noexcept {
+    return g_refused;
+}
+
+bool prepare(const std::span<const std::size_t> pieces, const bool grow_pool) noexcept {
+    if (!ready() || pieces.size() > max_pieces) {
+        return false;
+    }
+    std::array<void*, max_pieces> held{};
+    // Each in turn, as the build will take them: what did not fit, in bytes.
+    const auto hold = [&](const bool grow) noexcept {
+        std::size_t lacking = 0;
+        for (std::size_t index = 0; index < pieces.size(); ++index) {
+            held[index] = take(pieces[index], granule, grow);
+            if (held[index] == nullptr) {
+                lacking += block_bytes(pieces[index], granule) + sizeof(Block);
+                if (grow) {
+                    break;
+                }
+            }
+        }
+        return lacking;
+    };
+    const auto let_go = [&]() noexcept {
+        for (void*& piece : held) {
+            if (piece != nullptr) {
+                give(piece);
+                piece = nullptr;
+            }
+        }
+    };
+    const std::size_t lacking = hold(false);
+    let_go();
+    if (lacking == 0 || !grow_pool) {
+        return lacking == 0;
+    }
+    {
+        const Lock lock;
+        static_cast<void>(add_chunk(lacking));
+    }
+    const bool fits = hold(true) == 0;
+    let_go();
+    return fits;
+}
+
+void trim() noexcept {
+    if (g_free == nullptr || !on_sdk_thread()) {
+        return;
+    }
+    const Lock lock;
+    for (std::size_t index = 0; index < g_from_game_count;) {
+        const GameChunk chunk = g_from_game[index];
+        if (!cut_out(chunk)) {
+            ++index;
+            continue;
+        }
+        g_from_game[index] = g_from_game[--g_from_game_count];
+        --g_chunks;
+        g_total_bytes -= chunk.size;
+        g_free(chunk.base);
+    }
 }
 
 bool reserve_spare(const std::size_t bytes, const std::size_t block, void* const reused) noexcept {

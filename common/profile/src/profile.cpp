@@ -414,6 +414,16 @@ template <typename Number>
     if (key == "max_height") {
         return set_number(value, 1080, out.max_height);
     }
+    // The memory bar: 0 for none.
+    if (key == "memory_mb") {
+        std::uint32_t number = 0;
+        if (!parse_number(value, protocol::max_memory_mb, number)
+            || (number != 0 && number < protocol::min_memory_mb)) {
+            return ErrorCode::invalid_argument;
+        }
+        out.memory_mb = static_cast<std::uint16_t>(number);
+        return ErrorCode::ok;
+    }
     if (key == "max_generation_time_us") {
         return set_number(value, 1'000'000, out.max_generation_time_us);
     }
@@ -541,6 +551,7 @@ std::size_t write_settings(const protocol::ControlBlock& settings, char* const o
     writer.line("height_docked", settings.height_docked);
     writer.line("height_handheld", settings.height_handheld);
     writer.line("max_height", settings.max_height);
+    writer.line("memory_mb", settings.memory_mb);
     writer.line("max_generation_time_us", settings.max_generation_time_us);
     for (const OptimizationName& entry : optimization_names) {
         writer.line(entry.key, flag((settings.optimizations & static_cast<std::uint32_t>(entry.bit)) != 0 ? 1 : 0));

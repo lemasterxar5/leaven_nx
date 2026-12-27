@@ -87,6 +87,20 @@ void test_protocol_defaults() {
         "unknown preset is refused");
 }
 
+void test_protocol_memory_bar() {
+    lsfg::protocol::ControlBlock control{};
+    lsfg::protocol::initialize(control);
+    require(lsfg::succeeded(lsfg::protocol::validate(control)) && control.memory_mb == 0, "no memory bar by default");
+    for (const std::uint16_t mb : std::array<std::uint16_t, 3>{16, 28, 128}) {
+        control.memory_mb = mb;
+        require(lsfg::succeeded(lsfg::protocol::validate(control)), "a memory bar within its range");
+    }
+    for (const std::uint16_t mb : std::array<std::uint16_t, 4>{1, 15, 129, 65535}) {
+        control.memory_mb = mb;
+        require(!lsfg::succeeded(lsfg::protocol::validate(control)), "a memory bar out of its range");
+    }
+}
+
 void test_protocol_status_message() {
     lsfg::protocol::StatusBlock status{};
     lsfg::protocol::initialize(status);
@@ -259,6 +273,7 @@ int main() {
     test_log_order_and_truncation();
     test_log_wrap_and_clear();
     test_protocol_defaults();
+    test_protocol_memory_bar();
     test_protocol_status_message();
     test_protocol_report_ring();
     test_cache_manifest_validation();

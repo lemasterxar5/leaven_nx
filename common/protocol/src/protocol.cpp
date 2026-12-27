@@ -72,6 +72,9 @@ ErrorCode validate(const ControlBlock& control) noexcept {
     if (control.max_height < 360 || control.max_height > 1080) {
         return ErrorCode::protocol_message_invalid;
     }
+    if (control.memory_mb != 0 && (control.memory_mb < min_memory_mb || control.memory_mb > max_memory_mb)) {
+        return ErrorCode::protocol_message_invalid;
+    }
     for (const UpscaleSettings& upscale : {control.upscale_docked, control.upscale_handheld}) {
         if (upscale.mode > UpscaleMode::always || upscale.filter > UpscaleFilter::bilinear
             || upscale.sharpness_milli > 1000 || upscale.flat_milli > 1000) {

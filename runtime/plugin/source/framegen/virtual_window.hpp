@@ -70,6 +70,17 @@ enum class Failure : std::uint8_t {
 // own of layout (the overlay's suggested reserve counts it).
 [[nodiscard]] std::size_t bytes_for(const instrument::TextureRecord& layout, std::uint32_t count) noexcept;
 
+// Whether extend() would keep the textures made for the window before, laid
+// out as this one, and in which kind of window (the memory bar's choice stays
+// then).
+[[nodiscard]] bool keeps(const instrument::TextureRecord& layout, bool& shared) noexcept;
+// Those textures back to the pool, once their window is gone.
+void release() noexcept;
+// What the window's own textures hold of the pool, and what they would in a
+// window shared with the game's.
+[[nodiscard]] std::size_t bytes_now() noexcept;
+[[nodiscard]] std::size_t bytes_if_shared() noexcept;
+
 // From nvnWindowInitialize, once it returned.
 void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, bool initialized) noexcept;
 

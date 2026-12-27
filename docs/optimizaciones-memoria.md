@@ -94,6 +94,35 @@ fábrica: sin él todo sigue igual. Un asignador que se vio que cierra el juego
 no se toca ni con la opción. El volcado dice además cuánta memoria le queda al
 proceso («left to map»), que es lo que aún se podría apartar.
 
+## La barra de memoria del overlay (`memory_mb`)
+
+**Memory bar** en la página del juego: cuántos MB puede tener el plugin en
+total, de 16 a 128, movible con el juego en marcha. En **Auto** (de fábrica,
+`memory_mb = 0`) todo sigue igual que sin ella.
+
+Con un número puesto:
+
+- El generador se hace de las líneas que quepan, hasta las pedidas en
+  **Generator height**: 1080, 900, 810, 720, 648, 600, 540, 512, y con flujo
+  1/2 o 1/1 también 480, 432 y 360. Menos líneas es menos detalle en el
+  cuadro generado; el cuadro real no cambia.
+- Se le pide al juego lo que falte y se le dejan 4 MiB libres, no 16. Es lo
+  que permite que quepa, y también lo que puede cerrar un juego que luego
+  necesite más.
+- Al bajarla, lo que ya no hace falta vuelve al juego en el momento.
+- Con `window_textures = auto`, si no cabe una ventana propia se usa la
+  compartida con las texturas del juego. Eso solo se decide cuando el juego
+  crea su ventana: por eso la primera vez hay que guardar el perfil y
+  reiniciar. Debajo de la barra se dice cuánto hace falta en cada caso.
+
+No devuelve en marcha la memoria tomada con `reserve_when = running`, ni
+agranda el montículo del proceso (`svcSetHeapSize`): solo reparte lo que el
+juego tiene libre.
+
+Cuando el generador empieza, o vuelve a empezar con otras líneas por la barra,
+sale un aviso en pantalla («Generating: 648 lines, 28 MB»). Lo pone el overlay,
+así que solo sale mientras lsfg switch está cargado, a la vista u oculto.
+
 ## Protecciones (aparte, no cuentan como optimización)
 
 Si algo no cabe, la generación se desactiva con un mensaje en vez de que deko3d

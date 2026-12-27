@@ -53,6 +53,7 @@ target_link_libraries(
     lsfg_switch_overlay
     PRIVATE
         lsfg_switch_overlay_framework
+        lsfg::policy
         lsfg::profile
         lsfg::protocol
 )

@@ -27,7 +27,13 @@ namespace lsfg::protocol {
 // 7: the last 60 seconds of generation (diag_history).
 // 8: the memory taken while the game runs (diag_mapped_kib and the three
 // after it).
-inline constexpr std::uint32_t abi_version = 8;
+// 9: memory_mb, the overlay's memory bar, and what it came to
+// (diag_memory_state and the five after it).
+inline constexpr std::uint32_t abi_version = 9;
+
+// memory_mb's range, 0 aside.
+inline constexpr std::uint32_t min_memory_mb = 16;
+inline constexpr std::uint32_t max_memory_mb = 128;
 
 inline constexpr std::size_t message_capacity = 96;
 inline constexpr std::uint64_t report_magic = 0x4c53464752455054;
@@ -206,7 +212,11 @@ struct alignas(8) ControlBlock {
     std::uint16_t height_docked{0};
     std::uint16_t height_handheld{0};
     std::uint16_t max_height{720};
-    std::uint16_t reserved2_{};
+    // The most the plugin's pool may hold, in MB, changed while the game runs
+    // (the overlay's memory bar): the generator is made as tall as fits in it,
+    // up to the height asked for. 0: what the generator needs at that height,
+    // or none. Was a reserved field, so 0 is what an older profile gives.
+    std::uint16_t memory_mb{};
 
     // renut_lsfg_profile and renut_lsfg_check, in seconds; 0 is off.
     std::uint16_t profile_period_s{0};
@@ -523,6 +533,19 @@ enum DiagCounter : std::uint32_t {
     diag_mapped_refused,
     diag_left_kib,
     diag_left_least_kib,
+    // The memory bar (memory_mb; all 0 until a build is sized): why the pool
+    // could not grow (MemoryRefusal, low byte) | memory_window_shared; what
+    // the pool has in use, KiB; the generator's lines, those it is made with
+    // (0: none fits) | those asked for << 16; and what the pool would hold,
+    // KiB, with the fewest lines and with those asked for, and with the
+    // fewest in a window shared with the game's textures, which the bar
+    // chooses when the game starts (0: it is shared, or not the bar's).
+    diag_memory_state,
+    diag_memory_used_kib,
+    diag_memory_lines,
+    diag_memory_least_kib,
+    diag_memory_full_kib,
+    diag_memory_restart_kib,
     // The last seconds of generation, a word each (pack_second), written
     // round: a drop is over by the time the overlay is open. history_seconds
     // counts all those written, so the last is at (it - 1) % history_length.
@@ -540,6 +563,16 @@ enum MappedRefusal : std::uint32_t {
     mapped_game_keeps = 2,   // the process has that much left, but the game keeps it
     mapped_unavailable = 3,  // the game maps no memory while it runs
 };
+
+// diag_memory_state.
+enum MemoryRefusal : std::uint32_t {
+    memory_not_refused = 0,
+    memory_over_bar = 1,      // more than memory_mb
+    memory_game_keeps = 2,    // the game has no more, but what it is left
+    memory_not_asked = 3,     // the game ends when asked for what it has not
+};
+inline constexpr std::uint32_t memory_refusal_mask = 0xFFU;
+inline constexpr std::uint32_t memory_window_shared = 1U << 8U;
 
 // diag_t_layout, above its three counts: the window shares the game's
 // textures (window_textures = shared); the bridge makes no image of the

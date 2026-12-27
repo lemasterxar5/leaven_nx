@@ -9,6 +9,7 @@
 // including this.
 
 #include "clocks.hpp"
+#include "memory_bar.hpp"
 #include "thread_check.hpp"
 
 #include <lsfg/common/profile.hpp>
@@ -458,6 +459,31 @@ inline tsl::elm::ListItem* height_item(const char* const label, std::uint16_t& h
     return item;
 }
 
+// The memory bar (left less, right more), published a second after it stops
+// moving: every value on the way would make the generator again.
+inline tsl::elm::Element* memory_bar_item() {
+    const std::vector<std::uint16_t> stops = memory_bar::stops(g_control.memory_mb);
+    std::vector<std::string> names;
+    for (const std::uint16_t mb : stops) {
+        names.push_back(memory_bar::name(mb));
+    }
+    auto* const bar = new tsl::elm::NamedStepTrackBarV2(
+        "Memory for the generator", "", names, nullptr, nullptr, {}, "", true);
+    bar->setSimpleCallback([stops](s16, const s16 index) {
+        if (index < 0 || static_cast<std::size_t>(index) >= stops.size()) {
+            return;
+        }
+        const std::uint16_t mb = stops[static_cast<std::size_t>(index)];
+        if (mb != g_control.memory_mb) {
+            g_control.memory_mb = mb;
+            g_push_in = 60;
+        }
+    });
+    const auto at = std::find(stops.begin(), stops.end(), g_control.memory_mb);
+    bar->setProgress(static_cast<u8>(at - stops.begin()));
+    return bar;
+}
+
 inline tsl::elm::ToggleListItem* toggle_item(const char* const label, std::uint8_t& flag) {
     auto* const item = new tsl::elm::ToggleListItem(label, flag != 0);
     item->setStateChangedListener([&flag](const bool state) {
@@ -664,6 +690,20 @@ public:
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
 
+        // Changed while the game runs: the generator is made as tall as
+        // fits, and what it does not use goes back to the game.
+        list->addItem(new tsl::elm::CategoryHeader("Memory bar (left less, right more)"));
+        list->addItem(memory_bar_item());
+        list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
+            s32 at = y + 20;
+            for (const auto& line : memory_) {
+                renderer->drawString(line, false, x, at, 16, renderer->a(0xFFFF));
+                at += 20;
+            }
+            renderer->drawString("Too much can close the game: go up slowly", false, x, at, 16,
+                renderer->a(0xF88F));
+        }), 90);
+
         list->addItem(new tsl::elm::CategoryHeader("Generator height (A more, Y less)"));
         list->addItem(height_item("Docked", g_control.height_docked, true));
         list->addItem(height_item("Handheld", g_control.height_handheld, false));
@@ -770,6 +810,9 @@ public:
             return;
         }
         clocks::describe(clocks_, sizeof(clocks_));
+        if (const protocol::LinkBlock* const plugin = link(); plugin != nullptr) {
+            memory_bar::describe(memory_, plugin->diag, g_control.memory_mb, g_control.enabled != 0);
+        }
         protocol::StatusBlock status;
         const bool answering = read_status(status);
         // Not once the game is gone: the last dump is what tells why.
@@ -847,6 +890,7 @@ private:
     std::uint32_t tick_{};
     char status_[4][96]{};
     char clocks_[96]{};
+    memory_bar::Lines memory_{};
     std::shared_ptr<ReserveItems> reserve_;
     tsl::elm::ListItem* suggested_{};
     std::uint32_t needed_mb_{};
@@ -1037,6 +1081,20 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 static_cast<unsigned>(counters[protocol::diag_left_kib]),
                 static_cast<unsigned>(counters[protocol::diag_left_least_kib]));
         }
+        std::fprintf(file,
+            "memory bar: %u MB (0 Auto), pool %u KiB, in use %u KiB; lines %u of %u, refusal %u (1 over the bar, 2 the"
+            " game keeps it, 3 not asked), window %s; needs %u KiB at least, %u KiB for all, %u KiB at least after a"
+            " restart\n",
+            static_cast<unsigned>(block->control.memory_mb),
+            static_cast<unsigned>(counters[protocol::diag_heap_bytes]),
+            static_cast<unsigned>(counters[protocol::diag_memory_used_kib]),
+            static_cast<unsigned>(counters[protocol::diag_memory_lines] & 0xFFFFU),
+            static_cast<unsigned>(counters[protocol::diag_memory_lines] >> 16U),
+            static_cast<unsigned>(counters[protocol::diag_memory_state] & protocol::memory_refusal_mask),
+            (counters[protocol::diag_memory_state] & protocol::memory_window_shared) != 0 ? "shared" : "own",
+            static_cast<unsigned>(counters[protocol::diag_memory_least_kib]),
+            static_cast<unsigned>(counters[protocol::diag_memory_full_kib]),
+            static_cast<unsigned>(counters[protocol::diag_memory_restart_kib]));
         std::fprintf(file,
             "sd: connects %u, refused %u (last 0x%x), device failures %u, opens %u, refused %u (last 0x%x), spare %u (0x%x)\n",
             static_cast<unsigned>(counters[protocol::diag_sd_connects]),

@@ -29,6 +29,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <utility>
@@ -167,6 +168,8 @@ NvnProcs g_procs{};
 std::uint8_t g_window_textures{profile::Presentation::window_textures_auto};
 // The game's window was made sharing its textures (virtual_window's shared).
 bool g_shared_window{};
+// The window got no textures for want of memory, with the memory bar set.
+bool g_window_short{};
 NvnChain g_chain{};
 bool g_configured{};
 // Generation was off when the game started: nothing is built, whatever the
@@ -599,47 +602,179 @@ bool g_scaled_refused{};
     return 0;
 }
 
-// What a build takes from the pool, from what it makes: an image as deko3d
-// lays it out, rows padded to its 128-row tiles and 64 KiB aligned (NVN's
-// pitch-linear ones are smaller). What is made already and kept is not
-// counted. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
-[[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::uint32_t window_width,
-    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+// What a build takes from the pool, a piece at a time in the order it makes
+// them: an image as deko3d lays it out, rows padded to its 128-row tiles and
+// 64 KiB aligned (NVN's pitch-linear ones are smaller). What is made already
+// and kept is not counted. two_slots: a bridge made anew with two.
+template <typename Piece>
+void each_piece(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
+    const std::uint32_t window_format, Piece&& piece, const bool two_slots = false) noexcept {
     const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
         return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
     };
     const auto image = [&]() noexcept {
         return image_of(window_width, window_height);
     };
-    std::size_t bytes = frame_margin;
     if (!g_gpu.valid()) {
         // deko3d's device, the queue (512 KiB of scratch, 512 KiB of its own
         // command memory, 128 KiB of compute jobs), the command slices
-        // (512 KiB), the present and Mako code, descriptors.
-        bytes += 5U << 19U;
+        // (512 KiB), the present and Mako code, descriptors: 2.5 MiB.
+        for (std::uint32_t part = 0; part < 4U; ++part) {
+            piece(std::size_t{5U << 17U});
+        }
     }
     // One slot: the second is made only from what is left (build).
-    bytes += bridge_bytes(wanted, window_width, window_height, window_format);
+    if (two_slots) {
+        const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+        piece(2U
+            * NvnBridge::slot_bytes(
+                window_width, window_height, wanted.upscale ? 2U : 1U, scaled.width, scaled.height));
+    } else {
+        piece(bridge_bytes(wanted, window_width, window_height, window_format));
+    }
     if (wanted.upscale && !g_upscaled && !mako_into_input(wanted, window_width, window_height)
         && !mako_alone_direct(wanted, window_format)) {
-        bytes += image();
+        piece(image());
     }
     if (wanted.generate && !generator_serves(wanted)) {
+        // The shader cache read (its code block, its copies until loaded).
+        piece(std::size_t{5U << 17U});
+        piece(std::size_t{3U << 17U});
         const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
-        bytes += (graph::history_image_count + wanted.generated) * image_of(wanted.width, wanted.height);
+        for (std::uint32_t index = 0; index < graph::history_image_count + wanted.generated; ++index) {
+            piece(image_of(wanted.width, wanted.height));
+        }
         graph::Config config;
         config.performance = wanted.performance;
         config.generated_frames = std::max(wanted.generated, 1U);
         config.flow_numerator = 1;
         config.flow_denominator = wanted.flow >= 3 ? 4U : wanted.flow >= 2 ? 2U : 1U;
         graph::Graph chain;
-        bytes += succeeded(graph::build(config, chain))
-            ? graph::owned_memory_bytes(chain, graph::Extent{wanted.width, wanted.height}) * 9U / 8U
-            : pixels * 4U * 4U;
-        // The shader cache read (its code block, its copies until loaded).
-        bytes += 1U << 20U;
+        piece(succeeded(graph::build(config, chain))
+                ? graph::owned_memory_bytes(chain, graph::Extent{wanted.width, wanted.height}) * 9U / 8U
+                : pixels * 4U * 4U);
     }
+    // Small blocks, wherever they fit.
+    for (std::uint32_t part = 0; part < 4U; ++part) {
+        piece(frame_margin / 4U);
+    }
+}
+
+// All of it. Sparking Zero's build at 720p took 26.5 MiB; this asks 33.
+[[nodiscard]] std::size_t build_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    std::size_t bytes = 0;
+    each_piece(wanted, window_width, window_height, window_format, [&bytes](const std::size_t piece) noexcept {
+        bytes += piece;
+    });
     return bytes;
+}
+
+// ---- the memory bar (ControlBlock::memory_mb) ---------------------------
+
+[[nodiscard]] std::size_t pool_used() noexcept {
+    const std::size_t pool = game_heap::pool_bytes();
+    const std::size_t free = game_heap::free_bytes();
+    return pool > free ? pool - free : 0U;
+}
+
+// The build with a generator of these lines.
+[[nodiscard]] Build at_height(Build wanted, const policy::Extent window, const std::uint32_t lines) noexcept {
+    const policy::Extent extent = policy::generator_extent(window, lines);
+    wanted.width = extent.width;
+    wanted.height = extent.height;
+    return wanted;
+}
+
+// Whether the pool can have this build's memory within the bar, after that
+// of a window's textures (none of them when they are made already), and
+// takes from the game what it lacks for it. why: what it was refused for.
+// two_slots: with the bridge's second one, from what the pool has already.
+[[nodiscard]] bool room_for(const Build& wanted, const policy::Extent window, const std::uint32_t format,
+    const std::size_t texture, const std::uint32_t textures, std::uint32_t& why,
+    const bool two_slots = false) noexcept {
+    std::array<std::size_t, game_heap::max_pieces> pieces{};
+    std::size_t count = 0;
+    std::size_t bytes = 0;
+    const auto add = [&](const std::size_t piece) noexcept {
+        if (piece != 0 && count < pieces.size()) {
+            pieces[count++] = piece;
+            bytes += piece;
+        }
+    };
+    for (std::uint32_t index = 0; index < textures; ++index) {
+        add(texture);
+    }
+    each_piece(wanted, window.width, window.height, format, add, two_slots);
+    if (pool_used() + bytes > game_heap::limit()) {
+        why = protocol::memory_over_bar;
+        return false;
+    }
+    if (game_heap::prepare(std::span<const std::size_t>{pieces.data(), count}, !two_slots)) {
+        return true;
+    }
+    why = game_heap::refused();
+    return false;
+}
+
+// The generator's size within the bar, chosen once for a window, settings and
+// an amount: the tallest whose memory can be had, from the height asked for
+// down (policy::lower_height).
+struct Fit {
+    bool valid{};
+    std::uint64_t generation{};
+    std::uint32_t memory_mb{};
+    Build asked{};           // at the height asked for, the copies' reach aside
+    std::uint32_t lines{};   // 0: none fits
+    std::uint32_t why{};     // why not more of them (protocol::MemoryRefusal)
+    std::size_t base{};      // the pool's in use without a build
+    // What a build takes at each height, for the bar to move without a new
+    // one when it changes nothing.
+    static constexpr std::size_t most = 12;
+    std::array<std::uint32_t, most> heights{};
+    std::array<std::size_t, most> bytes{};
+    std::size_t count{};
+
+    [[nodiscard]] std::uint32_t best(const std::size_t limit) const noexcept {
+        for (std::size_t index = 0; index < count; ++index) {
+            if (base + bytes[index] <= limit) {
+                return heights[index];
+            }
+        }
+        return 0;
+    }
+};
+Fit g_fit;
+bool g_bar_shared{};  // the bar chose the window shared with the game's textures
+
+// What the overlay shows beside the bar: the lines made and asked for, and
+// what the fewest and those asked for take of the pool in all.
+void note_sizes(const Build& asked, const policy::Extent window, const std::uint32_t format,
+    const std::uint32_t lines, const std::uint32_t why) noexcept {
+    const auto kib = [](const std::size_t bytes) noexcept { return static_cast<std::uint32_t>(bytes >> 10U); };
+    std::uint32_t least = asked.height;
+    for (std::uint32_t lower = least; lower != 0; lower = policy::lower_height(lower, asked.flow)) {
+        least = lower;
+    }
+    const std::size_t used = pool_used();
+    const auto total = [&](const std::uint32_t height) noexcept {
+        return build_bytes(at_height(asked, window, height), window.width, window.height, format);
+    };
+    link::set(protocol::diag_memory_lines, (std::min(lines, 0xFFFFU) | (std::min(asked.height, 0xFFFFU) << 16U)));
+    link::set(protocol::diag_memory_least_kib, kib(used + total(least)));
+    link::set(protocol::diag_memory_full_kib, kib(used + total(asked.height)));
+    // The same window made again at the next start, shared by the bar.
+    std::size_t restart = 0;
+    if (!g_shared_window && virtual_window::bytes_now() != 0
+        && g_window_textures == profile::Presentation::window_textures_auto) {
+        g_shared_window = true;
+        const std::size_t own = virtual_window::bytes_now();
+        restart = used - std::min(used, own) + virtual_window::bytes_if_shared() + total(least);
+        g_shared_window = false;
+    }
+    link::set(protocol::diag_memory_restart_kib, kib(restart));
+    link::set(protocol::diag_memory_state,
+        (why & protocol::memory_refusal_mask) | (g_bar_shared ? protocol::memory_window_shared : 0U));
 }
 
 // What a build with two slots in the bridge needs free in the pool, the
@@ -756,8 +891,18 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         const std::uint32_t width = map.textures[0].width;
         const std::uint32_t height = map.textures[0].height;
         const std::size_t need = two_slot_bytes(wanted, width, height, map.textures[0].format);
-        const std::size_t spare = game_heap::free_bytes() + g_bridge.storage_bytes();
+        const std::size_t spare = game_heap::usable_bytes() + g_bridge.storage_bytes();
         slots = spare >= need ? 2U : 1U;
+        if (game_heap::limit() != 0) {
+            // With the memory bar the pool is as large as one slot needs, no
+            // more: two only when the generator still fits beside them. A
+            // bridge there is keeps those it has.
+            std::uint32_t why = 0;
+            slots = g_bridge.valid() ? g_bridge.slots()
+                : slots == 2U && room_for(wanted, policy::Extent{width, height}, map.textures[0].format, 0, 0, why, true)
+                ? 2U
+                : 1U;
+        }
     }
     if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs
         || g_bridge.slots() != slots || g_bridge.scaled_width() != scaled.width
@@ -2296,6 +2441,15 @@ void request_build(const Build& wanted) noexcept {
 void read_control() noexcept {
     protocol::ControlBlock control;
     if (link::read_control(control)) {
+        if (control.memory_mb != g_control.memory_mb) {
+            // Other memory: a build that had none is worth another try.
+            game_heap::set_limit(std::size_t{control.memory_mb} << 20U);
+            g_build_failed_once = false;
+            // Lowered: what is over it and nothing uses goes back at once.
+            if (game_heap::limit() != 0 && game_heap::pool_bytes() > game_heap::limit()) {
+                game_heap::trim();
+            }
+        }
         g_control = control;
     }
 }
@@ -2379,7 +2533,11 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     // What the plugin took while the game runs, and what the game has left
     // for itself: at the least seen it is how near it came to its limit.
     // With ask_game, how much more could have been set aside.
-    if (game_heap::maps_while_running() || game_heap::asks_game()) {
+    link::set(protocol::diag_memory_used_kib, static_cast<std::uint32_t>(pool_used() >> 10U));
+    if (game_heap::limit() != 0) {
+        link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10U));
+    }
+    if (game_heap::maps_while_running() || game_heap::asks_game() || game_heap::limit() != 0) {
         const game_heap::Mapped mapped = game_heap::mapped();
         const auto left = static_cast<std::uint32_t>(std::min<std::size_t>(mapped.left >> 10U, 0xFFFFFFFFU));
         static std::uint32_t least = 0xFFFFFFFFU;
@@ -2546,6 +2704,7 @@ void deactivate() noexcept {
 
 void seed(const protocol::ControlBlock& control) noexcept {
     g_control = control;
+    game_heap::set_limit(std::size_t{control.memory_mb} << 20U);
 }
 
 void seed_window_textures(const std::uint8_t setting) noexcept {
@@ -2559,6 +2718,65 @@ void seed_started_off(const bool off) noexcept {
 bool started_off() noexcept {
     return g_started_off;
 }
+
+namespace {
+
+// All that a build makes, back to the pool: nothing in flight, on the worker
+// or on the game's queue (drain, or free_build).
+void release_build() noexcept {
+    g_gpu.idle();
+    g_build_ok = false;
+    // How far the copies reached stays, as in request_build.
+    Build none;
+    none.copy_width = g_built.copy_width;
+    none.copy_height = g_built.copy_height;
+    g_built = none;
+    g_check_block.reset();
+    g_check_input.reset();
+    g_check_bytes = 0;
+    g_lsfg_twin.reset();
+    g_upscaled.reset();
+    g_bridge.destroy();
+    g_gen.reset();
+}
+
+// The memory bar's choice of window, its memory and the build's in the pool.
+struct BarWindow {
+    bool shared{};
+    std::uint32_t textures{};  // the window's
+    std::uint32_t own{};       // of them, the plugin's
+    Build build{};
+};
+
+[[nodiscard]] BarWindow bar_window(
+    const instrument::TextureRecord& layout, const std::uint32_t game_count, const std::uint32_t wanted) noexcept {
+    const policy::Extent window{layout.width, layout.height};
+    const std::size_t texture = virtual_window::bytes_for(layout, 1);
+    std::uint32_t why = 0;
+    g_shared_window = false;
+    const Build own = expected_build(layout.width, layout.height);
+    const std::uint32_t fewest = std::max(game_count + 1U, virtual_window::min_textures);
+    for (std::uint32_t count = wanted; count >= fewest; --count) {
+        if (room_for(own, window, layout.format, texture, count, why)) {
+            return {false, count, count, own};
+        }
+        game_heap::trim();
+    }
+    g_shared_window = true;
+    const Build shared = expected_build(layout.width, layout.height);
+    const std::uint32_t kept = std::min(game_count > 1U ? game_count - 1U : 0U, virtual_window::shared_textures - 1U);
+    Build build = shared;
+    for (std::uint32_t lines = shared.height; lines != 0; lines = policy::lower_height(lines, shared.flow)) {
+        build = at_height(shared, window, lines);
+        if (room_for(build, window, layout.format, texture, virtual_window::shared_textures - kept, why)) {
+            break;
+        }
+        game_heap::trim();
+    }
+    return {true, virtual_window::shared_textures, virtual_window::shared_textures - kept, build};
+}
+
+} // namespace
 
 bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
@@ -2591,7 +2809,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     std::uint32_t wanted = g_window_textures;
     // Or the game draws into one of its own and its others stay in the
     // window (virtual_window::shared_textures): the runtime makes the rest.
-    const bool shared = g_window_textures == profile::Presentation::window_textures_shared;
+    bool shared = g_window_textures == profile::Presentation::window_textures_shared;
     if (shared) {
         wanted = virtual_window::shared_textures;
     } else if (g_window_textures == profile::Presentation::window_textures_auto) {
@@ -2615,7 +2833,39 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // here: the frames' fences covered the captures, and the game made the
     // old window's textures go before it gave these.
     g_shared_window = shared;
-    const Build expected = expected_build(layout.width, layout.height);
+    Build expected = expected_build(layout.width, layout.height);
+    // With the memory bar, and the window left to the plugin: one of its own
+    // when the bar and the game have the memory for it and for the generator
+    // asked for, else one shared with the game's textures, which takes one or
+    // two in place of four or five.
+    g_bar_shared = false;
+    const bool by_bar
+        = game_heap::limit() != 0 && g_window_textures == profile::Presentation::window_textures_auto;
+    bool fitted = false;
+    if (by_bar) {
+        if (!virtual_window::keeps(layout, shared)) {
+            drain();
+            release_build();
+            virtual_window::release();
+            game_heap::trim();
+            const BarWindow chosen = bar_window(layout, game_count, wanted);
+            shared = chosen.shared;
+            wanted = chosen.textures;
+            expected = chosen.build;
+            fitted = true;
+            // The textures, which stay as long as the window, in a chunk of
+            // their own: with the generator's in the same one, the game would
+            // get nothing back when the bar is lowered.
+            game_heap::trim();
+            std::array<std::size_t, virtual_window::max_textures> pieces{};
+            const std::uint32_t own = std::min(chosen.own, virtual_window::max_textures);
+            std::fill_n(pieces.begin(), own, virtual_window::bytes_for(layout, 1));
+            static_cast<void>(game_heap::prepare(std::span<const std::size_t>{pieces.data(), own}));
+        } else if (shared) {
+            wanted = virtual_window::shared_textures;
+        }
+        g_shared_window = shared;
+    }
     const bool resized = g_bridge.valid() && (g_bridge.width() != layout.width || g_bridge.height() != layout.height);
     const bool regenerate = g_gen != nullptr && !generator_serves(expected);
     if (resized || regenerate) {
@@ -2635,16 +2885,29 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         }
     }
     // As many textures as leave the build that follows its memory.
-    const std::size_t leave = build_bytes(expected, layout.width, layout.height, layout.format);
+    const std::size_t needed = build_bytes(expected, layout.width, layout.height, layout.format);
+    const std::size_t leave = fitted ? 0U : needed;
     const bool added
         = virtual_window::extend(g_procs, builder, game, game_count, wanted, layout, textures, count, leave, shared);
     // No textures for want of memory: what all of them and the build need.
     if (!added && virtual_window::last_failure() == virtual_window::Failure::memory) {
         const std::uint32_t made = shared ? wanted - std::min(wanted, game_count - 1U) : wanted;
-        note_short(virtual_window::bytes_for(layout, made) + leave);
+        note_short(virtual_window::bytes_for(layout, made) + needed);
+    }
+    if (fitted && added) {
+        // The build's now, before the game takes it for something else.
+        std::uint32_t why = 0;
+        static_cast<void>(
+            room_for(expected, policy::Extent{layout.width, layout.height}, layout.format, 0, 0, why));
+    }
+    if (!added && game_heap::limit() != 0) {
+        game_heap::trim();
     }
     // Without them the window is the game's own, as with none asked for.
     g_shared_window = shared && added;
+    g_bar_shared = by_bar && shared && added;
+    g_window_short = !added && game_heap::limit() != 0
+        && virtual_window::last_failure() == virtual_window::Failure::memory;
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
             | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
@@ -2766,6 +3029,102 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
     return gpu_wait(sync);
 }
 
+namespace {
+
+enum class Fitted : std::uint8_t { ready, later, none };
+
+// The generator's height within the memory bar, into wanted, chosen again
+// when the bar, the window or a setting changes: the build there is goes
+// first, what the pool has of the game's goes back to it, and the tallest
+// that can be had is asked for. The bar moved to where the same generator
+// comes out changes nothing.
+[[nodiscard]] Fitted fit_to_bar(Build& wanted) noexcept {
+    const policy::Extent window{g_map.textures[0].width, g_map.textures[0].height};
+    const std::uint32_t format = g_map.textures[0].format;
+    const std::uint32_t mb = g_control.memory_mb;
+    Build asked = wanted;
+    asked.copy_width = 0;
+    asked.copy_height = 0;
+    const bool same = g_fit.valid && g_fit.generation == g_map_generation && g_fit.asked == asked;
+    if (same && g_fit.memory_mb != mb && g_build_ok && g_fit.lines != 0
+        && g_fit.best(game_heap::limit()) == g_fit.lines && pool_used() <= game_heap::limit()) {
+        g_fit.memory_mb = mb;
+    }
+    if (!same || g_fit.memory_mb != mb) {
+        mutexLock(&g_state_lock);
+        const bool building = g_build_pending;
+        mutexUnlock(&g_state_lock);
+        if (building) {
+            return Fitted::later;
+        }
+        if (g_active) {
+            deactivate();
+        }
+        finish_frame();
+        if (!drain_game_queue()) {
+            return Fitted::later;
+        }
+        release_build();
+        // Lowered: the game gets what is over it back. Else what the pool has
+        // stays (the window's making asked for this build's memory too), and
+        // goes back only when it does not serve.
+        if (game_heap::pool_bytes() > game_heap::limit()) {
+            game_heap::trim();
+        }
+        g_fit = Fit{};
+        g_fit.valid = true;
+        g_fit.generation = g_map_generation;
+        g_fit.memory_mb = mb;
+        g_fit.asked = asked;
+        g_fit.base = pool_used();
+        for (std::uint32_t lines = asked.height; lines != 0 && g_fit.count < Fit::most;
+             lines = policy::lower_height(lines, asked.flow)) {
+            const Build build = at_height(asked, window, lines);
+            g_fit.heights[g_fit.count] = lines;
+            g_fit.bytes[g_fit.count++] = build_bytes(build, window.width, window.height, format);
+            if (g_fit.lines != 0) {
+                continue;
+            }
+            bool room = room_for(build, window, format, 0, 0, g_fit.why);
+            if (!room && g_fit.why != protocol::memory_over_bar) {
+                // In pieces too small for it, maybe: once more with none.
+                game_heap::trim();
+                room = room_for(build, window, format, 0, 0, g_fit.why);
+            }
+            if (room) {
+                g_fit.lines = lines;
+            }
+        }
+        if (g_fit.lines == 0) {
+            game_heap::trim();
+        }
+        g_build_failed_once = false;
+        note_sizes(asked, window, format, g_fit.lines, g_fit.why);
+        if (g_fit.lines == 0) {
+            link::count(protocol::diag_heap_short);
+            static std::array<char, protocol::message_capacity> message{};
+            // Never what the bar has already: the pool may be in pieces that
+            // lose a little.
+            const std::size_t least = std::max(g_fit.base + (g_fit.count != 0 ? g_fit.bytes[g_fit.count - 1U] : 0U),
+                g_fit.why == protocol::memory_over_bar ? (std::size_t{mb} + 1U) << 20U : std::size_t{0});
+            std::snprintf(message.data(), message.size(),
+                g_fit.why == protocol::memory_over_bar ? "the memory bar is too low: %u MB at least"
+                    : g_fit.why == protocol::memory_not_asked
+                    ? "this game gives no memory once it runs: set %u MB aside for its next start"
+                    : "the game cannot spare the %u MB the generator needs",
+                static_cast<unsigned>((least + (1U << 20U) - 1U) >> 20U));
+            g_failure = message.data();
+        }
+    }
+    if (g_fit.lines == 0) {
+        return Fitted::none;
+    }
+    wanted = at_height(wanted, window, g_fit.lines);
+    return Fitted::ready;
+}
+
+} // namespace
+
 bool planned(const nvn::Window* const window) noexcept {
     if (g_abandoned.load(std::memory_order_relaxed)) {
         if (g_active) {
@@ -2835,7 +3194,8 @@ bool planned(const nvn::Window* const window) noexcept {
     if (textures < 3) {
         generated = 0;
         if (mode != GenerationMode::off) {
-            g_failure = "too few window textures";
+            g_failure = g_window_short ? "no memory for the window: raise the memory bar, save and restart the game"
+                                       : "too few window textures";
         }
     }
     if (generated == 0) {
@@ -2906,6 +3266,16 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.copy_width = std::max(wanted.copy_width, g_built.copy_width);
         wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
     }
+    if (wanted.generate && g_control.memory_mb != 0) {
+        if (fit_to_bar(wanted) != Fitted::ready) {
+            if (++g_frames % status_period == 0) {
+                publish(GenerationMode::off, wanted, false);
+            }
+            return false;
+        }
+    } else {
+        g_fit.valid = false;
+    }
     const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation;
     // A build that failed is not tried again for the same settings and the
     // same window: the game runs on without generation until the overlay
@@ -2946,7 +3316,9 @@ bool planned(const nvn::Window* const window) noexcept {
                 link::count(protocol::diag_heap_short);
                 note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                     g_map.textures[0].format));
-                g_failure = "not enough memory for generation: raise reserve_mb in the profile";
+                note_sizes(wanted, policy::Extent{g_map.textures[0].width, g_map.textures[0].height},
+                    g_map.textures[0].format, 0, game_heap::refused());
+                g_failure = "not enough memory for generation: move the overlay's memory bar";
                 g_build_failed_once = true;
                 if (++g_frames % status_period == 0) {
                     publish(GenerationMode::off, wanted, false);
