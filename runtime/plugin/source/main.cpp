@@ -77,6 +77,9 @@ constexpr std::uint32_t trace_report_period = 1800;
 
 std::array<char, lsfg::profile::max_text_size> g_profile_text{};
 lsfg::profile::Profile g_profile{};
+// The title's profile turns generation on: only then does the plugin do more
+// in the game than watch its window.
+bool g_generating{};
 bool g_reporting_enabled{};
 bool g_verbose_trace{};
 bool g_run_coexistence_probe{};
@@ -190,12 +193,16 @@ void install_hooks() {
     options.verbose_trace = g_verbose_trace;
     options.report_every = options.verbose_trace ? trace_report_period : 0;
 
-    // The memory for the game's nvdrv session, before nnMain initialises it.
-    const bool nv_armed = lsfg::plugin::nv_memory::arm();
-    lsfg::plugin::runtime_log::line("lsfg switch: nvdrv memory %s", nv_armed ? "armed" : "not armed");
-    // The game's channel opens, watched (Sparking Zero's video decoder).
-    const bool channel_armed = lsfg::plugin::nv_channel::arm();
-    lsfg::plugin::runtime_log::line("lsfg switch: channel watch %s", channel_armed ? "armed" : "not armed");
+    // Both are for the runtime's own GPU channel: a game without one keeps
+    // its driver calls as they are.
+    if (g_generating || g_reporting_enabled) {
+        // The memory for the game's nvdrv session, before nnMain initialises it.
+        const bool nv_armed = lsfg::plugin::nv_memory::arm();
+        lsfg::plugin::runtime_log::line("lsfg switch: nvdrv memory %s", nv_armed ? "armed" : "not armed");
+        // The game's channel opens, watched (Sparking Zero's video decoder).
+        const bool channel_armed = lsfg::plugin::nv_channel::arm();
+        lsfg::plugin::runtime_log::line("lsfg switch: channel watch %s", channel_armed ? "armed" : "not armed");
+    }
 
     const lsfg::ErrorCode result = lsfg::plugin::nvn::install(options);
     lsfg::plugin::report::on_install(result);
@@ -273,7 +280,10 @@ int main() {
     // taken from its own heap, ran it out ("not enough memory"), and the 7 MB
     // the attempts took stayed with the plugin. Turned on from the overlay,
     // generation asks for the profile to be saved and the game restarted.
+    // The rest of the plugin stays out of such a game too: no thread, no lock
+    // around its queues' calls, nothing on its driver's session or channels.
     const bool generating = profiled && control.enabled != 0;
+    g_generating = generating;
     lsfg::plugin::framegen::seed(control);
     lsfg::plugin::framegen::seed_started_off(!generating);
     lsfg::plugin::framegen::seed_window_textures(generating ? g_profile.presentation.window_textures
@@ -288,7 +298,9 @@ int main() {
     if (!lsfg::plugin::game_heap::can_map_while_running()) {
         lsfg::plugin::link::set(lsfg::protocol::diag_mapped_refused, lsfg::protocol::mapped_unavailable);
     }
-    register_exit();
+    if (generating) {
+        register_exit();
+    }
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {
@@ -347,8 +359,10 @@ int main() {
         SaltySDCore_printf("lsfg switch: %u shader cache files read into memory (%u KiB)\n", files,
             static_cast<unsigned>(lsfg::plugin::preload::bytes() >> 10));
     }
-    // The runtime's own log while the game runs, with SaltyNX's log.flag.
-    lsfg::plugin::runtime_log::enable(flag_present("sdmc:/SaltySD/flags/log.flag"));
+    // The runtime's own log while the game runs, with SaltyNX's log.flag. Its
+    // thread asks for a session of the process, which has one to itself (the
+    // game's to sm:): not in a game with nothing to log.
+    lsfg::plugin::runtime_log::enable(generating && flag_present("sdmc:/SaltySD/flags/log.flag"));
     lsfg::plugin::runtime_log::line("lsfg switch: runtime log for %016llX", static_cast<unsigned long long>(title_id));
 
     // NX-FPS starts after the plugins: map the shared memory now, while the
@@ -367,10 +381,14 @@ int main() {
     }
 
     // The runtime's deko3d device shares the game's nvdrv session.
-    const lsfg::plugin::nv_session::ArmResult capture = lsfg::plugin::nv_session::arm();
-    SaltySDCore_printf("lsfg switch: nvdrv capture %s value=0x%08x\n",
-        capture.armed ? "armed" : "unavailable",
-        static_cast<unsigned>(capture.value));
+    if (generating || g_reporting_enabled) {
+        const lsfg::plugin::nv_session::ArmResult capture = lsfg::plugin::nv_session::arm();
+        SaltySDCore_printf("lsfg switch: nvdrv capture %s value=0x%08x\n",
+            capture.armed ? "armed" : "unavailable",
+            static_cast<unsigned>(capture.value));
+    } else {
+        SaltySDCore_printf("lsfg switch: generation is off for this run, the game's window is only watched\n");
+    }
     g_run_coexistence_probe = g_reporting_enabled && flag_present(coexistence_flag);
 
     report_import_survey();

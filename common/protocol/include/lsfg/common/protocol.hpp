@@ -118,7 +118,8 @@ enum class UpscaleFilter : std::uint8_t {
 
 // Per console mode, so docking and undocking switch profiles on their own.
 struct alignas(4) UpscaleSettings {
-    UpscaleMode mode{UpscaleMode::automatic};
+    // Off until the player turns it on.
+    UpscaleMode mode{UpscaleMode::off};
     UpscaleFilter filter{UpscaleFilter::mako};
     std::uint8_t fp16{1};           // renut_mako_fp16
     // Mako and FSR 1: the steps of slanted edges, in a game that draws them

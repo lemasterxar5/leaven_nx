@@ -65,6 +65,10 @@ void on_crop(const nvn::Window* window, CropRect crop) noexcept;
 // The game's interval, applied whenever the runtime is not presenting.
 [[nodiscard]] bool on_interval(const nvn::Window* window, int interval) noexcept;
 
+// Whether generation was off when the game started: nothing is built for the
+// rest of the run, and the game is only watched.
+[[nodiscard]] bool started_off() noexcept;
+
 // Whether the next present of this window goes to the runtime.
 [[nodiscard]] bool planned(const nvn::Window* window) noexcept;
 [[nodiscard]] bool active() noexcept;
@@ -114,7 +118,8 @@ void drain() noexcept;
 // Whether the console is docked now.
 [[nodiscard]] bool docked() noexcept;
 
-// The queue lock every queue call takes.
+// The queue lock every queue call takes; none in a game that started with
+// generation off, where the runtime never uses the queue.
 void lock_queue() noexcept;
 
 // The runtime's GPU channel for the game's video decoder: from the

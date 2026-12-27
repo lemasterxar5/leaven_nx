@@ -15,6 +15,7 @@
 #include "observations.hpp"
 #include "report.hpp"
 
+#include <lsfg/common/policy.hpp>
 #include <lsfg/instrument/presentation.hpp>
 
 #include <switch.h>
@@ -684,6 +685,12 @@ const std::array<Binding, static_cast<std::size_t>(Fn::count)> g_bindings{
     Binding{"nvnDeviceInitialize", Fn::device_initialize, reinterpret_cast<void*>(&device_initialize)},
 };
 
+// Generation was off when the game started (and nobody asked for lsfg-nx's
+// reports): the plugin only watches the game's window for the overlay.
+[[nodiscard]] bool only_watching() noexcept {
+    return framegen::started_off() && !g_options.reporting_enabled;
+}
+
 template <typename T>
 void resolve(Device* const device, const char* const name, T& out) noexcept {
     void* const address = g_proc_address(device, name);
@@ -807,7 +814,7 @@ void* device_get_proc_address(Device* const device, const char* const name) noex
         if (std::strcmp(name, binding.name) != 0) {
             continue;
         }
-        if (address == nullptr) {
+        if (address == nullptr || (only_watching() && !policy::hooked_when_off(binding.name))) {
             return address;
         }
 
@@ -824,8 +831,11 @@ void* device_get_proc_address(Device* const device, const char* const name) noex
 }
 
 void* bootstrap_loader(const char* const name) noexcept {
-    // The game starts its graphics: its allocator runs by now.
-    game_heap::enable();
+    // The game starts its graphics: its allocator runs by now. Nothing of its
+    // memory for a plugin that builds nothing.
+    if (!only_watching()) {
+        game_heap::enable();
+    }
     void* const address = g_bootstrap(name);
     g_engaged.store(true, std::memory_order_release);
     link::count(lsfg::protocol::diag_bootstrap_calls);

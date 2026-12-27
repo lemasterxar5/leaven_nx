@@ -600,6 +600,9 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
+    require(control.upscale_docked.mode == lsfg::protocol::UpscaleMode::off
+            && control.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off,
+        "the upscaler is off by default, docked and handheld");
     require(control.upscale_docked.smooth_edges == 0 && control.upscale_handheld.smooth_edges == 0,
         "smooth edges are off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
@@ -661,10 +664,28 @@ void test_mapped_chunk() {
     }
 }
 
+// A game that started with generation off: only its window is watched.
+void test_hooked_when_off() {
+    using lsfg::policy::hooked_when_off;
+    for (const char* const watched : {"nvnDeviceInitialize", "nvnTextureInitialize", "nvnWindowBuilderSetTextures",
+             "nvnWindowInitialize", "nvnWindowSetCrop", "nvnQueuePresentTexture"}) {
+        require(hooked_when_off(watched), "the overlay is still told about the window");
+    }
+    // Everything a game waits in, or that shares the queue's lock with it.
+    for (const char* const own : {"nvnQueueFinish", "nvnQueueSubmitCommands", "nvnQueueFenceSync", "nvnQueueFlush",
+             "nvnSyncWait", "nvnWindowAcquireTexture", "nvnWindowFinalize", "nvnWindowSetPresentInterval",
+             "nvnWindowSetNumActiveTextures"}) {
+        require(!hooked_when_off(own), "the game's own waits stay its own");
+    }
+    require(!hooked_when_off("") && !hooked_when_off("nvnQueuePresentTextur")
+            && !hooked_when_off("nvnQueuePresentTexture2"), "whole names only");
+}
+
 } // namespace
 
 int main() {
     test_mapped_chunk();
+    test_hooked_when_off();
     test_refresh();
     test_availability();
     test_auto();

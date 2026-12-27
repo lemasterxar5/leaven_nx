@@ -462,6 +462,30 @@ private:
     return whole <= room ? whole : exact <= room ? exact : 0U;
 }
 
+// Whether the plugin keeps an NVN function hooked in a game that started with
+// generation off, where nothing is built for the rest of the run: only those
+// that tell the overlay about the game's window (its textures, its crop, its
+// presents). The rest stay the game's own. The plugin's hooks on them share a
+// lock with its copies, held while the GPU is waited for (nvnQueueFinish):
+// with nothing to copy, all it could do was make one of the game's threads
+// wait for another's.
+[[nodiscard]] constexpr bool hooked_when_off(const std::string_view function) noexcept {
+    constexpr std::array<std::string_view, 6> watched{
+        "nvnDeviceInitialize",
+        "nvnTextureInitialize",
+        "nvnWindowBuilderSetTextures",
+        "nvnWindowInitialize",
+        "nvnWindowSetCrop",
+        "nvnQueuePresentTexture",
+    };
+    for (const std::string_view name : watched) {
+        if (name == function) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Where the shader cache is read from, in order: the folder every port and
 // emulator shares (renut_lsfg_folder), then lsfg switch's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";

@@ -2556,6 +2556,10 @@ void seed_started_off(const bool off) noexcept {
     g_started_off = off;
 }
 
+bool started_off() noexcept {
+    return g_started_off;
+}
+
 bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
@@ -2658,7 +2662,10 @@ void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
     condvarInit(&g_idle);
     g_configured = procs.complete() && chain.acquire != nullptr && chain.present != nullptr && chain.submit != nullptr
         && chain.fence_sync != nullptr && chain.sync_wait != nullptr && chain.set_interval != nullptr
-        && chain.queue_flush != nullptr && chain.window_set_crop != nullptr && start_worker();
+        && chain.queue_flush != nullptr && chain.window_set_crop != nullptr
+        // Nothing to build in a game that started with generation off: no
+        // thread of the plugin's in it either.
+        && (g_started_off || start_worker());
     if (!g_configured) {
         g_failure = "the game's NVN lacks a function the present path needs";
     }
@@ -2676,7 +2683,7 @@ void configure(const NvnProcs& procs, const NvnChain& chain) noexcept {
                 missing |= 1U << index;
             }
         }
-        if (!g_thread_started) {
+        if (!g_thread_started && !g_started_off) {
             missing |= 1U << 30;
         }
         link::set(protocol::diag_missing_procs, missing);
@@ -3738,7 +3745,8 @@ void reclaim_channel() noexcept {
 }
 
 void lock_queue() noexcept {
-    if (mutexTryLock(&g_queue_lock)) {
+    // Nobody to keep out: only the game uses its queues in such a run.
+    if (g_started_off || mutexTryLock(&g_queue_lock)) {
         return;
     }
     const std::uint64_t asked = now_ns();
@@ -3747,7 +3755,9 @@ void lock_queue() noexcept {
 }
 
 void unlock_queue() noexcept {
-    mutexUnlock(&g_queue_lock);
+    if (!g_started_off) {
+        mutexUnlock(&g_queue_lock);
+    }
 }
 
 } // namespace lsfg::plugin::framegen

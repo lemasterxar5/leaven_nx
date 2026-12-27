@@ -16,8 +16,8 @@ quieres su limitador de FPS, instálalo aparte.
   Los refrescos confirmados se guardan por pantalla y luego se cambian al momento, también con un juego abierto. En
   OLED indica si sys-dock está instalado. El plugin nunca cambia el refresco por su cuenta.
 - **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con ajustes separados para dock y
-  portátil. **Da fallos de imagen en consola: déjalo en Off** (viene en Auto). El otro filtro, **FSR 1**, es el de AMD
-  en una sola pasada, sin probar aún en consola.
+  portátil. Viene en Off, y **en consola da fallos de imagen**. El otro filtro, **FSR 1**, es el de AMD en una sola
+  pasada, sin probar aún en consola.
 - **Smooth edges** (con Mako o FSR 1, apagado de fábrica): endereza los escalones de los bordes inclinados antes de
   escalar, para juegos sin antialiasing. En los que ya lo tienen no aporta nada. La pasada tarda más: entre un 12 y un
   41 % sobre Mako y entre un 29 y un 52 % sobre FSR 1, medido en PC con una GPU de la misma familia.
@@ -33,7 +33,8 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
    que tengas, también `SaltySD/exceptions.txt`.
 2. Compila el paquete (ver «Compilar») y copia el contenido de `build/switch-release/sd-package/` en la raíz de la
    microSD:
-   - `SaltySD/plugins/lsfg-switch.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas.
+   - `SaltySD/plugins/lsfg-switch.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas:
+     en los que no tienen un perfil activado solo mira la ventana del juego, para el overlay.
    - `SaltySD/plugins/lsfg-switch/profiles/`: perfiles.
    - `switch/.overlays/lsfg switch.ovl`: el overlay. Puede convivir con `FPSLocker.ovl`.
    - `switch/lsfg-switch/prepare.nro`: prepara los shaders.
@@ -50,8 +51,9 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
 
 1. Abre el juego. Si estaba abierto mientras preparabas los shaders, ciérralo antes: se leen al arrancar.
 2. En el overlay entra en **lsfg switch** → **Frame generation and Mako** y activa **Enabled in this game**.
-3. En **Upscaler, docked** y **Upscaler, handheld**, pon **Mode** en **Off**.
-4. Pulsa **Save as this game's profile**.
+3. Pulsa **Save as this game's profile** y reinicia el juego.
+
+El escalador viene apagado. Para probarlo, pon **Mode** en **Auto** en **Upscaler, docked** o **Upscaler, handheld**.
 
 Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Docked
 refresh** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
@@ -67,7 +69,7 @@ Por defecto: red Performance, flow 1/4, baja latencia y generador a un máximo d
 | Imagen rara | Pon los dos Upscaler en Off; **Emergency bypass** lo apaga todo al momento |
 | El juego no arranca | Borra `/SaltySD/plugins/lsfg-switch.elf` |
 
-El registro está en `/SaltySD/lsfg-switch.log`. Para 120 Hz en dock con una OLED hace falta
+El registro está en `/SaltySD/lsfg-switch.log` (solo de juegos con el perfil activado). Para 120 Hz en dock con una OLED hace falta
 [sys-dock](https://github.com/masagrator/sys-dock).
 
 ## Compatibilidad
