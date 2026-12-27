@@ -121,7 +121,10 @@ struct alignas(4) UpscaleSettings {
     UpscaleMode mode{UpscaleMode::automatic};
     UpscaleFilter filter{UpscaleFilter::mako};
     std::uint8_t fp16{1};           // renut_mako_fp16
-    std::uint8_t reserved0_{};
+    // Mako and FSR 1: the steps of slanted edges, in a game that draws them
+    // without antialiasing, straightened before the filter. Off by default:
+    // it changes the image, and the pass takes longer.
+    std::uint8_t smooth_edges{};
     std::uint16_t sharpness_milli{500};  // renut_mako_sharpness, 0-1000
     std::uint16_t flat_milli{0};         // renut_mako_flat, 0 disables the early exit
 };
@@ -246,6 +249,7 @@ enum StatusFlag : std::uint32_t {
     // bridge could not make its image (NVN lays it out in another way).
     status_scaled_output = 1U << 13U,
     status_scaled_refused = 1U << 14U,
+    status_smooth_edges = 1U << 15U,  // the upscaler straightens edges (asked for, and the sizes fit its tile)
 };
 
 // Written by the runtime, read by the overlay.

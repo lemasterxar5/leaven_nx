@@ -174,6 +174,7 @@ filter_docked = bilinear
 sharpness_docked = 250
 flat_docked = 40
 fp16_docked = false
+edges_docked = true
 handheld = off
 )";
     lsfg::profile::Profile profile;
@@ -197,6 +198,8 @@ handheld = off
     require(settings.upscale_docked.filter == lsfg::protocol::UpscaleFilter::bilinear, "docked filter");
     require(settings.upscale_docked.sharpness_milli == 250 && settings.upscale_docked.flat_milli == 40, "docked Mako");
     require(settings.upscale_docked.fp16 == 0, "docked precision");
+    require(settings.upscale_docked.smooth_edges == 1 && settings.upscale_handheld.smooth_edges == 0,
+        "smooth edges, docked only");
     require(settings.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off, "handheld upscale");
     require(profile.presentation.window_textures == 4, "window textures");
     require(profile.presentation.reserve_mb == 34, "reserved memory");

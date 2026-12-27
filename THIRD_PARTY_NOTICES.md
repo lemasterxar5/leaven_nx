@@ -32,6 +32,7 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 | Cemu-nx | NaGaa95 | GPL | Trabajo de origen del que parte el port de renut. |
 | blacklight_reswitch | lemasterxar5 | GPL | El modo de baja latencia (el limitador retiene los reales a la base). |
 | [MAKO](https://github.com/eugeniosegala/MAKO) | eugeniosegala | GPL-3.0-or-later | El escalador espacial (`shaders/mako/`). |
+| [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (`ffx_fsr1.h`) | Advanced Micro Devices | MIT (aviso abajo) | EASU y RCAS, portados a una sola pasada (`shaders/fsr/fsr1.comp`). |
 | [FPSLocker](https://github.com/masagrator/FPSLocker) | masagrator | GPL-2.0, con permiso | El método del desbloqueo de refresco en dock (ya no se incluye su código). |
 | [SaltyNX](https://github.com/masagrator/SaltyNX) (`eb78f4b`) | masagrator (fork de SaltySD, shinyquagsire23) | sin archivo de licencia, con permiso | El cargador de plugins y NX-FPS. |
 | [libultrahand](https://github.com/ppkantorski/libultrahand) (`v2.5.3`), con libtesla | ppkantorski; WerWolv | GPL-2.0 | La interfaz del overlay. |
@@ -39,6 +40,25 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 | [uam](https://github.com/PalindromicBreadLoaf/uam) | fincs (y Mesa) | Zlib / MIT | Compilador de shaders a DKSH, con el parche 19 (FP16) de renut. |
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | Khronos Group | Apache-2.0 | Traducción de los shaders de Lossless Scaling. |
 | libnx, devkitA64 | switchbrew, devkitPro | ISC / varios | Toolchain y librería del sistema. |
+
+## AMD FidelityFX Super Resolution 1.0 (MIT)
+
+El plugin incluye compilado `shaders/fsr/fsr1.comp`, que lleva código de `ffx_fsr1.h`:
+
+> Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files(the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and / or sell copies of the Software, and to
+> permit persons to whom the Software is furnished to do so, subject to the following conditions :
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Lossless Scaling
 

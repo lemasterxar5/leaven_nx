@@ -16,8 +16,11 @@ quieres su limitador de FPS, instálalo aparte.
   Los refrescos confirmados se guardan por pantalla y luego se cambian al momento, también con un juego abierto. En
   OLED indica si sys-dock está instalado. El plugin nunca cambia el refresco por su cuenta.
 - **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con ajustes separados para dock y
-  portátil. **Da fallos de imagen en consola: déjalo en Off** (viene en Auto). El filtro FSR1 aún no está hecho y usa
-  bilineal.
+  portátil. **Da fallos de imagen en consola: déjalo en Off** (viene en Auto). El otro filtro, **FSR 1**, es el de AMD
+  en una sola pasada, sin probar aún en consola.
+- **Smooth edges** (con Mako o FSR 1, apagado de fábrica): endereza los escalones de los bordes inclinados antes de
+  escalar, para juegos sin antialiasing. En los que ya lo tienen no aporta nada. La pasada tarda más: entre un 12 y un
+  41 % sobre Mako y entre un 29 y un 52 % sobre FSR 1, medido en PC con una GPU de la misma familia.
 - **Optimizaciones de renut**, cada una con su opción (ver `docs/optimizations.md`), y su comprobación A/B byte a byte
   desde el overlay.
 - **Perfiles por juego** en `SaltySD/plugins/lsfg-switch/profiles/<TID>/profile.ini`; el overlay los guarda.

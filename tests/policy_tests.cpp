@@ -600,6 +600,8 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
+    require(control.upscale_docked.smooth_edges == 0 && control.upscale_handheld.smooth_edges == 0,
+        "smooth edges are off by default");
     require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
 
     control.mode = GenerationMode::automatic;

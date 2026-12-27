@@ -38,10 +38,34 @@ function(lsfg_runtime_shader name stage source)
     set(_runtime_shader_libraries ${_runtime_shader_libraries} lsfg_${name}_shader PARENT_SCOPE)
 endfunction()
 
+# A shader whose //@include lines and defines (the names after its source) are
+# put in first: uam has neither.
+function(lsfg_expanded_shader name source)
+    set(_script "${PROJECT_SOURCE_DIR}/cmake/LsfgShaderExpand.cmake")
+    set(_expanded "${CMAKE_CURRENT_BINARY_DIR}/${name}.comp")
+    string(JOIN " " _defines ${ARGN})
+    add_custom_command(
+        OUTPUT "${_expanded}"
+        COMMAND "${CMAKE_COMMAND}" "-DIN=${source}" "-DOUT=${_expanded}" "-DDEFINES=${_defines}" -P "${_script}"
+        DEPENDS
+            "${source}"
+            "${PROJECT_SOURCE_DIR}/shaders/upscale/common.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.glsl"
+            "${_script}"
+        COMMENT "Expanding ${name}"
+        VERBATIM
+    )
+    lsfg_runtime_shader(${name} comp "${_expanded}")
+    set(_runtime_shader_libraries ${_runtime_shader_libraries} PARENT_SCOPE)
+endfunction()
+
 lsfg_runtime_shader(present_vert vert "${PROJECT_SOURCE_DIR}/shaders/present/present.vert")
 lsfg_runtime_shader(present_frag frag "${PROJECT_SOURCE_DIR}/shaders/present/present.frag")
 lsfg_runtime_shader(mako_fast comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fast.comp")
 lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
+lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/mako/mako_edges.comp")
+lsfg_expanded_shader(fsr1 "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp")
+lsfg_expanded_shader(fsr1_edges "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp" LSFG_EDGES)
 set(_have_mako_fp16 0)
 if(LSFG_UAM_H2OP_TOOL)
     lsfg_runtime_shader(mako_fp16 comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fp16.comp" "${LSFG_UAM_H2OP_TOOL}")

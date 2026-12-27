@@ -154,6 +154,7 @@ struct Frame {
     std::uint32_t optimizations{};
     protocol::UpscaleFilter filter{protocol::UpscaleFilter::mako};
     bool fp16{};
+    bool edges{};
     float sharpness{};
     float flat{};
     std::uint32_t max_generation_us{};
@@ -1417,8 +1418,8 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         // invalidated every descriptor cache), and its parameters pushed only
         // when they changed. With the generator, the real frame's output is
         // the second image every store goes to.
-        g_gpu.upscale(commands, frame.filter, frame.fp16, *real, real_crop, width, height, *mako, width, height,
-            frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output, store == MakoStore::bgr);
+        g_gpu.upscale(commands, frame.filter, frame.fp16, frame.edges, *real, real_crop, width, height, *mako, width,
+            height, frame.sharpness, frame.flat, mako_alone ? nullptr : mako_output, store == MakoStore::bgr);
         // Into the generator's input, its begin() barrier follows at once
         // (a full one, images invalidated): two drains of the GPU were one.
         if (!into_input || mako_check) {
@@ -2444,7 +2445,11 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.check_failures = g_check_failures.load(std::memory_order_relaxed);
     status.history_valid = g_history_valid.load() ? 1 : 0;
     status.active_mode = mode;
-    status.upscale_filter = (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).filter;
+    const protocol::UpscaleSettings& upscaler = g_docked ? g_control.upscale_docked : g_control.upscale_handheld;
+    status.upscale_filter = upscaler.filter;
+    const bool smooth_edges = upscale && upscaler.smooth_edges != 0
+        && Gpu::smooths_edges(upscaler.filter, static_cast<std::uint32_t>(g_game_crop.width),
+            static_cast<std::uint32_t>(g_game_crop.height), g_bridge.width(), g_bridge.height());
     // The way Mako's store takes with this window, and how its check went.
     const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
     const DirectCheck checked
@@ -2463,10 +2468,11 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         | (g_scaled_refused ? protocol::status_scaled_refused : 0U)
         | (lsfg_checked == DirectCheck::same ? protocol::status_lsfg_checked : 0U)
         | (lsfg_checked == DirectCheck::differs ? protocol::status_lsfg_check_failed : 0U)
-        | (upscale && status.upscale_filter == protocol::UpscaleFilter::mako
-                  && (g_docked ? g_control.upscale_docked : g_control.upscale_handheld).fp16 != 0 && g_gpu.fp16_available()
+        | (upscale && upscaler.filter == protocol::UpscaleFilter::mako && upscaler.fp16 != 0 && !smooth_edges
+                  && g_gpu.fp16_available()
               ? protocol::status_mako_fp16
               : 0U)
+        | (smooth_edges ? protocol::status_smooth_edges : 0U)
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
         | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
@@ -3326,6 +3332,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.optimizations = g_control.optimizations;
     frame.filter = settings.filter;
     frame.fp16 = settings.fp16 != 0;
+    frame.edges = settings.smooth_edges != 0;
     frame.sharpness = milli(settings.sharpness_milli);
     frame.flat = milli(settings.flat_milli);
     frame.max_generation_us = g_control.max_generation_time_us;

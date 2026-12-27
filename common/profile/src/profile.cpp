@@ -467,6 +467,9 @@ template <typename Number>
     if (name == "fp16") {
         return set_flag(value, settings.fp16);
     }
+    if (name == "edges") {
+        return set_flag(value, settings.smooth_edges);
+    }
     return ErrorCode::ok;
 }
 
@@ -556,6 +559,7 @@ std::size_t write_settings(const protocol::ControlBlock& settings, char* const o
         writer.line(join("sharpness"), value.sharpness_milli);
         writer.line(join("flat"), value.flat_milli);
         writer.line(join("fp16"), flag(value.fp16));
+        writer.line(join("edges"), flag(value.smooth_edges));
     };
     upscale("_docked", settings.upscale_docked);
     upscale("_handheld", settings.upscale_handheld);

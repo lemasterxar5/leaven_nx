@@ -112,14 +112,20 @@ public:
     void tables_replaced() noexcept {
         tables_ = Tables::other;
     }
-    // Mako, FP16 Mako or bilinear from src's crop into the whole of dst (an
-    // RGBA8 load/store image), and into also as well when given (another
-    // RGBA8 image of dst's size: the real frame's output), its channels in
-    // B, G, R order with also_bgr (the RGBA8 view of a BGRX8 or BGRA8 one).
-    void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, const DkImage& src, Rect crop,
-        std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
+    // Mako, FP16 Mako, FSR 1 or bilinear from src's crop into the whole of
+    // dst (an RGBA8 load/store image), and into also as well when given
+    // (another RGBA8 image of dst's size: the real frame's output), its
+    // channels in B, G, R order with also_bgr (the RGBA8 view of a BGRX8 or
+    // BGRA8 one). edges: straightened first, where smooths_edges says so.
+    void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, bool edges, const DkImage& src,
+        Rect crop, std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
         std::uint32_t dst_height, float sharpness, float flat, const DkImage* also = nullptr,
         bool also_bgr = false) noexcept;
+    // Whether a pass asked to straighten edges does: Mako and FSR 1 have a
+    // form for it, and the sizes have to fit its tile (they do up to 2048 a
+    // side). It is FP32: it goes before fp16.
+    [[nodiscard]] static bool smooths_edges(protocol::UpscaleFilter filter, std::uint32_t crop_width,
+        std::uint32_t crop_height, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
 
     // A GPU timestamp into report slot index (renut_lsfg_profile).
     void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;
@@ -164,7 +170,10 @@ private:
     DkShader present_vertex_{};
     DkShader present_fragment_{};
     DkShader mako_{};
+    DkShader mako_edges_{};
     DkShader mako_fp16_{};
+    DkShader fsr1_{};
+    DkShader fsr1_edges_{};
     DkShader bilinear_{};
     bool fp16_valid_{};
 

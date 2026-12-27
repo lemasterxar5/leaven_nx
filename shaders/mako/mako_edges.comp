@@ -1,0 +1,149 @@
+// Copyright 2026 lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), eugeniosegala (MAKO)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// MAKO's filter (mako_fast.comp: the same arithmetic, see there) with the
+// steps of slanted edges straightened first (upscale/edges.glsl). A pixel
+// no step moves gets the image mako_fast.comp gives it.
+//
+// mako_fast.comp stays as it is, for the option off: this one loads its tile
+// with gathers, wider and without the alpha, and a warp with a pixel to move
+// works out its taps by pixel instead of by column and row.
+//
+// The comments that start with an at sign are filled in by the build
+// (cmake/LsfgShaderExpand.cmake).
+
+#version 460
+#extension GL_ARB_shader_group_vote : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+//@include "../upscale/common.glsl"
+//@include "../upscale/edges.glsl"
+
+// Columns at [l.x], rows at [8 + l.y].
+shared vec4 line_weights[16];  // the cubic weights: -1, the middle two summed, +2; the middle tap's mix
+shared vec4 line_taps[16];     // the taps at -1, the middle and +2 (texture coordinates); the fraction
+shared int line_offset[16];    // the base texel's place in the tile (rows: times the tile's side)
+
+// makoCubicWeights of mako_fast.comp, folded for the eight taps.
+vec4 folded_weights(float f)
+{
+    const float t = 0.8;
+    float f2 = f * f;
+    float f3 = f2 * f;
+    float w1 = 1.0 + (t - 3.0) * f2 + (2.0 - t) * f3;
+    float w2 = t * f + (3.0 - 2.0 * t) * f2 + (t - 2.0) * f3;
+    float inner = w1 + w2;
+    return vec4(t * (-f + 2.0 * f2 - f3), inner, t * (-f2 + f3), w2 / inner);
+}
+
+void main()
+{
+    ivec2 l = ivec2(gl_LocalInvocationID.xy);
+    ivec2 gid = ivec2(gl_WorkGroupID.xy);
+    load_tile(l, gid);
+    if (l.y < 2) {
+        int axis = l.y;
+        vec4 s = p.axis_scale[axis];
+        vec4 t = p.axis_taps[axis];
+        float uv = (float(gid[axis] * 8 + l.x) + 0.5) * s.x;
+        float pos = uv * s.y - 0.5;
+        // Never outside of what the tile holds, whatever the rounding: the
+        // fraction is taken from the texel used.
+        int a = clamp(int(floor(pos)) - inner_first[axis], 0, inner_count[axis] - 2);
+        float b = float(inner_first[axis] + a);
+        float f = pos - b;
+        vec4 w = folded_weights(f);
+        int line = axis * 8 + l.x;
+        line_weights[line] = w;
+        line_taps[line] = vec4(clamp(b + t.z, t.x, t.y) * s.w,
+                               clamp((b + w.w) + t.x, t.x, t.y) * s.w,
+                               clamp(b + t.w, t.x, t.y) * s.w,
+                               f);
+        line_offset[line] = axis == 0 ? a + reach : (a + reach) * tile;
+    }
+    barrier();
+
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
+        return;
+    }
+
+    vec4 cx = line_taps[l.x];
+    vec4 ry = line_taps[8 + l.y];
+    vec4 cw = line_weights[l.x];
+    vec4 rw = line_weights[8 + l.y];
+    int at = line_offset[l.x] + line_offset[8 + l.y];
+
+    vec2 f = vec2(cx.w, ry.w);
+    ivec2 next = ivec2(f.x >= 0.5 ? 1 : 0, f.y >= 0.5 ? 1 : 0);
+    vec2 move = edge_move(f - vec2(next), at + next.y * tile + next.x);
+    // One path for the whole warp: a pixel that does not move gets the same
+    // values from here.
+    if (anyInvocationARB(move.x != 0.0 || move.y != 0.0)) {
+        f += move;
+        vec2 whole = floor(f);
+        f -= whole;
+        vec2 b = vec2(tile_first + ivec2(at & (tile - 1), at / tile)) + whole;
+        at += int(whole.y) * tile + int(whole.x);
+        cw = folded_weights(f.x);
+        rw = folded_weights(f.y);
+        cx = vec4(clamp(vec3(b.x) + vec3(p.edge_lo.x, cw.w + p.tap_lo.x, p.edge_hi.x), p.tap_lo.x, p.tap_hi.x) * p.tex_inv.x, f.x);
+        ry = vec4(clamp(vec3(b.y) + vec3(p.edge_lo.y, rw.w + p.tap_lo.y, p.edge_hi.y), p.tap_lo.y, p.tap_hi.y) * p.tex_inv.y, f.y);
+    }
+
+    vec3 t00 = vec3(tile_r[at], tile_g[at], tile_b[at]);
+    vec3 t10 = vec3(tile_r[at + 1], tile_g[at + 1], tile_b[at + 1]);
+    vec3 t01 = vec3(tile_r[at + tile], tile_g[at + tile], tile_b[at + tile]);
+    vec3 t11 = vec3(tile_r[at + tile + 1], tile_g[at + tile + 1], tile_b[at + tile + 1]);
+    vec3 lmin = min(min(t00, t10), min(t01, t11));
+    vec3 lmax = max(max(t00, t10), max(t01, t11));
+    if (all(equal(lmin, lmax))) {
+        put(o, vec4(t00, textureLod(src, vec2(cx.y, ry.y), 0.0).a));
+        return;
+    }
+    if (p.flat_threshold > 0.0) {
+        vec3 range = lmax - lmin;
+        if (max(max(range.r, range.g), range.b) < p.flat_threshold) {
+            put(o, vec4(mix(mix(t00, t10, cx.w), mix(t01, t11, cx.w), ry.w), textureLod(src, vec2(cx.y, ry.y), 0.0).a));
+            return;
+        }
+    }
+
+    // The alpha comes with a tap: nothing shows it, and it is one value over
+    // the whole of a finished frame.
+    vec4 above = textureLod(src, vec2(cx.y, ry.x), 0.0);
+    vec3 rec = mix(mix(t00, t10, cw.w), mix(t01, t11, cw.w), rw.w) * (cw.y * rw.y);
+    rec += textureLod(src, vec2(cx.x, ry.x), 0.0).rgb * (cw.x * rw.x);
+    rec += above.rgb * (cw.y * rw.x);
+    rec += textureLod(src, vec2(cx.z, ry.x), 0.0).rgb * (cw.z * rw.x);
+    rec += textureLod(src, vec2(cx.x, ry.y), 0.0).rgb * (cw.x * rw.y);
+    rec += textureLod(src, vec2(cx.z, ry.y), 0.0).rgb * (cw.z * rw.y);
+    rec += textureLod(src, vec2(cx.x, ry.z), 0.0).rgb * (cw.x * rw.z);
+    rec += textureLod(src, vec2(cx.y, ry.z), 0.0).rgb * (cw.y * rw.z);
+    rec += textureLod(src, vec2(cx.z, ry.z), 0.0).rgb * (cw.z * rw.z);
+    rec = clamp(rec, lmin, lmax);
+
+    float l00 = tile_luma[at];
+    float l10 = tile_luma[at + 1];
+    float l01 = tile_luma[at + tile];
+    float l11 = tile_luma[at + tile + 1];
+    float contrast = max(max(l00, l10), max(l01, l11)) - min(min(l00, l10), min(l01, l11));
+    float ringingRisk = smoothstep(0.06, 0.30, contrast);
+    vec3 localAverage = 0.25 * (t00 + t10 + t01 + t11);
+    float horizontalEdge = abs(l10 - l00) + abs(l11 - l01);
+    float verticalEdge = abs(l01 - l00) + abs(l11 - l10);
+    float confidence = abs(horizontalEdge - verticalEdge) / (horizontalEdge + verticalEdge + 0.0001);
+    vec3 baseColor = rec;
+    float gain = p.sharpen * mix(0.18, 0.32, confidence);
+    if (ringingRisk > 0.0) {
+        vec3 bilinear = mix(mix(t00, t10, cx.w), mix(t01, t11, cx.w), ry.w);
+        baseColor = mix(rec, bilinear, ringingRisk * 0.22);
+        gain = gain * mix(1.0, 0.55, ringingRisk);
+    }
+    vec3 sharpened = baseColor + (baseColor - localAverage) * gain;
+    float envelope = 3.0 * (0.02 + contrast * 0.08);
+    sharpened = clamp(sharpened, lmin - envelope, lmax + envelope);
+    put(o, vec4(max(sharpened, 0.0), above.a));
+}

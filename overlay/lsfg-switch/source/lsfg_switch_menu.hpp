@@ -583,6 +583,8 @@ public:
                 settings.flat_milli = next_of(settings.flat_milli, flats);
             }));
         list->addItem(toggle_item("FP16 (packed halves)", settings.fp16));
+        // For games without antialiasing: straightened before either filter.
+        list->addItem(toggle_item("Smooth edges (Mako, FSR 1)", settings.smooth_edges));
         frame->setContent(list);
         return frame;
     }
@@ -812,7 +814,9 @@ public:
             const std::uint32_t list_us = average(protocol::diag_gpu_list_avg_us, 0U);
             std::snprintf(status_[3], sizeof(status_[3]), "%s%s from %ux%u, %u.%02u ms, all %u.%02u ms%s",
                 std::string(protocol::filter_name(status.upscale_filter)).c_str(),
-                (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : "",
+                (status.flags & protocol::status_smooth_edges) != 0 ? " edges"
+                : (status.flags & protocol::status_mako_fp16) != 0  ? " FP16"
+                                                                    : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 mako_us / 1000U, (mako_us % 1000U) / 10U, list_us / 1000U, (list_us % 1000U) / 10U,
                 (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
@@ -951,10 +955,11 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             const bool active = (status.flags & protocol::status_upscale_active) != 0;
             const std::string filter(protocol::filter_name(status.upscale_filter));
             std::fprintf(file,
-                "upscaler: %s, %s%s from %ux%u to %ux%u, last pass %u us (shown while active), real frame's output %s;"
+                "upscaler: %s, %s%s%s from %ux%u to %ux%u, last pass %u us (shown while active), real frame's output %s;"
                 " Mako's own store against the copy: %s\n",
                 active ? "active" : "not active", filter.c_str(),
                 (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : " FP32",
+                (status.flags & protocol::status_smooth_edges) != 0 ? ", smooth edges," : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
                 static_cast<unsigned>(status.upscale_time_us),
@@ -1201,9 +1206,10 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             control.low_latency != 0 ? "on" : "off", static_cast<unsigned long long>(control.sequence));
         const auto upscaler = [file](const char* const where, const protocol::UpscaleSettings& settings) {
             const std::string filter(protocol::filter_name(settings.filter));
-            std::fprintf(file, "upscaler %s: %s, %s, FP16 %s, sharpness %u, flat %u\n", where,
+            std::fprintf(file, "upscaler %s: %s, %s, FP16 %s, smooth edges %s, sharpness %u, flat %u\n", where,
                 upscale_mode_name(settings.mode), filter.c_str(), settings.fp16 != 0 ? "asked" : "off",
-                static_cast<unsigned>(settings.sharpness_milli), static_cast<unsigned>(settings.flat_milli));
+                settings.smooth_edges != 0 ? "on" : "off", static_cast<unsigned>(settings.sharpness_milli),
+                static_cast<unsigned>(settings.flat_milli));
         };
         upscaler("docked", control.upscale_docked);
         upscaler("handheld", control.upscale_handheld);

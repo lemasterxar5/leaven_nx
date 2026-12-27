@@ -6,6 +6,9 @@
 #include "mako_params.hpp"
 
 #include <bilinear_dksh.h>
+#include <fsr1_dksh.h>
+#include <fsr1_edges_dksh.h>
+#include <mako_edges_dksh.h>
 #include <mako_fast_dksh.h>
 #include <present_frag_dksh.h>
 #include <present_vert_dksh.h>
@@ -33,8 +36,9 @@ constexpr std::uint32_t uniform_regions = 2;
 constexpr std::uint32_t table_offset = uniform_size * uniform_regions;
 constexpr std::uint32_t table_size = sizeof(mako::GroupTable);
 
-// std140, as the MakoParams of mako_fast.comp, mako_fp16.comp and
-// bilinear.comp (the last two read the first members and both).
+// std140, as the MakoParams of mako_fast.comp, mako_edges.comp, fsr1.comp,
+// mako_fp16.comp and bilinear.comp (the last three read the first members
+// and both).
 using UpscaleParams = mako::Params;
 static_assert(sizeof(UpscaleParams) <= uniform_size);
 static_assert(sizeof(UpscaleParams) <= 256, "Gpu::Pushed holds it");
@@ -148,10 +152,13 @@ ErrorCode Gpu::create() noexcept {
         return ErrorCode::out_of_memory;
     }
 
-    std::array<Program, 5> programs{{
+    std::array<Program, 8> programs{{
         {present_vert_dksh, present_vert_dksh_size, &present_vertex_},
         {present_frag_dksh, present_frag_dksh_size, &present_fragment_},
         {mako_fast_dksh, mako_fast_dksh_size, &mako_},
+        {mako_edges_dksh, mako_edges_dksh_size, &mako_edges_},
+        {fsr1_dksh, fsr1_dksh_size, &fsr1_},
+        {fsr1_edges_dksh, fsr1_edges_dksh_size, &fsr1_edges_},
         {bilinear_dksh, bilinear_dksh_size, &bilinear_},
 #if LSFG_HAVE_MAKO_FP16
         {mako_fp16_dksh, mako_fp16_dksh_size, &mako_fp16_},
@@ -373,10 +380,16 @@ void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const 
     dkCmdBufDraw(commands, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
 
-void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const DkImage& src,
-    const Rect crop, const std::uint32_t src_width, const std::uint32_t src_height, const DkImage& dst,
-    const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness, const float flat,
-    const DkImage* const also, const bool also_bgr) noexcept {
+bool Gpu::smooths_edges(const protocol::UpscaleFilter filter, const std::uint32_t crop_width,
+    const std::uint32_t crop_height, const std::uint32_t dst_width, const std::uint32_t dst_height) noexcept {
+    return filter != protocol::UpscaleFilter::bilinear
+        && mako::edges_fit(crop_width, crop_height, dst_width, dst_height);
+}
+
+void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const bool edges,
+    const DkImage& src, const Rect crop, const std::uint32_t src_width, const std::uint32_t src_height,
+    const DkImage& dst, const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness,
+    const float flat, const DkImage* const also, const bool also_bgr) noexcept {
     const std::uint32_t source_descriptor = next_descriptor();
     const std::uint32_t target_descriptor = next_descriptor();
     // Without a second image the shaders never store into binding 1: it
@@ -396,19 +409,22 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     }
     bind_tables(commands);
 
+    const bool smooth = edges && smooths_edges(filter, crop.width, crop.height, dst_width, dst_height);
     const DkShader* shader = &bilinear_;
     if (filter == protocol::UpscaleFilter::mako) {
-        shader = fp16 && fp16_valid_ ? &mako_fp16_ : &mako_;
+        shader = smooth ? &mako_edges_ : fp16 && fp16_valid_ ? &mako_fp16_ : &mako_;
+    } else if (filter == protocol::UpscaleFilter::fsr1) {
+        shader = smooth ? &fsr1_edges_ : &fsr1_;
     }
-    // FSR 1 is not ported yet: it takes the bilinear pass.
     dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
     const UpscaleParams params = mako::params(mako::Inputs{crop.x, crop.y, crop.width, crop.height, src_width,
         src_height, dst_width, dst_height, sharpness, flat, also == nullptr ? 0 : also_bgr ? 2 : 1});
     // Mako's own region: pushed again only when a value changed (the crop,
     // the sizes, the sliders); the buffer keeps it between frames. The group
     // table follows from those values alone: it goes with them, as many
-    // entries as the dispatch has group columns or rows (bilinear.comp reads
-    // neither the table nor what comes after both).
+    // entries as the dispatch has group columns or rows (bilinear.comp and
+    // fsr1.comp without edges read neither the table nor what comes after
+    // both).
     const DkGpuAddr region = uniforms_.gpu() + uniform_size;
     const DkGpuAddr groups = uniforms_.gpu() + table_offset;
     dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 0, region, uniform_size);

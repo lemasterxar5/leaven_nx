@@ -21,7 +21,13 @@
 //   - a pixel whose four texels are one colour stores that colour: the whole
 //     filter in single precision, in every order a compiler may take, rounds
 //     to the same 8-bit value for all 256 of them;
-//   - the shader sources carry MAKO's constants and the expected taps.
+//   - the straightened edges (shaders/upscale/edges.glsl, compiled here as
+//     C++): the tile holds every texel they and the filters after them read,
+//     and none from outside the crop; a stepped line comes out nearer to the
+//     true one, and corners, single texels, straight borders and edges the
+//     game smoothed stay where they are;
+//   - the shader sources carry MAKO's and FSR 1's constants and the expected
+//     taps.
 
 #include <algorithm>
 #include <array>
@@ -37,6 +43,35 @@
 #include <vector>
 
 #include "framegen/mako_params.hpp"
+#include "glsl.hpp"
+
+// The shader's own file. Its uniforms and shared memory are plain variables
+// here, and its literals double.
+namespace edges {
+using namespace glsl;
+struct {
+    vec2 src_origin;
+    vec2 tex_inv;
+    ivec2 origin;
+    ivec2 last;
+} p;
+sampler2D src;
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wdouble-promotion"
+#endif
+#define layout(...)
+#define uniform struct
+#define shared static
+#include "upscale/edges.glsl"
+#undef shared
+#undef uniform
+#undef layout
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+} // namespace edges
 
 namespace {
 
@@ -690,6 +725,335 @@ void test_one_colour_exact() {
     require(worst < 0.001F, "the one-colour filter stays within a thousandth of a step");
 }
 
+// A game's frame, one channel in all three, as a crop of a larger texture
+// whose other texels hold something else.
+struct Frame {
+    int width;
+    int height;
+    int x;
+    int y;
+    int texture_width;
+    int texture_height;
+    std::vector<glsl::vec3> texels;
+
+    template<typename Paint>
+    Frame(const int w, const int h, const int ox, const int oy, Paint&& paint)
+        : width(w), height(h), x(ox), y(oy), texture_width(w + 2 * ox), texture_height(h + 2 * oy),
+          texels(static_cast<std::size_t>(texture_width) * static_cast<std::size_t>(texture_height),
+              glsl::vec3{7.0F, 7.0F, 7.0F}) {
+        for (int row = 0; row < h; ++row) {
+            for (int column = 0; column < w; ++column) {
+                const auto v = static_cast<float>(paint(column, row));
+                texels[static_cast<std::size_t>((row + oy) * texture_width + column + ox)] = {v, v, v};
+            }
+        }
+    }
+    [[nodiscard]] float at(const int column, const int row) const {
+        return texels[static_cast<std::size_t>((std::clamp(row, 0, height - 1) + y) * texture_width
+                          + std::clamp(column, 0, width - 1) + x)].g;
+    }
+};
+
+// Where each pixel of the output reads the frame, in texels from the centre
+// of the crop's first one, before and after edge_move: the two main()s'
+// lines around it. A texel of the tile that is not loaded holds any value,
+// another for every seed.
+struct Positions {
+    int width;
+    int height;
+    std::vector<glsl::vec2> at;
+    std::vector<glsl::vec2> move;
+    bool tile_right = true;     // each loaded texel is the crop's, clamped
+    bool within = true;         // nothing past the tile was asked for
+    bool filter_right = true;   // EASU's twelve and Mako's four are the crop's
+};
+
+Positions positions(const Frame& frame, const int width, const int height, const unsigned seed) {
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> any(0.0F, 1.0F);
+    const mako::Params params = mako::params(mako::Inputs{static_cast<std::uint32_t>(frame.x),
+        static_cast<std::uint32_t>(frame.y), static_cast<std::uint32_t>(frame.width),
+        static_cast<std::uint32_t>(frame.height), static_cast<std::uint32_t>(frame.texture_width),
+        static_cast<std::uint32_t>(frame.texture_height), static_cast<std::uint32_t>(width),
+        static_cast<std::uint32_t>(height), 0.5F, 0.0F, 0});
+    const mako::GroupTable table = mako::groups(params);
+    for (std::size_t line = 0; line < table.size(); ++line) {
+        edges::g.group[line] = {table[line].column_base, table[line].column_span, table[line].row_base, table[line].row_span};
+    }
+    edges::p.src_origin = {params.src_origin[0], params.src_origin[1]};
+    edges::p.tex_inv = {params.tex_inv[0], params.tex_inv[1]};
+    edges::p.origin = {params.origin[0], params.origin[1]};
+    edges::p.last = {params.last[0], params.last[1]};
+    edges::src = {frame.texture_width, frame.texture_height, frame.texels.data()};
+
+    const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    Positions result{width, height, std::vector<glsl::vec2>(pixels), std::vector<glsl::vec2>(pixels)};
+    constexpr int side = edges::tile;
+    for (int gy = 0; gy * 8 < height; ++gy) {
+        for (int gx = 0; gx * 8 < width; ++gx) {
+            for (float* const cells : {edges::tile_r, edges::tile_g, edges::tile_b, edges::tile_luma}) {
+                std::generate_n(cells, side * side, [&] { return any(rng); });
+            }
+            for (int l = 0; l < 64; ++l) {
+                edges::load_tile({l % 8, l / 8}, {gx, gy});
+            }
+            const glsl::ivec2 first = edges::tile_first;
+            const glsl::ivec2 inner = edges::inner_count;
+            const int reach = edges::reach;
+            result.within = result.within && reach >= 2 && inner.x + 2 * reach <= side && inner.y + 2 * reach <= side;
+            const auto loaded_right = [&](const int cx, const int cy) {
+                const float want = frame.at(first.x + cx, first.y + cy);
+                const auto cell = static_cast<std::size_t>(cy * side + cx);
+                return edges::tile_r[cell] == want && edges::tile_g[cell] == want && edges::tile_b[cell] == want
+                    && std::abs(edges::tile_luma[cell] - want) < 1e-6F;
+            };
+            for (int cy = 0; cy < inner.y + 2 * reach; ++cy) {
+                for (int cx = 0; cx < inner.x + 2 * reach; ++cx) {
+                    result.tile_right = result.tile_right && loaded_right(cx, cy);
+                }
+            }
+            for (int oy = gy * 8; oy < std::min(gy * 8 + 8, height); ++oy) {
+                for (int ox = gx * 8; ox < std::min(gx * 8 + 8, width); ++ox) {
+                    const float x = (static_cast<float>(ox) + 0.5F) * params.out_inv[0] * params.src_size[0] - 0.5F;
+                    const float y = (static_cast<float>(oy) + 0.5F) * params.out_inv[1] * params.src_size[1] - 0.5F;
+                    const int a = static_cast<int>(std::floor(x)) - edges::inner_first.x;
+                    const int b = static_cast<int>(std::floor(y)) - edges::inner_first.y;
+                    result.within = result.within && a >= 0 && a <= inner.x - 2 && b >= 0 && b <= inner.y - 2;
+                    float fx = x - static_cast<float>(edges::inner_first.x + a);
+                    float fy = y - static_cast<float>(edges::inner_first.y + b);
+                    const int nx = fx >= 0.5F ? 1 : 0;
+                    const int ny = fy >= 0.5F ? 1 : 0;
+                    const glsl::vec2 move = edges::edge_move({fx - static_cast<float>(nx), fy - static_cast<float>(ny)},
+                        (b + reach + ny) * side + a + reach + nx);
+                    const auto pixel = static_cast<std::size_t>(oy * width + ox);
+                    result.at[pixel] = {x, y};
+                    result.move[pixel] = move;
+                    result.within = result.within && std::abs(move.x) <= 0.5F && std::abs(move.y) <= 0.5F;
+                    // The texels the filter that follows takes from the tile.
+                    fx += move.x;
+                    fy += move.y;
+                    const int cx = a + reach + static_cast<int>(std::floor(fx));
+                    const int cy = b + reach + static_cast<int>(std::floor(fy));
+                    for (int dy = -1; dy <= 2; ++dy) {
+                        for (int dx = -1; dx <= 2; ++dx) {
+                            const bool corner = (dx == -1 || dx == 2) && (dy == -1 || dy == 2);
+                            const bool in = cx + dx >= 0 && cy + dy >= 0 && cx + dx < side && cy + dy < side;
+                            result.filter_right = result.filter_right && (corner || (in && loaded_right(cx + dx, cy + dy)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
+
+// The frame at a position, bilinear: the simplest filter there is after the
+// move, so what the tests see is the move.
+double sampled(const Frame& frame, const double x, const double y) {
+    const int bx = static_cast<int>(std::floor(x));
+    const int by = static_cast<int>(std::floor(y));
+    const double fx = x - bx;
+    const double fy = y - by;
+    return (frame.at(bx, by) * (1.0 - fx) + frame.at(bx + 1, by) * fx) * (1.0 - fy)
+        + (frame.at(bx, by + 1) * (1.0 - fx) + frame.at(bx + 1, by + 1) * fx) * fy;
+}
+
+void test_edges_tile() {
+    // Straight and slanted shapes and single texels, over every scale the
+    // form takes, in a crop with something else around it.
+    std::mt19937 rng(20261226);
+    std::uniform_int_distribution<int> any(0, 1 << 20);
+    struct Scale {
+        int width;
+        int height;
+        int out_width;
+        int out_height;
+    };
+    std::size_t moved = 0;
+    for (const Scale scale : {Scale{160, 90, 240, 135}, Scale{200, 113, 240, 135}, Scale{240, 135, 240, 135},
+             Scale{120, 68, 240, 135}, Scale{80, 45, 240, 135}, Scale{224, 126, 160, 90}, Scale{171, 96, 240, 135},
+             Scale{160, 135, 240, 135}, Scale{7, 5, 21, 40}}) {
+        const std::string name = std::to_string(scale.width) + "x" + std::to_string(scale.height) + " to "
+            + std::to_string(scale.out_width) + "x" + std::to_string(scale.out_height);
+        require(mako::edges_fit(static_cast<std::uint32_t>(scale.width), static_cast<std::uint32_t>(scale.height),
+                    static_cast<std::uint32_t>(scale.out_width), static_cast<std::uint32_t>(scale.out_height)),
+            name + ": the sizes fit");
+        std::array<std::array<double, 3>, 12> lines{};
+        for (auto& line : lines) {
+            const double angle = any(rng) * 6.283185307 / (1 << 20);
+            line = {std::cos(angle), std::sin(angle),
+                std::cos(angle) * (any(rng) % scale.width) + std::sin(angle) * (any(rng) % scale.height)};
+        }
+        const Frame frame(scale.width, scale.height, 5, 3, [&](const int x, const int y) {
+            int sides = 0;
+            for (const auto& line : lines) {
+                sides += line[0] * x + line[1] * y > line[2] ? 1 : 0;
+            }
+            return any(rng) % 40 == 0 ? 0.5 : (sides % 3) * 0.45;
+        });
+        const Positions one = positions(frame, scale.out_width, scale.out_height, 1);
+        const Positions other = positions(frame, scale.out_width, scale.out_height, 2);
+        require(one.within, name + ": every texel asked for is in the tile, and no pixel moves over half a texel");
+        require(one.tile_right, name + ": the tile holds the crop's own texels, clamped at its border");
+        require(one.filter_right, name + ": and the ones the filter takes after the move");
+        // The same moves whatever the cells nothing was loaded into hold.
+        bool same = true;
+        for (std::size_t pixel = 0; pixel < one.move.size(); ++pixel) {
+            same = same && one.move[pixel].x == other.move[pixel].x && one.move[pixel].y == other.move[pixel].y;
+            moved += one.move[pixel].x != 0.0F || one.move[pixel].y != 0.0F ? 1U : 0U;
+        }
+        require(same, name + ": no move depends on a texel that was not loaded");
+    }
+    require(moved > 5000, "the pictures have edges to straighten");
+
+    require(mako::edges_fit(1280, 720, 1920, 1080) && mako::edges_fit(1600, 900, 1920, 1080)
+            && mako::edges_fit(1920, 1080, 1920, 1080) && mako::edges_fit(1792, 1008, 1280, 720)
+            && mako::edges_fit(1366, 768, 2048, 1152),
+        "edges: what a console renders fits");
+    require(!mako::edges_fit(1920, 1080, 1280, 720) && !mako::edges_fit(1280, 1080, 1280, 720)
+            && !mako::edges_fit(1280, 720, 2049, 1080) && !mako::edges_fit(0, 720, 1280, 720)
+            && !mako::edges_fit(1280, 720, 0, 720),
+        "edges: over 1.4 times the output, past the table or empty does not");
+    // Up to there no group's span is cut, at any size along an axis.
+    bool whole = true;
+    for (std::uint32_t out = 8; out <= mako::table_lines * 8U; out += 40U) {
+        for (std::uint32_t crop : {out * 7U / 5U, out, out * 2U / 3U, out / 3U + 1U}) {
+            const mako::Params params = mako::params(mako::Inputs{0, 0, crop, crop, crop, crop, out, out, 0.5F, 0.0F, 0});
+            const mako::GroupTable table = mako::groups(params);
+            for (std::uint32_t group = 0; group * 8U < out; ++group) {
+                const std::uint32_t last = std::min(group * 8U + 7U, out - 1U);
+                whole = whole
+                    && mako::base_texel(last, params.out_inv[0], params.src_size[0]) + 2 - table[group].column_base
+                        == table[group].column_span;
+            }
+        }
+    }
+    require(whole, "no span is cut up to 1.4 times the output");
+}
+
+void test_edges_move() {
+    constexpr int width = 96;
+    constexpr int height = 72;
+    constexpr int out_width = 144;
+    constexpr int out_height = 108;
+    struct Seen {
+        double before{};  // the output's mean square error against the true picture
+        double after{};
+        double moved{};   // how far the pixels moved, on average
+    };
+    // paint(x, y): the picture at a point, in texels from the first one's
+    // centre. samples: how many points a side the game takes in a texel.
+    const auto see = [&](auto&& paint, const int samples) {
+        const auto area = [&](const double x, const double y, const double side, const int points) {
+            double sum = 0.0;
+            for (int j = 0; j < points; ++j) {
+                for (int i = 0; i < points; ++i) {
+                    sum += paint(x + ((i + 0.5) / points - 0.5) * side, y + ((j + 0.5) / points - 0.5) * side);
+                }
+            }
+            return sum / (points * points);
+        };
+        const Frame frame(width, height, 0, 0, [&](const int x, const int y) { return area(x, y, 1.0, samples); });
+        const Positions all = positions(frame, out_width, out_height, 1);
+        Seen seen;
+        double pixels = 0.0;
+        for (int y = 6; y < out_height - 6; ++y) {
+            for (int x = 6; x < out_width - 6; ++x) {
+                const auto pixel = static_cast<std::size_t>(y * out_width + x);
+                const glsl::vec2 at = all.at[pixel];
+                const glsl::vec2 move = all.move[pixel];
+                const double truth = area(at.x, at.y, static_cast<double>(width) / out_width, 5);
+                const double before = sampled(frame, at.x, at.y) - truth;
+                const double after = sampled(frame, at.x + move.x, at.y + move.y) - truth;
+                seen.before += before * before;
+                seen.after += after * after;
+                seen.moved += std::abs(static_cast<double>(move.x)) + std::abs(static_cast<double>(move.y));
+                pixels += 1.0;
+            }
+        }
+        seen.before /= pixels;
+        seen.after /= pixels;
+        seen.moved /= pixels;
+        return seen;
+    };
+    const auto line = [](const double slope, const bool steep) {
+        return [slope, steep](const double x, const double y) {
+            const double along = steep ? y - 36.0 : x - 48.0;
+            const double across = steep ? x - 48.3 : y - 36.3;
+            return across > slope * along ? 0.85 : 0.1;
+        };
+    };
+
+    // Lines drawn without antialiasing, level and steep, both ways.
+    for (const double slope : {1.0 / 2.0, 1.0 / 2.7, 1.0 / 3.0, 1.0 / 5.3}) {
+        for (const bool steep : {false, true}) {
+            for (const double way : {1.0, -1.0}) {
+                const Seen seen = see(line(slope * way, steep), 1);
+                const std::string name = std::string(steep ? "a steep" : "a level") + " line of slope "
+                    + std::to_string(slope * way) + ": " + std::to_string(seen.before) + " to "
+                    + std::to_string(seen.after);
+                require(seen.after < 0.6 * seen.before, name + ", nearer to the true one");
+            }
+        }
+    }
+    // The same line, smoothed by the game: nothing lost, and it moves less.
+    for (const double slope : {1.0 / 2.7, 1.0 / 5.3, 1.0 / 8.0}) {
+        const double stepped = see(line(slope, false), 1).moved;
+        for (const int samples : {2, 8}) {
+            const Seen seen = see(line(slope, false), samples);
+            require(seen.after < 1.1 * seen.before && seen.moved < 0.6 * stepped,
+                "a line the game smoothed is left as good as it was");
+        }
+    }
+    // A border along the texels, a window, single texels and a stroke one
+    // texel wide: nothing moves.
+    const auto still = [&](const std::string& what, auto&& paint) {
+        require(see(paint, 1).moved == 0.0, what + " stays where it is");
+    };
+    still("a level border", [](double, const double y) { return y > 36.5 ? 0.9 : 0.2; });
+    still("an upright border", [](const double x, double) { return x > 48.5 ? 0.9 : 0.2; });
+    still("a window", [](const double x, const double y) {
+        return std::abs(x - 48.0) < 11.5 && std::abs(y - 36.0) < 6.5 ? 0.9 : 0.2;
+    });
+    still("windows two texels apart", [](const double x, const double y) {
+        const int column = static_cast<int>(std::floor(x + 0.5));
+        const int row = static_cast<int>(std::floor(y + 0.5));
+        return column % 7 < 5 && row % 9 < 7 ? 0.9 : 0.2;
+    });
+    still("single texels", [](const double x, const double y) {
+        const int column = static_cast<int>(std::floor(x + 0.5));
+        const int row = static_cast<int>(std::floor(y + 0.5));
+        return column % 5 == 2 && row % 4 == 1 ? 0.9 : 0.2;
+    });
+    still("strokes one texel wide", [](const double x, const double y) {
+        const int column = static_cast<int>(std::floor(x + 0.5));
+        const int row = static_cast<int>(std::floor(y + 0.5));
+        return (column % 8 == 3 && row % 12 < 9) || (row % 12 == 4 && column % 8 < 6) ? 0.9 : 0.2;
+    });
+    still("a slow gradient", [](const double x, const double y) { return 0.3 + 0.002 * x + 0.001 * y; });
+    still("a line under the contrast", [](const double x, const double y) {
+        return y - 36.3 > (x - 48.0) / 4.0 ? 0.60 : 0.45;
+    });
+}
+
+// The members of a shader's MakoParams block, in order, without comments.
+std::string params_block(const std::string& source) {
+    const std::size_t from = source.find("uniform MakoParams {\n");
+    const std::size_t to = source.find("} p;", from);
+    if (from == std::string::npos || to == std::string::npos) {
+        return {};
+    }
+    std::stringstream lines(source.substr(from, to - from));
+    std::string members;
+    for (std::string line; std::getline(lines, line);) {
+        line.resize(std::min(line.size(), line.find("//")));
+        std::erase(line, ' ');
+        members += line;
+    }
+    return members;
+}
+
 void test_sources() {
     const std::string dir = LSFG_SHADERS_DIR;
     const std::string fast = read_file(dir + "/mako/mako_fast.comp");
@@ -766,6 +1130,41 @@ void test_sources() {
     require(fast.find("dk_h2op(") == std::string::npos, "the FP32 form has no packed halves");
     require(count(fp16, "MAKO_TAP(") + count(fp16, "MAKO_TAP_FIRST(") == 10, "the FP16 form sums eight taps");
     require(fp16.find("rec = clamp(rec, lmin, lmax);") != std::string::npos, "the FP16 clamps stay in f32");
+
+    // The forms that straighten edges, and FSR 1.
+    const std::string common = read_file(dir + "/upscale/common.glsl");
+    const std::string pieces = read_file(dir + "/upscale/edges.glsl");
+    const std::string smooth = read_file(dir + "/mako/mako_edges.comp");
+    const std::string fsr = read_file(dir + "/fsr/fsr1.comp");
+    require(!common.empty() && !pieces.empty() && !smooth.empty() && !fsr.empty(), "the new sources are readable");
+    require(params_block(common) == params_block(fast) && params_block(fast).size() > 200,
+        "the shared parameter block is mako_fast.comp's, member by member");
+    require(count(common, "imageStore(") == 2 && common.find("if (p.both != 0) {") != std::string::npos
+            && common.find("imageStore(dst2, at, p.both == 2 ? v.bgra : v);") != std::string::npos
+            && common.find("layout(binding = 1, rgba8) uniform writeonly image2D dst2;") != std::string::npos,
+        "their stores go through the same put()");
+    for (const std::string* const source : {&smooth, &fsr}) {
+        require(source->find("\n//@include \"../upscale/common.glsl\"\n") != std::string::npos
+                && source->find("\n//@include \"../upscale/edges.glsl\"\n") != std::string::npos
+                && count(*source, "imageStore(") == 0 && source->find("GPL-3.0-or-later") != std::string::npos,
+            "the pieces come from the include lines");
+    }
+    require(pieces.find("layout(std140, binding = 1) uniform MakoGroups {\n    ivec4 group["
+                + std::to_string(mako::table_lines) + "];") != std::string::npos,
+        "their group table is mako_params.hpp's");
+    for (const char* const text : {"const float t = 0.8;", "smoothstep(0.06, 0.30, contrast)", "ringingRisk * 0.22",
+             "mix(0.18, 0.32, confidence)", "mix(1.0, 0.55, ringingRisk)", "3.0 * (0.02 + contrast * 0.08)",
+             "< p.flat_threshold)", "rec = clamp(rec, lmin, lmax);", "float gain = p.sharpen *"}) {
+        require(smooth.find(text) != std::string::npos, std::string("MAKO's constant, with edges: ") + text);
+    }
+    require(count(smooth, "rec += textureLod(src") == 7 && count(smooth, "vec4 above = textureLod(src") == 1,
+        "eight taps with edges too");
+    for (const char* const text : {"Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.",
+             "Permission is hereby granted, free of charge", "0x7ef07ebbu", "1.0 / 32768.0", "0.5 - 0.29 * len",
+             "-0.1875, 0.0) * p.sharpness"}) {
+        require(fsr.find(text) != std::string::npos, std::string("AMD's: ") + text);
+    }
+    require(count(fsr, "    tap(") == 12, "EASU's twelve taps");
 }
 
 } // namespace
@@ -778,6 +1177,8 @@ int main() {
     test_promises();
     test_fast_rewrite_exact();
     test_one_colour_exact();
+    test_edges_tile();
+    test_edges_move();
     test_sources();
     if (g_failures != 0) {
         std::printf("mako_tests: %d failures\n", g_failures);

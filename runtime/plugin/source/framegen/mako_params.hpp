@@ -1,10 +1,10 @@
 // Copyright 2026 lsfg switch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the CPU works out for mako_fast.comp (and, in their first members,
-// bilinear.comp and mako_fp16.comp): the std140 parameter block and the
-// table of each group column's and group row's texels. No deko3d here, so
-// the PC tests build it as it is.
+// What the CPU works out for mako_fast.comp, mako_edges.comp and fsr1.comp
+// (and, in their first members, bilinear.comp and mako_fp16.comp): the
+// std140 parameter block and the table of each group column's and group
+// row's texels. No deko3d here, so the PC tests build it as it is.
 #pragma once
 
 #include <algorithm>
@@ -145,6 +145,18 @@ struct Inputs {
         line(group, p.out_size[1], p.out_inv[1], p.src_size[1], table[group].row_base, table[group].row_span);
     }
     return table;
+}
+
+// Whether the forms that straighten edges (shaders/upscale/edges.glsl) can
+// take a pass: they read the tile without asking whether a texel is in it,
+// so the table has to have every group and no span may be cut short. True for
+// every output up to 2048 a side and every crop up to 1.4 times the output.
+[[nodiscard]] constexpr bool edges_fit(const std::uint32_t crop_width, const std::uint32_t crop_height,
+    const std::uint32_t dst_width, const std::uint32_t dst_height) noexcept {
+    const auto side = [](const std::uint32_t crop, const std::uint32_t dst) {
+        return crop != 0 && dst != 0 && dst <= table_lines * 8U && std::uint64_t{crop} * 5U <= std::uint64_t{dst} * 7U;
+    };
+    return side(crop_width, dst_width) && side(crop_height, dst_height);
 }
 
 // The table entries a dispatch of this output reads.
