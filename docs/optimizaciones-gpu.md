@@ -901,7 +901,7 @@ tres versiones de la opción, el 28 de diciembre, con la GPU a 844 y la CPU a 13
    también en los cuadros reales y con el marcador entero: lo roto es lo que dibuja
    el juego. Con su CPU lenta empezaba el cuadro siguiente con el anterior entero
    por dibujar. Lo más probable es que reescriba vértices que la GPU aún lee.
-2. **13:35, esperando a todo.** La imagen aguanta (nadie ha vuelto a ver astillas),
+2. **13:35, esperando a todo.** Sin noticia de más astillas,
    pero CPU y GPU se turnan: volcado de las 13:39, 8,6 ms de espera y unos 7,9 de
    trabajo del juego. Donde su CPU tarda el doble, 40 reales con la GPU al 50 %: el
    mismo trabajo de GPU por cuadro (12,6 ms) con más hueco entre medias.
@@ -924,7 +924,7 @@ tres versiones de la opción, el 28 de diciembre, con la GPU a 844 y la CPU a 13
 Con cargas irregulares (10 %) el adelanto también queda por debajo del de sin la
 opción en media, en máximo y en cuántos cuadros pasan de 3,5 ms. Un salto de golpe en
 lo que cuesta dibujar puede dejar un cuadro suelto por encima de los 2 ms. Con el
-dibujo muy largo (11 ms) y 10 de CPU sigue yendo peor que sin ella: 51,0 contra 56,6.
+dibujo muy largo (11 ms) y 10 de CPU sigue yendo peor que sin ella: 50,7 contra 56,6.
 
 Es un modelo, sin medir en consola: el código real con el reloj, la GPU y la
 pantalla simulados, que sin la opción da 57,1 reales, 9,3 ms de generación y 42,4 a la
