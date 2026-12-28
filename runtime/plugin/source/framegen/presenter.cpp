@@ -4169,8 +4169,17 @@ int acquire_for_game(nvn::Sync* const sync) noexcept {
     g_chain.fence_sync(g_game_queue, sync, 0, 0);
     flush(g_game_queue);
     unlock_queue();
+    // With the generation started apart (opt_start_at_once), a wait on it stays
+    // what it is, the game's last frame drawn. Started late, the generation
+    // had the game's present back with most of that frame drawn; started in
+    // time, the game wrote its next frame's vertices with the GPU still on
+    // the last one's (Sonic Colors: the scenery in shards, in its own frames).
+    // The generation runs beside the game's CPU then, so the wait costs
+    // little. A shared window's last frame is drawn by now
+    // (start_shared_frame).
+    const bool drawn = !virtual_window::shared() && has(g_control.optimizations, protocol::opt_start_at_once);
     g_game_sync_texture.store(game, std::memory_order_relaxed);
-    g_game_sync.store(sync, std::memory_order_release);
+    g_game_sync.store(drawn ? nullptr : sync, std::memory_order_release);
     return game;
 }
 

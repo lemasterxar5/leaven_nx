@@ -891,6 +891,122 @@ espera la copia y manda la generación justo detrás.
 - En una ventana compartida casi no actúa: el juego pide su textura al presentar,
   y ahí el plugin ya espera la generación.
 
+## El juego espera a que su último cuadro esté dibujado
+
+La primera versión (instalada el 28 de diciembre a las 12:58) dio los 60 en la
+consola, 60,4 reales y 120,5 en pantalla con la GPU a 844 y la CPU a 1326, y rompió
+la imagen: el escenario de Sonic Colors en astillas. En el vídeo están también en los
+cuadros reales, con el marcador y Sonic enteros: lo roto es lo que dibuja el juego,
+no la generación ni la copia.
+
+El juego espera desde la CPU a la señal de su acquire, y el plugin la da por buena
+con la textura libre (`acquire_wait`), aunque la GPU siga con su último cuadro. Sin
+la opción, el present volvía tarde, con buena parte de ese cuadro ya dibujada. Con
+ella vuelve antes, y el juego prepara el siguiente con la GPU todavía dibujando:
+en 10 de 121 cuadros del volcado de las 13:22 había terminado uno entero sin que
+acabara el anterior, y sin la opción en ninguno. Lo más probable es que reescriba
+vértices que la GPU aún lee.
+
+Ahora, con la opción y ventana propia, esa espera es la que dice ser: hasta que su
+último cuadro está dibujado. La generación va mientras tanto junto a la CPU del
+juego, así que el present ya no la espera. Los juegos que no esperan esa señal desde
+la CPU no notan nada, y sin la opción todo sigue igual.
+
+| Sonic Colors, por cuadro (modelo) | Sin la opción            | Con ella                 |
+|-----------------------------------|--------------------------|--------------------------|
+| GPU 7,4 ms, CPU 7,1 (volcado)     | 57,1 reales, GPU al 75 % | 60,0 reales, GPU al 79 % |
+| GPU 7,4 ms, CPU 9                 | 51,6 reales, GPU al 68 % | 57,7 reales, GPU al 76 % |
+| GPU 9 ms, CPU 11                  | 46,8 reales, GPU al 69 % | 47,8 reales, GPU al 70 % |
+| GPU 11 ms, CPU 7,1                | 57,2 reales, GPU al 95 % | 52,6 reales, GPU al 88 % |
+| GPU 7,4 ms, CPU 5                 | 60,0 reales              | igual                    |
+
+Los 60 piden que el dibujo del juego y su CPU sumen menos de unos 16 ms; con la
+GPU muy cargada va peor que sin la opción. Solape de la CPU del juego con el dibujo
+del cuadro anterior en la escena del volcado: 1,8 ms sin la opción, 0 con ella. Del
+present a la pantalla, 42,4 y 49,6 ms.
+
+Es un modelo, sin medir en consola: el código real de los enganches y del
+presentador con el reloj, la GPU y la pantalla simulados. En él, 200 partidas al
+azar (dock, recortes, ventanas nuevas, ajustes, vídeos, pausas, otros hilos, dos
+colas y la GPU colgada) no pisan una sola imagen antes de copiarla, y quitando
+cualquiera de las esperas de `settle` sí. Con la opción apagada, las llamadas a
+NVN son las mismas, en el mismo orden y momento, que en `2d2f11d`.
+
+La GPU no pasa del 91 % en el modelo porque el par sale con el primer envío del
+juego, no en cuanto está generado. Sacarlo antes pediría otro hilo usando la cola
+del juego, que NVN no protege: no se hace.
+
+# Un juego que manda su cuadro antes de pedir la textura (`policy::SendsFirst`)
+
+Sonic Frontiers en ventana compartida (720p, 60 Hz, GPU a 768 MHz), volcado del
+27 de diciembre: 23,4 reales con la GPU al 73 %, con las opciones y sin ellas.
+De 42,8 ms por cuadro, su hilo pasa 25,7 esperando a la GPU, y la GPU unos 11
+sin trabajo. Dos frenos, los dos del plugin:
+
+1. **La señal de su textura anterior.** Frontiers espera en la CPU la señal que
+   le dio su último `nvnWindowAcquireTexture` (está en la lista «Sync Wait» de
+   FPSLocker), pero después de presentar. En NVN esa señal es la pantalla
+   soltando la textura, antes de que ese cuadro se dibuje. Con la ventana del
+   plugin es una valla en la cola del juego, detrás de lo que ya había mandado:
+   para él, casi todo el cuadro. `acquire_wait` solo cubría la espera hasta el
+   present. Ahora, en una ventana compartida, responde también después, hasta que
+   el juego vuelve a pedir textura con ella o le pone una valla suya. Lo que el
+   juego sabe entonces es lo mismo que con la señal de la pantalla: el cuadro
+   anterior a ese ya está hecho en la GPU.
+2. **El orden en la cola.** Manda unas 22 listas de golpe, pide la textura, manda
+   la última y presenta. Las copias del par anterior quedaban detrás de esas
+   listas, un cuadro entero de GPU más tarde. Ahora el par sale antes que la
+   primera. Quitar solo el primer freno empeora (21,8 en el modelo).
+
+Solo con ventana compartida y tras ocho cuadros seguidos en que el juego mande
+más listas antes de pedir la textura que después. Los otros tres juegos que la
+comparten (Splatoon 2, Tears of the Kingdom, Mario Odyssey) la piden primero:
+«polls 0.0» en sus volcados. No es una opción: es un fallo corregido. Las mismas
+copias y la misma generación; ni un píxel cambia, ni memoria.
+
+| Frontiers, por cuadro (modelo) | Antes                      | Ahora                      |
+|--------------------------------|----------------------------|----------------------------|
+| GPU 28,3 ms, CPU 11 (volcado)  | 24,2 reales, GPU al 75 %   | 30,0 reales, GPU al 94 %   |
+| GPU 25 ms, CPU 11              | 26,2 reales, GPU al 73 %   | 30,0 reales, GPU al 84 %   |
+| GPU 32 ms, CPU 11              | 22,2 reales, GPU al 77 %   | 27,9 reales, GPU al 97 %   |
+| GPU 36 ms, CPU 11              | 20,4 reales, GPU al 79 %   | 25,1 reales, GPU al 98 %   |
+| GPU 14 ms, CPU 11              | 30,0 reales                | igual, el mismo retardo    |
+
+Es un modelo, sin medir en consola. Antes de cambiar nada repite el volcado
+(24,2 reales, GPU al 76 %, 22 consultas y ninguna espera de la captura; en la
+consola 23,4, 73 %, 23 y ninguna). Que la espera sea la de esa señal se deduce de
+la lista de FPSLocker y del volcado; si fuera una valla propia del final de su
+cuadro, la ganancia sería de 0 a 3 cuadros (24,0 en vez de 23,7 en esa escena, y
+en dos combinaciones con 18 ms de CPU, hasta 1,6 menos). En el volcado, `game
+sync waits` por encima de 0 la confirma.
+
+# Generar en cuanto el cuadro está dibujado (`opt_start_at_once`)
+
+El hilo del juego lanzaba la generación desde su siguiente llamada a NVN con la
+copia del cuadro ya hecha. Un juego que manda su cuadro de golpe no hace ninguna
+hasta tener listo el siguiente.
+
+Sonic Colors en dock (1080p, 120 Hz, GPU a 998 MHz, un hueco), volcado del 28 de
+diciembre: 56,6 reales con la GPU al 73 %. Presenta, tarda 7,1 ms en volver a
+llamar, y solo entonces sale la generación, junto con su cuadro nuevo: a medias
+con él tarda 10,0 ms en vez de 4,8, y el present siguiente la espera. 7,1 + 0,6 +
+10,0 = los 17,7 ms de cada cuadro, con un refresco doble de 16,7.
+
+Con la opción («LSFG: Generate at once», apagada de fábrica) el hilo del plugin
+espera la copia y manda la generación justo detrás.
+
+- Solo la generación, que va por el canal del plugin. Los presents siguen en el
+  hilo del juego.
+- El cuadro en vuelo es de un hilo o del otro, nunca de los dos (`Starter`). Si el
+  juego llama antes de que el hilo despierte, lo recupera y todo va como sin la
+  opción. Ninguna señal se vuelve a poner con el hilo esperándola.
+- El hilo pasa a poder usar todos los núcleos del juego y un punto más de prioridad
+  que el que presenta, solo para esto; al construir vuelve a la de siempre.
+- Las mismas copias y la misma generación: ni un píxel cambia, ni un cuadro
+  generado más, ni memoria.
+- En una ventana compartida casi no actúa: el juego pide su textura al presentar,
+  y ahí el plugin ya espera la generación.
+
 | Sonic Colors, por cuadro (modelo) | Sin la opción            | Con ella                 |
 |-----------------------------------|--------------------------|--------------------------|
 | GPU 7,4 ms, CPU 7,1 (volcado)     | 57,4 reales, GPU al 75 % | 60,0 reales, GPU al 79 % |
@@ -906,10 +1022,10 @@ sin la opción, 60 también, pero 66 ms.
 Es un modelo, sin medir en consola: el código real con el reloj, la GPU y la
 pantalla simulados, que sin la opción da 57,1 reales, 9,3 ms de generación y 42,4 a la
 pantalla (en la consola 56,6, 10,0 y 41,5). Si el hilo despertara 3 ms tarde daría
-lo mismo; 6 ms tarde, como sin la opción. En el volcado, `latency` dice quién lanzó
-la última generación.
+lo mismo; 5 ms tarde, 54,4. En el volcado, `latency` dice quién lanzó la última
+generación y `game waits` lo que el juego espera a su último cuadro.
 
-Frecuencias para 60 reales en ese modelo, si los tiempos escalan con el reloj:
-en la escena del volcado, GPU a 844 (al 92 %) y CPU a 1020; en una más pesada (9 ms
-de GPU y 9 de CPU a las frecuencias del volcado), GPU a 921 y CPU a 1428 (59,3
-con 1224). A 768 de GPU no llega en ninguna. La RAM no se ha variado (2400).
+Frecuencias para 60 reales en ese modelo, si los tiempos escalan con el reloj: en la
+escena del volcado de las 13:22, GPU a 844 y CPU a 1326; en la del de las 13:06, GPU a
+921 y CPU a 1581 (59,7 con la GPU a 844); en la del de las 12:40, GPU a 998 y CPU a
+2091. La RAM no se ha variado (2400).
