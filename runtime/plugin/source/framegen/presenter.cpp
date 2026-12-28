@@ -183,6 +183,22 @@ Mutex g_state_lock{};
 CondVar g_wake{};
 CondVar g_idle{};
 
+// opt_start_at_once: who has the frame in flight whose capture is on the
+// GPU. waiting: the worker waits for that capture and nothing else is its
+// own; starting: the worker records and submits the generation, and the
+// frame, the generator and the plugin's queue are the worker's until it is
+// none again; taken: the present thread took the frame back first, and the
+// worker still has to come out of its wait on the slot's sync.
+enum class Starter : std::uint32_t { none, waiting, starting, taken };
+std::atomic<Starter> g_starter{Starter::none};
+bool g_start_pending{};  // guarded by g_state_lock
+std::uint32_t g_start_slot{};
+// The worker one step over the thread the game presents on: at the same
+// priority on the same core it would not run until that one stops.
+std::atomic<int> g_start_priority{-1};
+// Whether the last generation was started by the worker.
+std::atomic<bool> g_started_apart{false};
+
 Thread g_thread{};
 alignas(0x1000) std::array<std::byte, worker_stack_size> g_stack{};
 bool g_thread_started{};
@@ -1422,11 +1438,16 @@ nvn::Queue* g_game_queue{};
     return (g_pending_valid ? 1U : 0U) + (g_queued_valid ? 1U : 0U);
 }
 
+void let_go_of_syncs() noexcept;
+
 // The capture goes into the slot make_room() left free.
 void run_frame(const Frame& frame) noexcept {
     const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
     const std::uint32_t slot = g_next_slot % slots;
     g_next_slot = (slot + 1U) % slots;
+    if (g_start_slot == slot) {
+        let_go_of_syncs();
+    }
     stage(10);
     // The game's texture is free again once this copy is done: the game's
     // next acquire of it waits for that (acquire_wait), not for the whole
@@ -1513,7 +1534,10 @@ void run_frame(const Frame& frame) noexcept {
     return MakoStore::copy;
 }
 
-void generate_frame(const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
+// False: nothing submitted, the frame is to be shown as the game made it. No
+// NVN call in here: the worker may run it too (start_generation).
+[[nodiscard]] bool generate_frame(
+    const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
@@ -1538,8 +1562,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
     g_mako_output.store(mako_output != nullptr && !mako_check, std::memory_order_relaxed);
     if (frame.upscale && !into_input && !mako_alone && !g_upscaled) {
         // Mako's image went with a rebuild: the frame as it is.
-        present_captured(frame, capture);
-        return;
+        return false;
     }
     stage(12);
 
@@ -1766,6 +1789,7 @@ void generate_frame(const Frame& frame, const std::uint32_t capture, const std::
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
             mako_check ? store : MakoStore::copy, lsfg_check, chain_end};
     g_pending_valid = true;
+    return true;
 }
 
 // Time the plugin held the game's thread since the last real frame.
@@ -1801,6 +1825,50 @@ float g_mako_avg_us{};
 float g_chain_avg_us{};
 float g_list_avg_us{};
 
+// The worker is one of the SDK's threads: the NVN driver allocates with the
+// game's allocator, which aborts on a libnx thread.
+alignas(16) std::array<std::byte, 0x400> g_os_thread{};
+bool g_sdk_worker{};
+// The SDK's calls for its priority and cores, null where the game's has none.
+struct OsCalls {
+    using ChangePriority = int (*)(void*, int);
+    using Priority = int (*)(const void*);
+    using Current = void* (*)();
+    using SetCores = void (*)(void*, int, std::uint64_t);
+    using Cores = std::uint64_t (*)();
+    ChangePriority change_priority{};
+    Priority priority{};
+    Current current{};
+    SetCores set_cores{};
+    Cores cores{};
+};
+OsCalls g_os_calls{};
+// nn::os 16 is the svc's 0x2c, the SDK's normal one: for the builds, which
+// take long.
+constexpr int worker_priority = 16;
+int g_worker_priority{worker_priority};  // the worker's own
+
+void set_worker_priority(const int wanted) noexcept {
+    if (wanted >= 0 && wanted != g_worker_priority && g_os_calls.change_priority != nullptr) {
+        static_cast<void>(g_os_calls.change_priority(g_os_thread.data(), wanted));
+        g_worker_priority = wanted;
+    }
+}
+
+// Before the worker's first start, on the present thread: any of the game's
+// cores, and its priority over this thread's.
+void ready_worker() noexcept {
+    if (g_start_priority.load(std::memory_order_relaxed) >= 0 || g_os_calls.current == nullptr
+        || g_os_calls.priority == nullptr) {
+        return;
+    }
+    if (g_os_calls.set_cores != nullptr && g_os_calls.cores != nullptr) {
+        // -3: the core it prefers stays.
+        g_os_calls.set_cores(g_os_thread.data(), -3, g_os_calls.cores());
+    }
+    g_start_priority.store(std::max(g_os_calls.priority(g_os_calls.current()) - 1, 0), std::memory_order_relaxed);
+}
+
 // Moves the frames in flight on: generation once the capture is done, the
 // presents once the generation is. none: what is ready only; capture: the
 // oldest frame's generation on the GPU, waiting for its capture (bounded);
@@ -1808,6 +1876,125 @@ float g_list_avg_us{};
 // as they are ready; all: every frame shown.
 enum class Wait : std::uint8_t { none, capture, head, all };
 bool g_advancing{};
+
+// ---- the generation started by the worker (opt_start_at_once) -----------
+//
+// The present thread sees a capture done from the game's next NVN call. A
+// game that sends its whole frame at once makes none until it is ready:
+// Sonic Colors docked, 7 ms after its present, the GPU idle by then, and the
+// generation then took turns with that new frame, 10 ms for its 4.8, with the
+// game's next present waiting for it: 56 real frames and a quarter of the GPU
+// free. The worker waits for the capture instead and submits the generation
+// right behind it. Presents stay on the game's thread.
+
+// Waits for the worker to be out of a state, a frame's timeout at most.
+[[nodiscard]] bool wait_starter_out(const Starter state) noexcept {
+    if (g_starter.load(std::memory_order_acquire) != state) {
+        return true;
+    }
+    const std::uint64_t deadline = now_ns() + frame_timeout_ns;
+    mutexLock(&g_state_lock);
+    while (g_starter.load(std::memory_order_acquire) == state) {
+        const std::uint64_t now = now_ns();
+        if (now >= deadline) {
+            break;
+        }
+        sync::wait(&g_idle, &g_state_lock, deadline - now);
+    }
+    mutexUnlock(&g_state_lock);
+    return g_starter.load(std::memory_order_acquire) != state;
+}
+
+// The frame in flight back to the calling thread, before it looks at it or
+// moves it on. only_ready: when that takes no wait and the capture is done;
+// else the worker keeps it. False: the worker has it.
+[[nodiscard]] bool take_start(const bool only_ready) noexcept {
+    for (;;) {
+        Starter state = g_starter.load(std::memory_order_acquire);
+        if (state == Starter::none || state == Starter::taken) {
+            return true;
+        }
+        if (state == Starter::waiting) {
+            if (only_ready) {
+                const int done = g_chain.sync_wait(g_bridge.sync(g_start_slot), 0);
+                if (done != 0 && done != 1) {
+                    return false;
+                }
+            }
+            if (g_starter.compare_exchange_strong(state, Starter::taken, std::memory_order_acq_rel)) {
+                return true;
+            }
+            continue;
+        }
+        if (only_ready) {
+            return false;
+        }
+        if (!wait_starter_out(Starter::starting)) {
+            abandon(Stall::frame);
+            return false;
+        }
+    }
+}
+
+// The worker off the slots' syncs, before one is fenced again or goes. Its
+// frame was taken back first, so what it waits for has passed.
+void let_go_of_syncs() noexcept {
+    if (!take_start(false) || !wait_starter_out(Starter::taken)) {
+        abandon(Stall::frame);
+    }
+}
+
+// The head of the frames in flight to the worker, when its capture is all it
+// waits for. From the present thread, with nothing more to do to it.
+void arm_start() noexcept {
+    if (!g_pending_valid || g_pending.phase != Phase::captured || g_pending.frame.check || !g_sdk_worker
+        || !has(g_control.optimizations, protocol::opt_start_at_once)
+        || g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()) {
+        return;
+    }
+    Starter state = g_starter.load(std::memory_order_acquire);
+    if (state == Starter::taken && g_start_slot == g_pending.capture) {
+        // Still in its wait for this very capture (no sync is fenced again
+        // with the worker on it): the frame is its again.
+        if (g_starter.compare_exchange_strong(state, Starter::waiting, std::memory_order_acq_rel)) {
+            return;
+        }
+    }
+    if (state != Starter::none) {
+        return;
+    }
+    ready_worker();
+    g_start_slot = g_pending.capture;
+    g_starter.store(Starter::waiting, std::memory_order_release);
+    mutexLock(&g_state_lock);
+    g_start_pending = true;
+    sync::wake_all(&g_wake);
+    mutexUnlock(&g_state_lock);
+}
+
+// On the worker.
+void start_generation() noexcept {
+    if (g_starter.load(std::memory_order_acquire) == Starter::waiting) {
+        const int state = g_chain.sync_wait(g_bridge.sync(g_start_slot), gpu_timeout_ns);
+        Starter expected = Starter::waiting;
+        // A capture that takes longer is the present thread's to give up on.
+        if ((state == 0 || state == 1)
+            && g_starter.compare_exchange_strong(expected, Starter::starting, std::memory_order_acq_rel)) {
+            const std::uint64_t seen = now_ns();
+            const std::uint64_t captured_ns = g_pending.captured_ns;
+            if (!g_abandoned.load(std::memory_order_relaxed) && !g_gpu.timed_out()
+                && generate_frame(g_pending.frame, g_pending.capture, captured_ns)) {
+                add(g_timing.capture_latency, seen - captured_ns);
+                bump(g_timing.capture_seen);
+                g_started_apart.store(true, std::memory_order_relaxed);
+            }
+        }
+    }
+    mutexLock(&g_state_lock);
+    g_starter.store(Starter::none, std::memory_order_release);
+    sync::wake_all(&g_idle);
+    mutexUnlock(&g_state_lock);
+}
 
 void advance_head(const bool block, const bool block_generation) noexcept {
     if (g_pending.phase == Phase::captured) {
@@ -1827,11 +2014,11 @@ void advance_head(const bool block, const bool block_generation) noexcept {
             // With the GPU behind (a wait ran out of time), no more work for
             // it: the frame as the game made it, not 250 ms more of waiting
             // for a command slice.
-            if (g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()) {
+            if (g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()
+                || !generate_frame(g_pending.frame, g_pending.capture, g_pending.captured_ns)) {
                 present_captured(g_pending.frame, g_pending.capture);
-            } else {
-                generate_frame(g_pending.frame, g_pending.capture, g_pending.captured_ns);
             }
+            g_started_apart.store(false, std::memory_order_relaxed);
         } else if (block) {
             g_pending_valid = false;
             ++g_progress;
@@ -1848,8 +2035,11 @@ void advance(const Wait wait) noexcept {
     if (g_advancing || (!g_pending_valid && !g_queued_valid)) {
         return;
     }
-    g_advancing = true;
     const std::uint64_t begin = now_ns();
+    if (!take_start(wait == Wait::none)) {
+        return;
+    }
+    g_advancing = true;
     bool block = wait != Wait::none;
     for (;;) {
         if (!g_pending_valid) {
@@ -2240,9 +2430,10 @@ void finish_frame_body() noexcept {
 void worker(void*) {
     for (;;) {
         mutexLock(&g_state_lock);
-        while (!g_frame_pending && !g_build_pending) {
+        while (!g_frame_pending && !g_build_pending && !g_start_pending) {
             sync::wait(&g_wake, &g_state_lock);
         }
+        const bool start_now = std::exchange(g_start_pending, false);
         const bool build_now = g_build_pending;
         const Build wanted = g_wanted_build;
         const instrument::SwapchainMap map = g_map;
@@ -2252,7 +2443,12 @@ void worker(void*) {
         const Frame frame = g_frame;
         mutexUnlock(&g_state_lock);
 
+        if (start_now) {
+            set_worker_priority(g_start_priority.load(std::memory_order_relaxed));
+            start_generation();
+        }
         if (build_now) {
+            set_worker_priority(worker_priority);
             stage(1);
             build(wanted, generation, map, crop);
             stage(g_build_ok ? 2 : 3);
@@ -2289,10 +2485,6 @@ void worker(void*) {
     }
 }
 
-// The worker is one of the SDK's threads: the NVN driver allocates with the
-// game's allocator, which aborts on a libnx thread.
-alignas(16) std::array<std::byte, 0x400> g_os_thread{};
-
 [[nodiscard]] bool start_sdk_worker() noexcept {
     using CreateThread = std::uint32_t (*)(void*, void (*)(void*), void*, void*, std::size_t, int, int);
     using StartThread = void (*)(void*);
@@ -2306,9 +2498,18 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
         return false;
     }
     // nn::os priority 16 is the svc's 0x2c; -2 the default core.
-    if (create(g_os_thread.data(), &worker, nullptr, g_stack.data(), g_stack.size(), 16, -2) != 0) {
+    if (create(g_os_thread.data(), &worker, nullptr, g_stack.data(), g_stack.size(), worker_priority, -2) != 0) {
         return false;
     }
+    g_os_calls.change_priority = reinterpret_cast<OsCalls::ChangePriority>(
+        symbols::function("_ZN2nn2os20ChangeThreadPriorityEPNS0_10ThreadTypeEi"));
+    g_os_calls.priority = reinterpret_cast<OsCalls::Priority>(
+        symbols::function("_ZN2nn2os17GetThreadPriorityEPKNS0_10ThreadTypeE"));
+    g_os_calls.current = reinterpret_cast<OsCalls::Current>(symbols::function("_ZN2nn2os16GetCurrentThreadEv"));
+    g_os_calls.set_cores = reinterpret_cast<OsCalls::SetCores>(
+        symbols::function("_ZN2nn2os17SetThreadCoreMaskEPNS0_10ThreadTypeEim"));
+    g_os_calls.cores
+        = reinterpret_cast<OsCalls::Cores>(symbols::function("_ZN2nn2os26GetThreadAvailableCoreMaskEv"));
     if (name != nullptr) {
         name(g_os_thread.data(), "lsfg switch");
     }
@@ -2322,6 +2523,7 @@ alignas(16) std::array<std::byte, 0x400> g_os_thread{};
     }
     if (start_sdk_worker()) {
         g_thread_started = true;
+        g_sdk_worker = true;
         link::set(protocol::diag_worker_kind, 1);
         return true;
     }
@@ -2678,6 +2880,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 
 void deactivate() noexcept {
     finish_frame();
+    let_go_of_syncs();
     g_owns_window = false;
     g_game_sync.store(nullptr, std::memory_order_release);
     g_sends_first.reset();
@@ -3029,6 +3232,7 @@ bool on_interval(const nvn::Window* const window, const int interval) noexcept {
     if (g_game_queue == nullptr || !g_bridge.valid() || g_chain.fence_sync == nullptr) {
         return true;
     }
+    let_go_of_syncs();
     nvn::Sync* const sync = g_bridge.sync(0);
     lock_queue();
     g_chain.fence_sync(g_game_queue, sync, 0, 0);
@@ -3135,6 +3339,8 @@ enum class Fitted : std::uint8_t { ready, later, none };
 } // namespace
 
 bool planned(const nvn::Window* const window) noexcept {
+    // What follows changes what a generation reads.
+    static_cast<void>(take_start(false));
     if (g_abandoned.load(std::memory_order_relaxed)) {
         if (g_active) {
             deactivate();
@@ -3533,7 +3739,8 @@ void time_frame(const std::uint64_t now, const std::uint64_t period, const std::
     link::set(protocol::diag_t_polls, pair(tenths(g_timing.polls), tenths(g_timing.moved)));
     link::set(protocol::diag_t_layout, g_layout_word | (g_start_hold.holding() ? protocol::layout_held : 0U)
             | (g_started_early ? protocol::layout_early : 0U)
-            | (g_sends_first.taken() && virtual_window::shared() ? protocol::layout_sends_first : 0U));
+            | (g_sends_first.taken() && virtual_window::shared() ? protocol::layout_sends_first : 0U)
+            | (g_started_apart.load(std::memory_order_relaxed) ? protocol::layout_started_apart : 0U));
     {
         // The steady pace: the steps on screen against the game's (RMS, us),
         // the delay it holds for (100 us), whether it held; pairs in time and late.
@@ -3680,6 +3887,7 @@ void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int 
     if (in_flight() == 2U) {
         bump(g_timing.captures[2]);
     }
+    arm_start();
     hold_release();
     // The game's own work starts again here: the waits for the display in
     // the presents above, and low latency's hold, are not its frame time.
@@ -3903,6 +4111,7 @@ namespace {
 // while the GPU generates; the pair goes out before that one's commands do
 // (settle). Not a game whose frames fit: they would only be older on screen.
 [[nodiscard]] int start_shared_frame() noexcept {
+    static_cast<void>(take_start(false));
     settle();
     // The frame it just presented waited on the GPU behind its last pair's
     // copies, and they for the display: no time that frame needs.
@@ -4044,6 +4253,8 @@ void poll() noexcept {
         if (g_gpu.timed_out()) {
             abandon();
         }
+        // With two slots, the frame behind the one that just went out.
+        arm_start();
     }
 }
 
@@ -4116,7 +4327,8 @@ void before_commands(const nvn::Queue* const queue) noexcept {
 
 void after_wait(const std::uint64_t waited_ns) noexcept {
     if (waited_ns < 1'000'000ULL || !g_sends_first.taken() || !virtual_window::shared()
-        || armGetTls() != g_present_thread || !g_pending_valid || g_pending.phase != Phase::captured) {
+        || armGetTls() != g_present_thread || g_starter.load(std::memory_order_acquire) != Starter::none
+        || !g_pending_valid || g_pending.phase != Phase::captured) {
         return;
     }
     // A fence at the end of its last frame has that frame's capture right

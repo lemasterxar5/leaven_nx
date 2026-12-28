@@ -575,6 +575,10 @@ public:
         // and the GPU does not wait for it to.
         list->addItem(new tsl::elm::CategoryHeader("Less waiting, same memory (shared window)"));
         add(Entry{"LSFG: Start next frame early", protocol::opt_early_start});
+        // Any window: the generation goes to the GPU as soon as the frame is
+        // drawn, from the plugin's thread, not when the game next calls NVN.
+        list->addItem(new tsl::elm::CategoryHeader("Less waiting, same memory (any game)"));
+        add(Entry{"LSFG: Generate at once", protocol::opt_start_at_once});
         frame->setContent(list);
         return frame;
     }
@@ -1187,7 +1191,10 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 low(finish));
             std::fprintf(file, "  hooks: submits %u us, acquires %u us; polls %.1f, moved a frame %.1f\n", low(hooks),
                 high(hooks), static_cast<double>(low(polls)) / 10.0, static_cast<double>(high(polls)) / 10.0);
-            std::fprintf(file, "  latency: capture %u us, generation %u us\n", low(latency), high(latency));
+            std::fprintf(file, "  latency: capture %u us, generation %u us; the last generation started by %s\n",
+                low(latency), high(latency),
+                (layout & protocol::layout_started_apart) != 0 ? "the plugin's thread, its capture done"
+                                                               : "the game's thread, from an NVN call of its own");
             std::fprintf(file, "  the frame before, at the present: shown %u, generating %u, generated %u, captured %u, copy pending %u; two in flight after %u\n",
                 ten(heads, 0), ten(heads, 10), ten(heads, 20), ten(captures, 0), ten(captures, 10), ten(captures, 20));
             std::fprintf(file, "  game textures %u, window textures %u, bridge slots %u\n",
@@ -1286,6 +1293,8 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                                                                      : "on (with bridge slots 1 above: the game had no memory for it)");
         std::fprintf(file, "LSFG start next frame early (Optimizations): %s\n",
             (control.optimizations & protocol::opt_early_start) == 0 ? "off" : "on (a shared window only)");
+        std::fprintf(file, "LSFG generate at once (Optimizations): %s\n",
+            (control.optimizations & protocol::opt_start_at_once) != 0 ? "on" : "off");
         std::fprintf(file, "generated frame scaled once (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"

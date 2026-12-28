@@ -600,6 +600,7 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_scale_once) == 0, "the frame scaled once is off by default");
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
+    require((control.optimizations & lsfg::protocol::opt_start_at_once) == 0, "generate at once is off by default");
     require(control.upscale_docked.mode == lsfg::protocol::UpscaleMode::off
             && control.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off,
         "the upscaler is off by default, docked and handheld");

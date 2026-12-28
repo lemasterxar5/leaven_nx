@@ -863,3 +863,53 @@ la lista de FPSLocker y del volcado; si fuera una valla propia del final de su
 cuadro, la ganancia sería de 0 a 3 cuadros (24,0 en vez de 23,7 en esa escena, y
 en dos combinaciones con 18 ms de CPU, hasta 1,6 menos). En el volcado, `game
 sync waits` por encima de 0 la confirma.
+
+# Generar en cuanto el cuadro está dibujado (`opt_start_at_once`)
+
+El hilo del juego lanzaba la generación desde su siguiente llamada a NVN con la
+copia del cuadro ya hecha. Un juego que manda su cuadro de golpe no hace ninguna
+hasta tener listo el siguiente.
+
+Sonic Colors en dock (1080p, 120 Hz, GPU a 998 MHz, un hueco), volcado del 28 de
+diciembre: 56,6 reales con la GPU al 73 %. Presenta, tarda 7,1 ms en volver a
+llamar, y solo entonces sale la generación, junto con su cuadro nuevo: a medias
+con él tarda 10,0 ms en vez de 4,8, y el present siguiente la espera. 7,1 + 0,6 +
+10,0 = los 17,7 ms de cada cuadro, con un refresco doble de 16,7.
+
+Con la opción («LSFG: Generate at once», apagada de fábrica) el hilo del plugin
+espera la copia y manda la generación justo detrás.
+
+- Solo la generación, que va por el canal del plugin. Los presents siguen en el
+  hilo del juego.
+- El cuadro en vuelo es de un hilo o del otro, nunca de los dos (`Starter`). Si el
+  juego llama antes de que el hilo despierte, lo recupera y todo va como sin la
+  opción. Ninguna señal se vuelve a poner con el hilo esperándola.
+- El hilo pasa a poder usar todos los núcleos del juego y un punto más de prioridad
+  que el que presenta, solo para esto; al construir vuelve a la de siempre.
+- Las mismas copias y la misma generación: ni un píxel cambia, ni un cuadro
+  generado más, ni memoria.
+- En una ventana compartida casi no actúa: el juego pide su textura al presentar,
+  y ahí el plugin ya espera la generación.
+
+| Sonic Colors, por cuadro (modelo) | Sin la opción            | Con ella                 |
+|-----------------------------------|--------------------------|--------------------------|
+| GPU 7,4 ms, CPU 7,1 (volcado)     | 57,4 reales, GPU al 75 % | 60,0 reales, GPU al 79 % |
+| GPU 7,4 ms, CPU 9                 | 51,7 reales, GPU al 68 % | 60,0 reales, GPU al 79 % |
+| GPU 9 ms, CPU 11                  | 46,8 reales, GPU al 69 % | 60,0 reales, GPU al 88 % |
+| GPU 11 ms, CPU 7,1                | 57,2 reales, GPU al 95 % | 59,0 reales, GPU al 98 % |
+| GPU 7,4 ms, CPU 5                 | 60,0 reales              | igual                    |
+
+Del present a la pantalla pasa de 42,6 a 57,0 ms en la escena del volcado: a 60
+justos el juego va por delante de la pantalla y la cola se llena. Con dos huecos y
+sin la opción, 60 también, pero 66 ms.
+
+Es un modelo, sin medir en consola: el código real con el reloj, la GPU y la
+pantalla simulados, que sin la opción da 57,1 reales, 9,3 ms de generación y 42,4 a la
+pantalla (en la consola 56,6, 10,0 y 41,5). Si el hilo despertara 3 ms tarde daría
+lo mismo; 6 ms tarde, como sin la opción. En el volcado, `latency` dice quién lanzó
+la última generación.
+
+Frecuencias para 60 reales en ese modelo, si los tiempos escalan con el reloj:
+en la escena del volcado, GPU a 844 (al 92 %) y CPU a 1020; en una más pesada (9 ms
+de GPU y 9 de CPU a las frecuencias del volcado), GPU a 921 y CPU a 1428 (59,3
+con 1224). A 768 de GPU no llega en ninguna. La RAM no se ha variado (2400).
