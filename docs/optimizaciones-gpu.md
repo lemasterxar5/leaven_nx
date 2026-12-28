@@ -891,40 +891,38 @@ espera la copia y manda la generación justo detrás.
 - En una ventana compartida casi no actúa: el juego pide su textura al presentar,
   y ahí el plugin ya espera la generación.
 
-## Cuánto puede adelantarse el juego a su último dibujo
+## El juego no puede adelantarse a su último dibujo
 
 El juego espera desde la CPU a la señal de su acquire, y el plugin la da por buena
 con la textura libre (`acquire_wait`), aunque la GPU siga con su último cuadro. Las
-tres versiones de la opción, el 28 de diciembre, con la GPU a 844 y la CPU a 1326:
+versiones de la opción, el 28 de diciembre, con la GPU a 844 y la CPU a 1326:
 
 1. **12:58, sin esperar.** 60,4 reales, y el escenario de Sonic Colors en astillas,
    también en los cuadros reales y con el marcador entero: lo roto es lo que dibuja
-   el juego. Con su CPU lenta empezaba el cuadro siguiente con el anterior entero
-   por dibujar. Lo más probable es que reescriba vértices que la GPU aún lee.
-2. **13:35, esperando a todo.** Sin noticia de más astillas,
-   pero CPU y GPU se turnan: volcado de las 13:39, 8,6 ms de espera y unos 7,9 de
-   trabajo del juego. Donde su CPU tarda el doble, 40 reales con la GPU al 50 %: el
-   mismo trabajo de GPU por cuadro (12,6 ms) con más hueco entre medias.
-3. **13:48.** Dos cambios:
-   - La espera es solo del dibujo del juego: una valla justo detrás de sus últimos
-     comandos (`note_commands`), no detrás de las copias del plugin (el par, el
-     hueco en la pantalla y la captura).
-   - Si su CPU y su dibujo no caben en los dos refrescos, sigue antes de que acabe:
-     lo que falte, 2 ms como mucho (`policy::DrawnWait`), contando con el dibujo más
-     largo de los 16 últimos. Sin la opción siempre se ha adelantado unos 3 ms.
+   el juego. Lo más probable es que reescriba memoria que la GPU aún lee.
+2. **13:35, esperando a todo.** Sin noticia de más astillas, pero CPU y GPU se turnan:
+   8,6 ms de espera y unos 7,9 de trabajo del juego. Donde su CPU tarda el doble, 40
+   reales con la GPU al 50 %.
+3. **13:48, adelantándose hasta 2 ms.** Fallo de la GPU a los 73 s de abrir el juego
+   (2520-0000 y, detrás, 2162-0001; en `/atmosphere/erpt_reports`, sin informe en
+   `crash_reports`). El único en los 567 informes de tres días. Los 2 ms salían del
+   modelo, que da unos 3 de adelanto sin la opción: nunca se midió en la consola.
+4. **13:56.** Sin adelanto. La espera es solo del dibujo del juego, con una valla justo
+   detrás de sus últimos comandos (`note_commands`), no detrás de las copias del plugin
+   (el par, el hueco en la pantalla y la captura).
 
-| Modelo, dibujo de 7,8 ms   | Sin la opción    | 12:58            | 13:35            | 13:48            |
-|----------------------------|------------------|------------------|------------------|------------------|
-| CPU 7,1 ms: reales         | 60,0             | 60,0             | 59,7             | 60,0             |
-| CPU 10 ms: reales          | 56,6             | 60,0             | 50,9             | 60,0             |
-| CPU 12 ms: reales          | 50,8             | 60,0             | 46,2             | 54,5             |
-| CPU 15 ms: reales, GPU     | 44,1, al 56 %    | 60,0, al 76 %    | 40,6, al 52 %    | 47,0, al 60 %    |
-| CPU 15 ms: adelanto        | 3,2 ms (máx 4,1) | 6,2 ms (máx 7,3) | 0                | 1,5 ms (máx 2,3) |
+| Modelo                             | Sin la opción | Con ella (13:56) |
+|------------------------------------|---------------|------------------|
+| Dibujo 7,8 ms, CPU 7,1             | 60,0 reales   | 60,0 reales      |
+| Dibujo 7,8 ms, CPU 12              | 50,8          | 50,4             |
+| Dibujo 7,8 ms, CPU 15              | 44,1          | 43,8             |
+| Lo mismo, GPU a 844 y CPU a 2091   | 58,2          | 57,7             |
+| Lo mismo, GPU a 998 y CPU a 2091   | 60,0          | 60,0             |
+| Volcado de las 12:40 (998 y 2091)  | 57,2          | 60,0             |
 
-Con cargas irregulares (10 %) el adelanto también queda por debajo del de sin la
-opción en media, en máximo y en cuántos cuadros pasan de 3,5 ms. Un salto de golpe en
-lo que cuesta dibujar puede dejar un cuadro suelto por encima de los 2 ms. Con el
-dibujo muy largo (11 ms) y 10 de CPU sigue yendo peor que sin ella: 50,7 contra 56,6.
+Lo que ganaba en este juego era casi todo ese adelanto. Sin él queda igual que sin la
+opción, salvo donde su CPU y su dibujo suman poco menos de los dos refrescos: aquí lo
+que decide es el reloj de la CPU.
 
 Es un modelo, sin medir en consola: el código real con el reloj, la GPU y la
 pantalla simulados, que sin la opción da 57,1 reales, 9,3 ms de generación y 42,4 a la
@@ -932,6 +930,4 @@ pantalla (en la consola 56,6, 10,0 y 41,5). Si el hilo despertara 3 ms tarde dar
 lo mismo; 5 ms tarde, 54,4. En el volcado, `latency` dice quién lanzó la última
 generación y `game waits` lo que el juego espera a su último cuadro.
 
-Frecuencias en ese modelo, si los tiempos escalan con el reloj. Donde caía a 40 manda
-la CPU: con la GPU a 844, 47,0 reales con la CPU a 1326, 57,1 a 1785 y 60,0 a 2091; con
-la GPU a 998 y la CPU a 1785, 59,9. La RAM no se ha variado (2400).
+La RAM no se ha variado (2400).

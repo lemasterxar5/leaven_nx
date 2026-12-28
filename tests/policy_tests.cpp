@@ -714,38 +714,6 @@ void test_start_notice() {
     require(notice.look(true, 2) && !notice.look(true, 2), "told again after a stop");
 }
 
-void test_drawn_wait() {
-    using lsfg::policy::DrawnWait;
-    constexpr std::uint64_t ms = 1'000'000ULL;
-    constexpr std::uint64_t target = 16'666'666ULL;
-    constexpr std::uint64_t sent = 1'000 * ms;
-    DrawnWait wait;
-    wait.worked(15 * ms);
-    for (std::uint32_t i = 0; i < DrawnWait::frames; ++i) {
-        require(wait.release_at(sent, target) == 0, "the whole wait until enough frames were seen");
-        wait.drawn(8 * ms);
-    }
-    require(wait.release_at(sent, target) == sent + 8 * ms - DrawnWait::most_ns, "a slow game: most_ns sooner, no more");
-    require(wait.release_at(sent, 2 * target) == 0, "with the time to spare, the whole wait");
-    wait.drawn(10 * ms);
-    wait.drawn(6 * ms);
-    require(wait.release_at(sent, target) == sent + 10 * ms - DrawnWait::most_ns, "from the longest drawing of the last ones");
-    wait.reset();
-    require(wait.release_at(sent, target) == 0, "nothing known again");
-    wait.worked(8 * ms);
-    for (std::uint32_t i = 0; i < DrawnWait::frames; ++i) {
-        wait.drawn(9 * ms);
-    }
-    const std::uint64_t release = wait.release_at(sent, target);
-    require(release == sent + 9 * ms - (17 * ms + DrawnWait::margin_ns - target), "only as much sooner as it lacks");
-    wait.reset();
-    wait.worked(30 * ms);
-    for (std::uint32_t i = 0; i < DrawnWait::frames; ++i) {
-        wait.drawn(1 * ms);
-    }
-    require(wait.release_at(sent, target) == 0, "a drawing shorter than that is waited for whole");
-}
-
 void test_sends_first() {
     using lsfg::policy::SendsFirst;
     SendsFirst game;
@@ -803,7 +771,6 @@ int main() {
     test_steady_release();
     test_start_hold();
     test_sends_first();
-    test_drawn_wait();
     test_cache_directories();
     test_protocol_v3();
     if (g_failures != 0) {
