@@ -474,6 +474,59 @@ private:
     std::uint32_t run_{};
 };
 
+// A game that waits for its last frame drawn before it works on the next
+// (opt_start_at_once): its CPU and the GPU take turns, and one slow at its own
+// work leaves the GPU idle meanwhile. Without the option it goes on some 3 ms
+// before the end (what the generation's turns leave of the drawing). Here only
+// as much sooner as its frame lacks to fit in the display's time, and most_ns
+// at most, under those 3: with 6 Sonic Colors wrote its vertices over the ones
+// still being drawn. From the longest of the last frames' drawings, so that
+// one longer than the others does not leave it much more.
+class DrawnWait {
+public:
+    static constexpr std::uint64_t most_ns = 2'000'000ULL;
+    static constexpr std::uint64_t margin_ns = 500'000ULL;
+    static constexpr std::uint32_t frames = 16;
+
+    // A frame's drawing: from the game's last commands for it to its end.
+    constexpr void drawn(const std::uint64_t ns) noexcept {
+        drawn_[next_] = ns;
+        next_ = (next_ + 1U) % frames;
+        seen_ = seen_ < frames ? seen_ + 1U : seen_;
+    }
+    // The game's own work: from the end of its wait to its last commands.
+    constexpr void worked(const std::uint64_t ns) noexcept {
+        worked_ns_ = worked_ns_ == 0 ? ns : (3U * worked_ns_ + ns) / 4U;
+    }
+    // When it may go on with the frame sent at sent_ns still being drawn;
+    // 0: once it is drawn. target_ns: what the display gives each frame.
+    [[nodiscard]] constexpr std::uint64_t release_at(
+        const std::uint64_t sent_ns, const std::uint64_t target_ns) const noexcept {
+        if (seen_ < frames || worked_ns_ == 0) {
+            return 0;
+        }
+        std::uint64_t longest = 0;
+        for (const std::uint64_t ns : drawn_) {
+            longest = ns > longest ? ns : longest;
+        }
+        const std::uint64_t whole = worked_ns_ + longest + margin_ns;
+        if (whole <= target_ns) {
+            return 0;
+        }
+        const std::uint64_t sooner = whole - target_ns < most_ns ? whole - target_ns : most_ns;
+        return longest > sooner ? sent_ns + longest - sooner : 0;
+    }
+    constexpr void reset() noexcept {
+        *this = DrawnWait{};
+    }
+
+private:
+    std::uint64_t drawn_[frames]{};
+    std::uint64_t worked_ns_{};
+    std::uint32_t next_{};
+    std::uint32_t seen_{};
+};
+
 // The memory a profile lets the plugin take while the game runs (reserve_when
 // = running): the next piece, for at least needed bytes. In whole 2 MiB, the
 // kernel's own large pages, while the profile's amount (most, of which taken

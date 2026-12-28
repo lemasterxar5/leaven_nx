@@ -223,6 +223,25 @@ std::atomic<int> g_game_sync_texture{-1};
 std::atomic<std::uint32_t> g_game_sync_waits{0};
 std::atomic<std::uint32_t> g_game_sync_sooner{0};
 std::atomic<std::uint32_t> g_game_sync_max_us{0};
+// The game's last frame drawn (opt_start_at_once): a fence on its queue right
+// behind the last commands it sent for it, ahead of the plugin's copies. One
+// a frame, in turns: the frame being sent fences g_drawn_now, its present
+// makes it g_drawn_last, the next acquire takes it from there (-1: none).
+std::array<NvnObject, 4> g_drawn{};
+bool g_drawn_ready{};
+std::atomic<bool> g_drawn_wanted{false};
+std::array<std::atomic<bool>, 4> g_drawn_fenced{};
+std::atomic<std::uint32_t> g_drawn_now{0};
+std::atomic<int> g_drawn_last{-1};
+std::atomic<int> g_game_sync_drawn{-1};  // for the wait on g_game_sync
+// When each was sent, how long the worker saw the last one take (0 none), the
+// end of the game's wait, and when the next one may end sooner (DrawnWait).
+std::array<std::atomic<std::uint64_t>, 4> g_drawn_sent_ns{};
+std::atomic<std::uint64_t> g_drawn_took_ns{0};
+std::atomic<std::uint64_t> g_drawn_waited_ns{0};
+std::atomic<std::uint64_t> g_drawn_release_ns{0};
+policy::DrawnWait g_drawn_wait;  // the present thread's
+int g_start_drawn{-1};           // for the worker, with g_start_slot
 // The syncs of a shared window's frames the game has presented since, each
 // until the game acquires with it or fences it again (acquire_wait).
 std::array<std::atomic<nvn::Sync*>, 4> g_presented_syncs{};
@@ -1073,6 +1092,14 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
                 && reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(sync.bytes.data(), g_procs.device) != 0;
         }
         g_texture_free_ready = made;
+    }
+    if (!g_drawn_ready) {
+        bool made = true;
+        for (NvnObject& sync : g_drawn) {
+            made = made
+                && reinterpret_cast<SyncInitialize>(g_procs.sync_initialize)(sync.bytes.data(), g_procs.device) != 0;
+        }
+        g_drawn_ready = made;
     }
     // deko3d aborts when an allocation fails, and each frame's commands may
     // need a little more (1 KiB control chunks, kept from frame to frame):
@@ -1965,6 +1992,7 @@ void arm_start() noexcept {
     }
     ready_worker();
     g_start_slot = g_pending.capture;
+    g_start_drawn = g_drawn_last.load(std::memory_order_acquire);
     g_starter.store(Starter::waiting, std::memory_order_release);
     mutexLock(&g_state_lock);
     g_start_pending = true;
@@ -1975,6 +2003,16 @@ void arm_start() noexcept {
 // On the worker.
 void start_generation() noexcept {
     if (g_starter.load(std::memory_order_acquire) == Starter::waiting) {
+        if (g_start_drawn >= 0) {
+            // How long the game's drawing took, on the way to its capture.
+            const auto last = static_cast<std::size_t>(g_start_drawn);
+            const int drawn = g_chain.sync_wait(g_drawn[last].as<nvn::Sync>(), gpu_timeout_ns);
+            const std::uint64_t seen = now_ns();
+            const std::uint64_t sent = g_drawn_sent_ns[last].load(std::memory_order_relaxed);
+            if ((drawn == 0 || drawn == 1) && seen > sent) {
+                g_drawn_took_ns.store(seen - sent, std::memory_order_release);
+            }
+        }
         const int state = g_chain.sync_wait(g_bridge.sync(g_start_slot), gpu_timeout_ns);
         Starter expected = Starter::waiting;
         // A capture that takes longer is the present thread's to give up on.
@@ -2883,6 +2921,9 @@ void deactivate() noexcept {
     let_go_of_syncs();
     g_owns_window = false;
     g_game_sync.store(nullptr, std::memory_order_release);
+    g_drawn_wanted.store(false, std::memory_order_release);
+    g_drawn_last.store(-1, std::memory_order_release);
+    g_drawn_wait.reset();
     g_sends_first.reset();
     for (std::atomic<bool>& fenced : g_texture_fenced) {
         fenced.store(false, std::memory_order_relaxed);
@@ -3903,6 +3944,27 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         g_presented_syncs[g_presented_next++ % g_presented_syncs.size()].store(acquired, std::memory_order_release);
     }
     g_sends_first.presented();
+    {
+        const std::uint32_t sent = g_drawn_now.load(std::memory_order_relaxed);
+        const std::uint32_t next = (sent + 1U) % g_drawn.size();
+        const bool wanted = g_drawn_ready && g_owns_window && !virtual_window::shared()
+            && has(g_control.optimizations, protocol::opt_start_at_once);
+        const bool fenced = wanted && g_drawn_fenced[sent].load(std::memory_order_acquire);
+        const std::uint64_t sent_ns = g_drawn_sent_ns[sent].load(std::memory_order_relaxed);
+        if (const std::uint64_t took = g_drawn_took_ns.exchange(0, std::memory_order_acq_rel); took != 0) {
+            g_drawn_wait.drawn(took);
+        }
+        const std::uint64_t waited = g_drawn_waited_ns.exchange(0, std::memory_order_acq_rel);
+        if (fenced && waited != 0 && sent_ns > waited) {
+            g_drawn_wait.worked(sent_ns - waited);
+        }
+        g_drawn_release_ns.store(
+            fenced ? g_drawn_wait.release_at(sent_ns, 2U * g_refresh_ns) : 0, std::memory_order_relaxed);
+        g_drawn_last.store(fenced ? static_cast<int>(sent) : -1, std::memory_order_release);
+        g_drawn_fenced[next].store(false, std::memory_order_relaxed);
+        g_drawn_now.store(next, std::memory_order_release);
+        g_drawn_wanted.store(wanted, std::memory_order_release);
+    }
     g_asked.store(false, std::memory_order_release);
     static_cast<void>(g_pacing.on_real(now));
     static_cast<void>(g_own_pacing.on_real(now, std::exchange(g_display_held_ns, 0)));
@@ -4169,17 +4231,22 @@ int acquire_for_game(nvn::Sync* const sync) noexcept {
     g_chain.fence_sync(g_game_queue, sync, 0, 0);
     flush(g_game_queue);
     unlock_queue();
-    // With the generation started apart (opt_start_at_once), a wait on it stays
-    // what it is, the game's last frame drawn. Started late, the generation
+    // With the generation started apart (opt_start_at_once), a wait on it is
+    // for the game's last frame drawn (note_commands). Started late, the generation
     // had the game's present back with most of that frame drawn; started in
     // time, the game wrote its next frame's vertices with the GPU still on
     // the last one's (Sonic Colors: the scenery in shards, in its own frames).
     // The generation runs beside the game's CPU then, so the wait costs
-    // little. A shared window's last frame is drawn by now
+    // little, but for a game slow at its own work, which goes on a little
+    // sooner (policy::DrawnWait). A shared window's last frame is drawn by now
     // (start_shared_frame).
     const bool drawn = !virtual_window::shared() && has(g_control.optimizations, protocol::opt_start_at_once);
+    // Not known where its last frame ended: this fence, behind the plugin's
+    // copies too.
+    const int last = g_drawn_last.exchange(-1, std::memory_order_acq_rel);
     g_game_sync_texture.store(game, std::memory_order_relaxed);
-    g_game_sync.store(drawn ? nullptr : sync, std::memory_order_release);
+    g_game_sync_drawn.store(drawn ? last : -1, std::memory_order_relaxed);
+    g_game_sync.store(drawn && last < 0 ? nullptr : sync, std::memory_order_release);
     return game;
 }
 
@@ -4215,6 +4282,22 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
         }
         return false;
     }
+    if (const int last = g_game_sync_drawn.load(std::memory_order_relaxed); last >= 0) {
+        const std::uint64_t asked = now_ns();
+        const std::uint64_t release = g_drawn_release_ns.load(std::memory_order_relaxed);
+        const std::uint64_t left = release > asked ? release - asked : 0;
+        const bool sooner = release != 0 && left < timeout_ns;
+        result = g_chain.sync_wait(
+            g_drawn[static_cast<std::size_t>(last)].as<nvn::Sync>(), sooner ? left : timeout_ns);
+        // NVN_SYNC_WAIT_RESULT: 2 the time ran out, 1 satisfied.
+        if (sooner && result == 2) {
+            result = 1;
+        }
+        const std::uint64_t end = now_ns();
+        g_drawn_waited_ns.store(end, std::memory_order_release);
+        note_game_wait(end - asked);
+        return true;
+    }
     const int texture = g_game_sync_texture.load(std::memory_order_relaxed);
     if (texture < 0 || static_cast<std::uint32_t>(texture) >= g_texture_free.size()
         || !g_texture_fenced[static_cast<std::uint32_t>(texture)].load(std::memory_order_acquire)) {
@@ -4237,6 +4320,16 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
         }
     }
     return true;
+}
+
+void note_commands(nvn::Queue* const queue) noexcept {
+    if (!g_drawn_wanted.load(std::memory_order_acquire) || queue != g_game_queue) {
+        return;
+    }
+    const std::uint32_t sent = g_drawn_now.load(std::memory_order_acquire);
+    g_chain.fence_sync(queue, g_drawn[sent].as<nvn::Sync>(), 0, 0);
+    g_drawn_sent_ns[sent].store(now_ns(), std::memory_order_relaxed);
+    g_drawn_fenced[sent].store(true, std::memory_order_release);
 }
 
 void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const int game) noexcept {

@@ -91,6 +91,10 @@ void settle(const nvn::Queue* queue = nullptr) noexcept;
 // sends its frame ahead of its acquire (policy::SendsFirst) has the last
 // pair out first, waited for, or its copies would queue behind that frame.
 void before_commands(const nvn::Queue* queue) noexcept;
+// Right behind the game's commands, with its queue locked: with
+// opt_start_at_once and a window of the plugin's own, the fence the game's next
+// wait for its last frame is on (acquire_wait), ahead of the plugin's copies.
+void note_commands(nvn::Queue* queue) noexcept;
 // Once a wait of the game's own is over: such a game sends nothing until its
 // next frame is ready, and the generation starts here, not then.
 void after_wait(std::uint64_t waited_ns) noexcept;

@@ -569,6 +569,7 @@ void queue_submit_commands(
     framegen::before_commands(queue);
     framegen::lock_queue();
     original(queue, count, handles);
+    framegen::note_commands(queue);
     framegen::unlock_queue();
     framegen::poll();
     framegen::note_submit_hook(armTicksToNs(now() - begin));
