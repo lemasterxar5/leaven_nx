@@ -70,3 +70,30 @@ regla del proyecto es activarlas solo si mejoran y mantienen el byte a byte.
 | Memoria de comandos por porciones | 4 porciones de 256 KiB con fence propio. | `Gpu::begin/submit` | activa |
 | `Drain()` | Antes de reconstruir el swapchain, HOME, cambio dock/portátil o de modo. | `framegen::drain`, `deactivate` | activa |
 | Intervalo del generado | `clamp(step / refresco, 1, 4)`. | `lsfg::policy::Pacing::interval_for`; el present usa intervalo 1 con refresco = base × mult. | verificada en PC |
+
+## Novedades de renut del 20 al 29 de diciembre (`4618885d` a `4ed568fb`)
+
+Revisado el 2026-12-29 en un clon aparte; `third_party/renut` sigue en `4618885d`. Nada de esto está portado.
+
+| Port | Qué hace | Aquí |
+|---|---|---|
+| 1210 | Forma ligera de LSFG (`lsfg_light.h`): sin `generate`, sin los `delta` y sin los primeros pasos de `alpha` y `gamma`; el generado se dibuja con un shader desde los dos reales y el campo de movimiento. Cambia la imagen: bordes de lo que se mueve delante de algo | **candidata**, como interruptor apagado |
+| 1211 | La lista de la cadena se graba una vez por fase y se llama (`dkCmdBufCallList`). Idéntica | candidata; aquí grabar y enviar cuesta unos 0,2 ms de CPU por cuadro (comparando los volcados 13 y 15) |
+| 1112 | Flujo en fracción (36 % a 360 líneas, 27 % a 480) donde 1/4 no cabe | candidata menor: con 1/4 `policy` no baja de 512 líneas |
+| 1119, 1120 | Lossless.dll 3.3.0 y posteriores, que solo traen DXBC | falta: `shader_set.cpp` solo acepta SPIR-V. Útil si se cambia de DLL |
+| 1200 | Fuga de los trozos de control de deko3d | ya estaba (2026-12-21) |
+| 2006 | Reinicio tras un hueco | ya estaba. Su modo dinámico genera hasta 3 por real: descartado, solo x2 |
+| 1213, 1215 | Pausa sin memoria; sitio en la resolución dinámica | dependen de su motor |
+
+La forma ligera, con su `MakePlan` sobre nuestro grafo (lo acepta en las dos redes y los tres flujos) a 1280x720:
+
+| Flujo | Pases | Barreras | Texels calculados | Leído | Escrito |
+|---|---|---|---|---|---|
+| 1/4 | 100 a 33 | 41 a 20 | 1,12 a 0,15 M | 11,8 a 4,2 MB | 4,4 a 0,6 MB |
+| 1/2 | 100 a 42 | 41 a 25 | 1,70 a 0,59 M | 15,4 a 6,3 MB | 7,2 a 2,4 MB |
+| 1/1 | 100 a 51 | 41 a 30 | 4,04 a 2,36 M | 30,0 a 14,9 MB | 18,2 a 9,7 MB |
+
+(Red Performance, sin contar el dibujo final.) La imagen generada, 3,5 MB a 720 líneas, sobraría. renut midió en su
+consola 4,94 a 2,30 ms por cuadro real. Aquí no se ha medido. Suponiendo la misma proporción (3,1 a 1,45 ms), el
+simulador da 52,9 a 57,9 reales con 14 ms de dibujo y 7 de CPU, y en Sonic Colors 44,1 a 52,5 con 15 ms de CPU. Pero
+ahí el juego se adelanta a su dibujo 5,2 ms en vez de 3,2, que es lo que rompía los vértices: en ese juego no es segura.
