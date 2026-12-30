@@ -820,7 +820,7 @@ presentador con el reloj, la GPU y la pantalla simulados. En él, 200 partidas a
 azar (dock, recortes, ventanas nuevas, ajustes, vídeos, pausas, otros hilos, dos
 colas y la GPU colgada) no pisan una sola imagen antes de copiarla, y quitando
 cualquiera de las esperas de `settle` sí. Con la opción apagada, las llamadas a
-NVN son las mismas, en el mismo orden y momento, que en `2d2f11d`.
+NVN son las mismas, en el mismo orden y momento, que en `be38240`.
 
 La GPU no pasa del 91 % en el modelo porque el par sale con el primer envío del
 juego, no en cuanto está generado. Sacarlo antes pediría otro hilo usando la cola
