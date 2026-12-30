@@ -670,7 +670,8 @@ Sin medir: portátil y otros juegos.
 Con el generador menor que la ventana, el frame generado se escribía dos veces
 a tamaño de ventana: un dibujo que lo amplía a la salida del puente y una
 copia de NVN de esa salida a la ventana. Con `opt_scale_once` («LSFG: Scale
-generated frame once» en «Optimisations», apagada por defecto) el último pase
+generated frame once» en «Optimizations», encendida por defecto desde el
+2026-12-29) el último pase
 de LSFG guarda en una imagen por bloques del tamaño del generador, compartida
 entre NVN y deko3d, y la copia filtrada de NVN la amplía en la ventana.
 
@@ -683,6 +684,11 @@ entre NVN y deko3d, y la copia filtrada de NVN la amplía en la ventana.
   bit a la de antes.
 - Sin Mako no se hace la salida a tamaño de ventana. A 1080p con el generador
   a 540, un hueco baja de unos 17 a 11 MB.
+- Lo que ahorran esta opción y la forma ligera no se gasta en un segundo hueco
+  del puente (`spared_bytes`): solo lo hay si cabía sin contarlo, o con
+  `opt_two_frames`. Con dos cuadros en vuelo el juego se adelanta más a su
+  dibujo (en el simulador, con 15 ms de CPU, de 3,4 a 6,3 ms) y lo que se ve
+  llega más tarde (de 46 a 61 ms).
 
 Medido en consola con Pokémon Espada (dock, 1785/921/2133, generador a 540,
 flujo 1/2, en bici con turbo por el mismo recorrido, `opt_one_frame`
@@ -968,7 +974,8 @@ Son medias: en un vídeo suelto puede salir peor. El PSNR tampoco dice cómo se 
 Con menos trabajo del plugin, el present vuelve antes y el juego prepara el cuadro siguiente con más parte del anterior
 aún por dibujar. En Sonic Colors eso rompió los vértices (sección anterior). Por eso, en un juego con ventana propia que
 espera en la CPU la señal de su acquire, `acquire_wait` espera además a que termine su último cuadro, como mucho 5/4 de
-lo que tarda la forma ligera y nunca más de 4 ms (`policy::light_hold_ns`): más o menos lo que ahorra.
+lo que tarda la forma ligera y nunca más de 4 ms (`policy::light_hold_ns`): más o menos lo que ahorra. Con dos huecos en el puente no se espera: ahí el present no
+aguardaba a la generación, y la espera solo quitaba fps (de 60,0 a 52,2 con 15 ms de CPU).
 
 En el simulador, con `presenter.cpp` entero, la cadena de 3,1 a 1,46 ms:
 

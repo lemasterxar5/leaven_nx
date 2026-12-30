@@ -649,6 +649,37 @@ bool g_scaled_refused{};
     return 0;
 }
 
+// An image as deko3d lays it out, rows padded to its 128-row tiles and 64 KiB
+// aligned.
+[[nodiscard]] constexpr std::size_t tiled_image_bytes(const std::size_t width, const std::size_t height) noexcept {
+    return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
+}
+
+// The generator's images, a piece at a time in the order it makes them.
+template <typename Piece>
+void generator_pieces(const Build& wanted, Piece&& piece) noexcept {
+    const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
+    const policy::FlowFraction flow = policy::flow_fraction({wanted.width, wanted.height}, wanted.flow);
+    graph::Config config;
+    config.performance = wanted.performance;
+    config.generated_frames = std::max(wanted.generated, 1U);
+    config.flow_numerator = flow.numerator;
+    config.flow_denominator = flow.denominator;
+    const graph::Extent output{wanted.width, wanted.height};
+    graph::Graph chain;
+    const bool known = succeeded(graph::build(config, chain));
+    // The light form has no generated image, nor those of the passes it
+    // leaves out.
+    backend::light::Plan plan;
+    const bool light = wanted.light && known && backend::light::plan(chain, plan);
+    for (std::uint32_t index = 0; index < graph::history_image_count + (light ? 0U : wanted.generated); ++index) {
+        piece(tiled_image_bytes(wanted.width, wanted.height));
+    }
+    piece(light       ? backend::light::owned_memory_bytes(chain, plan, output) * 9U / 8U
+            : known ? graph::owned_memory_bytes(chain, output) * 9U / 8U
+                    : pixels * 4U * 4U);
+}
+
 // What a build takes from the pool, a piece at a time in the order it makes
 // them: an image as deko3d lays it out, rows padded to its 128-row tiles and
 // 64 KiB aligned (NVN's pitch-linear ones are smaller). What is made already
@@ -656,11 +687,8 @@ bool g_scaled_refused{};
 template <typename Piece>
 void each_piece(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
     const std::uint32_t window_format, Piece&& piece, const bool two_slots = false) noexcept {
-    const auto image_of = [](const std::size_t width, const std::size_t height) noexcept {
-        return width * 4U * ((height + 127U) & ~std::size_t{127}) + (64U << 10U);
-    };
     const auto image = [&]() noexcept {
-        return image_of(window_width, window_height);
+        return tiled_image_bytes(window_width, window_height);
     };
     if (!g_gpu.valid()) {
         // deko3d's device, the queue (512 KiB of scratch, 512 KiB of its own
@@ -687,26 +715,7 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
         // The shader cache read (its code block, its copies until loaded).
         piece(std::size_t{5U << 17U});
         piece(std::size_t{3U << 17U});
-        const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
-        const policy::FlowFraction flow = policy::flow_fraction({wanted.width, wanted.height}, wanted.flow);
-        graph::Config config;
-        config.performance = wanted.performance;
-        config.generated_frames = std::max(wanted.generated, 1U);
-        config.flow_numerator = flow.numerator;
-        config.flow_denominator = flow.denominator;
-        const graph::Extent output{wanted.width, wanted.height};
-        graph::Graph chain;
-        const bool known = succeeded(graph::build(config, chain));
-        // The light form has no generated image, nor those of the passes it
-        // leaves out.
-        backend::light::Plan plan;
-        const bool light = wanted.light && known && backend::light::plan(chain, plan);
-        for (std::uint32_t index = 0; index < graph::history_image_count + (light ? 0U : wanted.generated); ++index) {
-            piece(image_of(wanted.width, wanted.height));
-        }
-        piece(light       ? backend::light::owned_memory_bytes(chain, plan, output) * 9U / 8U
-                : known ? graph::owned_memory_bytes(chain, output) * 9U / 8U
-                        : pixels * 4U * 4U);
+        generator_pieces(wanted, piece);
     }
     // Small blocks, wherever they fit.
     for (std::uint32_t part = 0; part < 4U; ++part) {
@@ -847,6 +856,27 @@ void note_sizes(const Build& asked, const policy::Extent window, const std::uint
     return rest - std::min(rest, counted) + two + (4U << 20U);
 }
 
+// What opt_scale_once and opt_light spare of a build with two slots. It is not
+// spent on the second one: with two frames in flight the game gets further
+// ahead of its own drawing (Sonic Colors: its scenery in shards) and what it
+// shows is a refresh or two older, which only opt_two_frames asks for.
+[[nodiscard]] std::size_t spared_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
+    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    const std::size_t slot = NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height);
+    const std::size_t whole_slot = NvnBridge::slot_bytes(window_width, window_height, outputs, 0, 0);
+    const auto generator = [](const Build& build) noexcept {
+        std::size_t bytes = 0;
+        generator_pieces(build, [&bytes](const std::size_t piece) noexcept { bytes += piece; });
+        return bytes;
+    };
+    Build whole = wanted;
+    whole.light = false;
+    const std::size_t light = generator(wanted);
+    return 2U * (whole_slot - std::min(whole_slot, slot)) + std::max(generator(whole), light) - light;
+}
+
 // opt_two_frames, ahead of a build: what the second slot lacks, from the
 // game's memory when the game keeps plenty besides. Without it the build
 // makes one slot, as it does with the option off.
@@ -928,11 +958,12 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // The real frame's output only with Mako: without it the real frame goes
     // back from the capture (3.5 MiB at 720p).
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
-    // A second slot from what the pool has spare: then the game's present
-    // does not wait for the last frame's generation (frames in flight). More
-    // of the game's memory for it only with opt_two_frames (make_room_for_two,
-    // before this build). The bridge's own pool counts as spare, since a
-    // bridge made again frees it first.
+    // A second slot from what the pool has spare, what the options spared
+    // aside (spared_bytes): then the game's present does not wait for the
+    // last frame's generation (frames in flight). More of the game's memory
+    // for it only with opt_two_frames (make_room_for_two, before this build).
+    // The bridge's own pool counts as spare, since a bridge made again frees
+    // it first.
     const policy::Extent scaled
         = scaled_extent(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
     const bool drawn
@@ -944,7 +975,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     if (wanted.generate && !wanted.one_frame && !g_shared_window && game_heap::ready()) {
         const std::uint32_t width = map.textures[0].width;
         const std::uint32_t height = map.textures[0].height;
-        const std::size_t need = two_slot_bytes(wanted, width, height, map.textures[0].format);
+        const std::size_t need = two_slot_bytes(wanted, width, height, map.textures[0].format)
+            + (wanted.two_frames ? 0U : spared_bytes(wanted, width, height, map.textures[0].format));
         const std::size_t spare = game_heap::usable_bytes() + g_bridge.storage_bytes();
         slots = spare >= need ? 2U : 1U;
         if (game_heap::limit() != 0) {
@@ -2204,8 +2236,10 @@ void finish_frame_body() noexcept {
         const std::uint64_t spent = g_gpu.timestamp_ns(chain_end) - g_gpu.timestamp_ns(chain_start);
         average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(chain_start),
             g_gpu.timestamp_ns(chain_end));
-        g_light_hold_ns.store(
-            gen->light() ? policy::light_hold_ns(g_chain_avg_us) : 0U, std::memory_order_relaxed);
+        // With two slots the game's present waits for no generation, short or
+        // long: nothing to make up for.
+        g_light_hold_ns.store(gen->light() && g_bridge.slots() < 2U ? policy::light_hold_ns(g_chain_avg_us) : 0U,
+            std::memory_order_relaxed);
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {

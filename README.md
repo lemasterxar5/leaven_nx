@@ -73,7 +73,7 @@ se guarda solo.
 Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **leaven_nx** → **Avanzado** →
 **Docked refresh (up to 120 Hz)** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
 
-Por defecto: red Performance, forma ligera, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
+Por defecto: red Performance, forma ligera, generado escalado una sola vez, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
 
 | Problema | Qué hacer |
 |---|---|
