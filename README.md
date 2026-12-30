@@ -163,8 +163,7 @@ GPL-3.0-or-later. Full details in `THIRD_PARTY_NOTICES.md`. `third_party/uam-bri
 - **eugeniosegala**: [MAKO](https://github.com/eugeniosegala/MAKO).
 - **AMD**: [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR).
 - **masagrator**: [SaltyNX](https://github.com/masagrator/SaltyNX) and the docked refresh unlock method from
-  [FPSLocker](https://github.com/masagrator/FPSLocker). **masagrator has given permission to use the frame limiter and
-  the 120 Hz unlock in this project.**
+  [FPSLocker](https://github.com/masagrator/FPSLocker).
 - **ppkantorski**: [libultrahand](https://github.com/ppkantorski/libultrahand), the overlay's interface.
 
 Lossless Scaling belongs to its authors; leaven_nx includes neither `Lossless.dll` nor its shader cache.
