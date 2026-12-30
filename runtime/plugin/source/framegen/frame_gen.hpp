@@ -14,6 +14,7 @@
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
 #include <lsfg/backend/layout.hpp>
+#include <lsfg/backend/light.hpp>
 #include <lsfg/backend/order.hpp>
 #include <lsfg/backend/schedule.hpp>
 #include <lsfg/common/cache_store.hpp>
@@ -82,11 +83,15 @@ private:
 struct GenConfig {
     std::uint32_t width{};
     std::uint32_t height{};
+    // As asked for: the chain runs at policy::flow_fraction of it.
     std::uint32_t flow_denominator{4};
     bool performance{true};
     std::uint32_t generated_frames{1};
     // renut_lsfg_sampler_base_level (A/B 647): no mip filtering.
     bool sampler_base_level{};
+    // LSFG's light form (opt_light); the whole chain when it is refused
+    // (FrameGen::light).
+    bool light{};
 
     friend bool operator==(const GenConfig&, const GenConfig&) = default;
 };
@@ -100,6 +105,19 @@ struct RecordOptions {
     // generated frames nobody will see (its own waves; the whole chain when
     // the prepass alone would not leave the next frames the same).
     bool prepass_only{};
+    // opt_recorded: the phase's list called, once it was recorded; it is the
+    // first time, when may_record (the memory for it is there).
+    bool recorded{};
+    bool may_record{};
+};
+
+// The draw that ends the light form (Gpu::draw_light): textures in the
+// chain's tables, and the shader's uniform.
+struct LightDraw {
+    DkResHandle before{};
+    DkResHandle now{};
+    DkResHandle motion{};
+    backend::light::Draw params{};
 };
 
 // The sampler the runtime's draws sample with: linear, clamped to the edge.
@@ -126,6 +144,7 @@ public:
     static constexpr std::uint32_t slots = 2;  // the present's two slots
 
     FrameGen() noexcept = default;
+    ~FrameGen();
     FrameGen(const FrameGen&) = delete;
     FrameGen& operator=(const FrameGen&) = delete;
 
@@ -166,9 +185,28 @@ public:
     }
     [[nodiscard]] const DkImage& history(std::uint32_t index) const noexcept;
     [[nodiscard]] const DkImage& generated(std::uint32_t index) const noexcept;
+    // The images of generated frames it has: none in the light form.
     [[nodiscard]] std::uint32_t generated_count() const noexcept {
         return static_cast<std::uint32_t>(generated_.size());
     }
+    // The generated frames it makes a turn, each in an output of the bridge:
+    // the light form's too, which has no image of its own.
+    [[nodiscard]] std::uint32_t frames_made() const noexcept {
+        return light_ ? 1U : generated_count();
+    }
+    // Whether it runs LSFG's light form: the chain ends at the motion field
+    // and light_draw() draws the generated frame from it.
+    [[nodiscard]] bool light() const noexcept {
+        return light_;
+    }
+    // The draw for the frame whose dispatches were recorded at this phase.
+    [[nodiscard]] LightDraw light_draw(std::uint32_t phase, float timestamp) const noexcept;
+    // Lists recorded once so far (opt_recorded), and what one more takes of
+    // the pool at most.
+    [[nodiscard]] std::uint32_t recorded_lists() const noexcept {
+        return recorded_count_;
+    }
+    static constexpr std::size_t recorded_list_bytes = 48U << 10U;
     [[nodiscard]] std::uint32_t phase() const noexcept {
         return phase_;
     }
@@ -237,6 +275,22 @@ private:
     [[nodiscard]] ErrorCode fail(ErrorCode code, std::string why);
     [[nodiscard]] bool emit_dispatch(DkCmdBuf commands, std::uint32_t dispatch, std::uint32_t phase, int direct);
     void record_graph_order(DkCmdBuf commands, std::uint32_t phase, int direct, bool marks);
+    void record_steps(DkCmdBuf commands, const std::vector<backend::order::Step>& steps, std::uint32_t phase,
+        int direct, bool marks);
+    // Nothing known of what the list has bound: the next dispatch binds all
+    // it uses.
+    void forget_bound() noexcept;
+
+    // One phase's list of dispatches, recorded once (opt_recorded): the
+    // whole chain into its own image or into one of the slots' outputs, or
+    // the prepass alone.
+    static constexpr std::uint32_t recorded_forms = 2U + slots;
+    static constexpr std::uint32_t recorded_command_bytes = 4096;
+    struct Recorded {
+        DkCmdBuf buffer{};
+        DkCmdList list{};
+        Block memory;
+    };
 
     DkDevice device_{};
     GenConfig config_{};
@@ -245,6 +299,10 @@ private:
     backend::Schedule schedule_;
     backend::Plan plan_;
     backend::DescriptorLayout layout_;
+    // The light form's plan: which dispatches it leaves out and the images
+    // the rest use. light_ false: the whole chain, no skip.
+    backend::light::Plan light_plan_;
+    bool light_{};
     Block code_;
     Block image_memory_;
     Block image_set_;
@@ -271,6 +329,8 @@ private:
     std::array<float, graph::max_generated_frames> timestamps_{};
     std::vector<std::vector<backend::order::Step>> waves_;
     std::vector<std::vector<backend::order::Step>> prepass_waves_;
+    std::vector<Recorded> recorded_;  // by phase and form, made at the first
+    std::uint32_t recorded_count_{};
     std::uint32_t graph_waits_{};
     std::uint32_t wave_waits_{};
     std::uint32_t image_descriptors_{};

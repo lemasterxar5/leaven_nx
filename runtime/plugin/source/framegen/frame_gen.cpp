@@ -112,6 +112,14 @@ bool OwnImage::create(const DkDevice device, const std::uint32_t width, const st
     return true;
 }
 
+FrameGen::~FrameGen() {
+    for (Recorded& recorded : recorded_) {
+        if (recorded.buffer != nullptr) {
+            dkCmdBufDestroy(recorded.buffer);
+        }
+    }
+}
+
 ErrorCode FrameGen::fail(const ErrorCode code, std::string why) {
     failure_ = std::move(why);
     return code;
@@ -122,8 +130,11 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     config_ = config;
     graph_config_.performance = config.performance;
     graph_config_.generated_frames = std::clamp(config.generated_frames, 1U, graph::max_generated_frames);
-    graph_config_.flow_numerator = 1;
-    graph_config_.flow_denominator = config.flow_denominator >= 3 ? 4U : config.flow_denominator >= 2 ? 2U : 1U;
+    const std::uint32_t asked_flow = policy::flow_fraction({1080, 1080}, config.flow_denominator).denominator;
+    const policy::FlowFraction flow_scale
+        = policy::flow_fraction({config.width, config.height}, config.flow_denominator);
+    graph_config_.flow_numerator = flow_scale.numerator;
+    graph_config_.flow_denominator = flow_scale.denominator;
 
     // renut_lsfg_folder: the shared folder first, then lsfg switch's own,
     // then what the prepare app wrote (one directory per DLL and options, so
@@ -153,10 +164,10 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
                 candidates.push_back(std::string(root).append("/").append(name));
             }
         }
-        const auto matches = [this](const cache::ManifestHeader& header, const bool exact_flow) {
+        const auto matches = [this, asked_flow](const cache::ManifestHeader& header, const bool exact_flow) {
             const bool performance = (header.options & 1U) != 0;
             const std::uint32_t flow = (header.options >> 16U) & 0xFFU;
-            return performance == graph_config_.performance && (!exact_flow || flow == graph_config_.flow_denominator);
+            return performance == graph_config_.performance && (!exact_flow || flow == asked_flow);
         };
         for (const bool exact_flow : {true, false}) {
             for (const std::string& directory : candidates) {
@@ -202,6 +213,13 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     if (const ErrorCode code = backend::schedule(cache_.graph, schedule_); !succeeded(code) || schedule_.cycle == 0) {
         return fail(succeeded(code) ? ErrorCode::invalid_state : code, "the chain cannot be scheduled");
     }
+
+    // LSFG's light form, when this is the chain it was made for.
+    light_ = config.light && backend::light::plan(cache_.graph, light_plan_);
+    const backend::order::Skip* const skip = light_ ? &light_plan_.skip : nullptr;
+    const auto unused = [this](const std::uint32_t image) noexcept {
+        return light_ && image < light_plan_.used.size() && light_plan_.used[image] == 0;
+    };
 
     // Every pass's code in one block.
     std::uint32_t max_scratch = 0;
@@ -266,6 +284,11 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     backend::Arena arena;
     for (std::uint32_t index = 0; index < count; ++index) {
         const backend::ImagePlan& image = plan_.images[index];
+        // The images of the passes the light form leaves out, the generated
+        // frame's among them.
+        if (unused(index)) {
+            continue;
+        }
         if (image.role == graph::ImageRole::history || image.role == graph::ImageRole::generated) {
             auto made = std::make_unique<OwnImage>();
             if (!made->create(device_, image.extent.width, image.extent.height)) {
@@ -294,7 +317,7 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         offsets[index] = arena.place(dkImageLayoutGetSize(&layouts[index]), dkImageLayoutGetAlignment(&layouts[index]));
         owned[index] = true;
     }
-    if (!history_[0] || !history_[1] || generated_.size() != graph_config_.generated_frames) {
+    if (!history_[0] || !history_[1] || generated_.size() != (light_ ? 0U : graph_config_.generated_frames)) {
         return fail(ErrorCode::invalid_state, "unexpected history or generated images");
     }
     if (arena.overflowed()
@@ -384,17 +407,17 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
 
     // renut_lsfg_waves: every phase's waves, made and checked once; any
     // failure keeps the graph's own order for every phase.
-    if (!backend::order::build_checked(cache_.graph, schedule_.cycle, waves_, &graph_waits_, &wave_waits_)) {
+    if (!backend::order::build_checked(cache_.graph, schedule_.cycle, waves_, &graph_waits_, &wave_waits_, skip)) {
         waves_.clear();
         std::vector<backend::order::Step> plain;
-        if (backend::order::graph_order(cache_.graph, 0, plain)) {
+        if (backend::order::graph_order(cache_.graph, 0, plain, skip)) {
             graph_waits_ = backend::order::waits(plain);
         }
     }
     // renut_lsfg_skip_unshown: the prepass's own waves (34 dispatches and 9
     // barriers of 100 and 41 at x2), only when the graph shows the prepass
     // alone hands the next frame what the whole chain does.
-    if (waves_.empty() || !backend::order::build_prepass(cache_.graph, schedule_.cycle, prepass_waves_)) {
+    if (waves_.empty() || !backend::order::build_prepass(cache_.graph, schedule_.cycle, prepass_waves_, skip)) {
         prepass_waves_.clear();
     }
     // Each wave's largest dispatch first, checked again against the graph's
@@ -404,20 +427,20 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         for (std::uint32_t phase = 0; phase < waves_.size(); ++phase) {
             std::vector<backend::order::Step> sorted = waves_[phase];
             backend::order::largest_first(cache_.graph, output, sorted);
-            if (backend::order::same_result(cache_.graph, phase, sorted)) {
+            if (backend::order::same_result(cache_.graph, phase, sorted, true, backend::order::all_stages, skip)) {
                 waves_[phase] = std::move(sorted);
             }
         }
         for (std::uint32_t phase = 0; phase < prepass_waves_.size(); ++phase) {
             std::vector<backend::order::Step> sorted = prepass_waves_[phase];
             backend::order::largest_first(cache_.graph, output, sorted);
-            if (backend::order::same_result(cache_.graph, phase, sorted, true, graph::prepass_stage)) {
+            if (backend::order::same_result(cache_.graph, phase, sorted, true, graph::prepass_stage, skip)) {
                 prepass_waves_[phase] = std::move(sorted);
             }
         }
     }
     // renut_lsfg_direct_out's check: the generate passes close every phase.
-    generate_last_ = true;
+    generate_last_ = !light_;
     for (std::uint32_t phase = 0; phase < schedule_.cycle; ++phase) {
         std::uint32_t first = 0;
         generate_last_ = generate_last_ && backend::order::generate_tail(cache_.graph, phase, first);
@@ -427,6 +450,10 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
 
 bool FrameGen::set_outputs(const std::array<std::array<const DkImage*, 3>, slots>& images) noexcept {
     outputs_ = false;
+    // The light form's frame is drawn, not stored by a pass.
+    if (light_) {
+        return false;
+    }
     auto* const table = static_cast<std::uint8_t*>(image_set_.cpu());
     for (std::uint32_t slot = 0; slot < slots; ++slot) {
         for (std::uint32_t frame = 0; frame < generated_count(); ++frame) {
@@ -488,6 +515,25 @@ DkResHandle FrameGen::present_texture(const std::uint32_t index) const noexcept 
     return dkMakeTextureHandle(image_descriptors_ + slots * outputs_per_slot + index, backend::sampler_descriptor_count);
 }
 
+LightDraw FrameGen::light_draw(const std::uint32_t phase, const float timestamp) const noexcept {
+    // As the chain's own last pass has them (light::plan checked it): the
+    // frame before is the other phase's history image, the new one its own.
+    // The present's sampler: linear, clamped to the edge.
+    const auto texture = [this](const std::uint32_t image) noexcept {
+        return dkMakeTextureHandle(layout_.images[image].sampled, backend::sampler_descriptor_count);
+    };
+    const std::uint32_t now = phase % graph::history_image_count;
+    return LightDraw{texture(1U - now), texture(now), texture(light_plan_.motion),
+        backend::light::draw(graph_config_, {config_.width, config_.height}, timestamp)};
+}
+
+void FrameGen::forget_bound() noexcept {
+    bound_shader_ = nullptr;
+    bound_texture_slots_ = 0;
+    bound_storage_slots_ = 0;
+    bound_uniform_slot_ = ~0U;
+}
+
 void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
     dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), image_descriptors_ + slots * outputs_per_slot + outputs_per_slot);
     dkCmdBufBindSamplerDescriptorSet(commands, sampler_set_.gpu(), backend::sampler_descriptor_count + 1U);
@@ -531,10 +577,7 @@ void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
     hazard_images_.clear();
     // Whatever was bound before (Mako, another frame), the first dispatch
     // binds all it uses.
-    bound_shader_ = nullptr;
-    bound_texture_slots_ = 0;
-    bound_storage_slots_ = 0;
-    bound_uniform_slot_ = ~0U;
+    forget_bound();
 }
 
 bool FrameGen::emit_dispatch(
@@ -629,6 +672,9 @@ float FrameGen::default_timestamp(const std::uint32_t index) const noexcept {
 
 void FrameGen::record_graph_order(const DkCmdBuf commands, const std::uint32_t phase, const int direct, const bool marks) {
     for (std::uint32_t dispatch = 0; dispatch < cache_.graph.dispatches.size(); ++dispatch) {
+        if (light_ && light_plan_.skip[dispatch] != 0) {
+            continue;
+        }
         backend::order::Access access;
         if (!backend::order::access_of(cache_.graph, dispatch, phase, access)) {
             return;
@@ -681,21 +727,60 @@ void FrameGen::dispatches(const DkCmdBuf commands, const std::uint32_t phase, co
     // waves dropped a wave's barrier with its first dispatch).
     const bool prepass = options.prepass_only && phase < prepass_waves_.size();
     const std::vector<std::vector<backend::order::Step>>& order = prepass ? prepass_waves_ : waves_;
-    if ((options.waves || prepass) && phase < order.size()
-        && (prepass || order[phase].size() == cache_.graph.dispatches.size())) {
-        for (const backend::order::Step& step : order[phase]) {
-            if (step.wait) {
-                dkCmdBufBarrier(commands, DkBarrier_Primitives,
-                    step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
-            }
-            static_cast<void>(emit_dispatch(commands, step.dispatch, phase, direct));
-            if (options.pass_marks && pass_mark_ != nullptr) {
-                pass_mark_(pass_mark_user_, commands, cache_.graph.dispatches[step.dispatch].slot);
-            }
-        }
+    const std::size_t whole = light_ ? light_plan_.kept : cache_.graph.dispatches.size();
+    if ((!options.waves && !prepass) || phase >= order.size() || (!prepass && order[phase].size() != whole)) {
+        record_graph_order(commands, phase, direct, options.pass_marks);
         return;
     }
-    record_graph_order(commands, phase, direct, options.pass_marks);
+    // opt_recorded: this phase's list, always the same commands (the
+    // descriptors and uniforms it names are changed in place), recorded into
+    // a buffer of its own the first time and called from then on. deko3d
+    // aborts when it runs out of memory: only while there is plenty.
+    if (options.recorded && !options.pass_marks) {
+        if (recorded_.empty() && options.may_record) {
+            recorded_ = std::vector<Recorded>(std::size_t{schedule_.cycle} * recorded_forms);
+        }
+        const std::size_t at = std::size_t{phase} * recorded_forms
+            + (prepass ? 1U : direct < 0 ? 0U : 2U + static_cast<std::uint32_t>(direct));
+        if (at < recorded_.size()) {
+            Recorded& recorded = recorded_[at];
+            if (recorded.list == 0 && recorded.buffer == nullptr && options.may_record
+                && recorded.memory.create(device_, recorded_command_bytes,
+                    DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
+                DkCmdBufMaker maker;
+                dkCmdBufMakerDefaults(&maker, device_);
+                recorded.buffer = dkCmdBufCreate(&maker);
+                if (recorded.buffer != nullptr) {
+                    dkCmdBufAddMemory(recorded.buffer, recorded.memory.handle(), 0, recorded_command_bytes);
+                    // It binds all it uses, whatever was bound before it.
+                    forget_bound();
+                    record_steps(recorded.buffer, order[phase], phase, direct, false);
+                    recorded.list = dkCmdBufFinishList(recorded.buffer);
+                    ++recorded_count_;
+                }
+            }
+            if (recorded.list != 0) {
+                dkCmdBufCallList(commands, recorded.list);
+                forget_bound();
+                return;
+            }
+        }
+    }
+    record_steps(commands, order[phase], phase, direct, options.pass_marks);
+}
+
+void FrameGen::record_steps(const DkCmdBuf commands, const std::vector<backend::order::Step>& steps,
+    const std::uint32_t phase, const int direct, const bool marks) {
+    for (const backend::order::Step& step : steps) {
+        if (step.wait) {
+            dkCmdBufBarrier(commands, DkBarrier_Primitives,
+                step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
+        }
+        static_cast<void>(emit_dispatch(commands, step.dispatch, phase, direct));
+        if (marks && pass_mark_ != nullptr) {
+            pass_mark_(pass_mark_user_, commands, cache_.graph.dispatches[step.dispatch].slot);
+        }
+    }
 }
 
 bool FrameGen::generate_again(const DkCmdBuf commands, const std::uint32_t phase, const int direct_slot) {

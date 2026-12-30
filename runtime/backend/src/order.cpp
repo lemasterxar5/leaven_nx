@@ -45,13 +45,17 @@ bool access_of(
 
 namespace {
 
-[[nodiscard]] bool in_stage(const graph::Graph& graph, const std::uint32_t dispatch, const int stage) noexcept {
-    return stage == all_stages || graph.dispatches[dispatch].stage == static_cast<std::uint32_t>(stage);
+// Whether the dispatch is one of the stage's that run.
+[[nodiscard]] bool in_stage(
+    const graph::Graph& graph, const std::uint32_t dispatch, const int stage, const Skip* const skip) noexcept {
+    return (stage == all_stages || graph.dispatches[dispatch].stage == static_cast<std::uint32_t>(stage))
+        && (skip == nullptr || dispatch >= skip->size() || (*skip)[dispatch] == 0);
 }
 
 } // namespace
 
-bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out, const int stage) {
+bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out, const int stage,
+    const Skip* const skip) {
     out.clear();
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
     if (count == 0) {
@@ -68,7 +72,7 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
             out.clear();
             return false;
         }
-        if (!in_stage(graph, dispatch, stage)) {
+        if (!in_stage(graph, dispatch, stage, skip)) {
             continue;
         }
         std::int32_t w = 0;
@@ -91,7 +95,7 @@ bool waves(const graph::Graph& graph, const std::uint32_t phase, std::vector<Ste
     std::vector<std::uint32_t> sorted;
     sorted.reserve(count);
     for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
-        if (in_stage(graph, dispatch, stage)) {
+        if (in_stage(graph, dispatch, stage, skip)) {
             sorted.push_back(dispatch);
         }
     }
@@ -188,7 +192,8 @@ void largest_first(const graph::Graph& graph, const graph::Extent output, std::v
     }
 }
 
-bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out) {
+bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vector<Step>& out,
+    const Skip* const skip) {
     out.clear();
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
     if (count == 0) {
@@ -204,6 +209,9 @@ bool graph_order(const graph::Graph& graph, const std::uint32_t phase, std::vect
         if (!access_of(graph, dispatch, phase, access)) {
             out.clear();
             return false;
+        }
+        if (!in_stage(graph, dispatch, all_stages, skip)) {
+            continue;
         }
         bool wait = false;
         bool invalidate = false;
@@ -288,11 +296,12 @@ bool same_result(
     const std::uint32_t phase,
     const std::vector<Step>& steps,
     const bool check_cache,
-    const int stage) {
+    const int stage,
+    const Skip* const skip) {
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
     std::uint32_t wanted = 0;
     for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
-        wanted += in_stage(graph, dispatch, stage) ? 1U : 0U;
+        wanted += in_stage(graph, dispatch, stage, skip) ? 1U : 0U;
     }
     if (steps.size() != wanted || wanted == 0) {
         return false;
@@ -307,7 +316,7 @@ bool same_result(
         if (!access_of(graph, dispatch, phase, access)) {
             return false;
         }
-        if (!in_stage(graph, dispatch, stage)) {
+        if (!in_stage(graph, dispatch, stage, skip)) {
             continue;
         }
         for (std::uint32_t i = 0; i < access.read_count; ++i) {
@@ -328,7 +337,7 @@ bool same_result(
     std::vector<std::uint8_t> cached(graph.images.size(), 0);
     std::vector<std::uint8_t> stale(graph.images.size(), 0);
     for (const Step& step : steps) {
-        if (step.dispatch >= count || seen[step.dispatch] != 0 || !in_stage(graph, step.dispatch, stage)) {
+        if (step.dispatch >= count || seen[step.dispatch] != 0 || !in_stage(graph, step.dispatch, stage, skip)) {
             return false;
         }
         seen[step.dispatch] = 1;
@@ -374,7 +383,7 @@ bool same_result(
     return writer == want_final;
 }
 
-bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle) {
+bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle, const Skip* const skip) {
     const auto count = static_cast<std::uint32_t>(graph.dispatches.size());
     const std::size_t images = graph.images.size();
     if (count == 0 || cycle == 0) {
@@ -393,6 +402,9 @@ bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle
             if (!access_of(graph, dispatch, phase, access)) {
                 return false;
             }
+            if (!in_stage(graph, dispatch, all_stages, skip)) {
+                continue;
+            }
             for (std::uint32_t i = 0; i < access.read_count; ++i) {
                 if (stored[access.reads[i]] == 0) {
                     carried[access.reads[i]] = 1;
@@ -408,6 +420,9 @@ bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle
         for (std::uint32_t dispatch = 0; dispatch < count; ++dispatch) {
             Access access;
             static_cast<void>(access_of(graph, dispatch, phase, access));
+            if (!in_stage(graph, dispatch, all_stages, skip)) {
+                continue;
+            }
             if (graph.dispatches[dispatch].stage == graph::prepass_stage) {
                 for (std::uint32_t i = 0; i < access.read_count; ++i) {
                     if (later(writer[access.reads[i]])) {
@@ -428,15 +443,16 @@ bool prepass_alone_suffices(const graph::Graph& graph, const std::uint32_t cycle
     return true;
 }
 
-bool build_prepass(const graph::Graph& graph, const std::uint32_t cycle, std::vector<std::vector<Step>>& out) {
+bool build_prepass(const graph::Graph& graph, const std::uint32_t cycle, std::vector<std::vector<Step>>& out,
+    const Skip* const skip) {
     out.clear();
-    if (!prepass_alone_suffices(graph, cycle)) {
+    if (!prepass_alone_suffices(graph, cycle, skip)) {
         return false;
     }
     out.assign(cycle, {});
     for (std::uint32_t phase = 0; phase < cycle; ++phase) {
-        if (!waves(graph, phase, out[phase], graph::prepass_stage)
-            || !same_result(graph, phase, out[phase], true, graph::prepass_stage)) {
+        if (!waves(graph, phase, out[phase], graph::prepass_stage, skip)
+            || !same_result(graph, phase, out[phase], true, graph::prepass_stage, skip)) {
             out.clear();
             return false;
         }
@@ -449,15 +465,16 @@ bool build_checked(
     const std::uint32_t cycle,
     std::vector<std::vector<Step>>& out,
     std::uint32_t* const graph_waits,
-    std::uint32_t* const wave_waits) {
+    std::uint32_t* const wave_waits,
+    const Skip* const skip) {
     out.assign(cycle, {});
     std::uint32_t most_graph = 0;
     std::uint32_t most_waves = 0;
     for (std::uint32_t phase = 0; phase < cycle; ++phase) {
         std::vector<Step> plain;
-        if (!waves(graph, phase, out[phase])
-            || !same_result(graph, phase, out[phase])
-            || !graph_order(graph, phase, plain)
+        if (!waves(graph, phase, out[phase], all_stages, skip)
+            || !same_result(graph, phase, out[phase], true, all_stages, skip)
+            || !graph_order(graph, phase, plain, skip)
             || waits(out[phase]) > waits(plain)) {
             out.clear();
             return false;

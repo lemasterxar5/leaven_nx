@@ -11,16 +11,18 @@ quieres su limitador de FPS, instálalo aparte.
 
 - **LSFG x2**: muestra un frame generado después de cada frame real, así que dobla los FPS reales sean los que sean
   (30 → 60, 50 → 100). Es el único modo del overlay. Para ver más de 60 FPS la pantalla tiene que ir a más de 60 Hz.
-- **Más de 60 Hz en dock** (página **Docked refresh** del overlay): cualquier refresco de 70 a 120 Hz, con cualquier
+- **Más de 60 Hz en dock** (**Avanzado** → **Docked refresh (up to 120 Hz)** en el overlay): cualquier refresco de 70 a 120 Hz, con cualquier
   cable o pantalla. Cada refresco nuevo se prueba 10 s y, si no confirmas con ZL + ZR, la pantalla vuelve al anterior.
   Los refrescos confirmados se guardan por pantalla y luego se cambian al momento, también con un juego abierto. En
   OLED indica si sys-dock está instalado. El plugin nunca cambia el refresco por su cuenta.
-- **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con ajustes separados para dock y
-  portátil. Viene en Off, y **en consola da fallos de imagen**. El otro filtro, **FSR 1**, es el de AMD en una sola
+- **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con los mismos ajustes para dock y
+  portátil. Viene apagado, y **en consola da fallos de imagen**. El otro filtro, **FSR 1**, es el de AMD en una sola
   pasada, sin probar aún en consola.
-- **Smooth edges** (con Mako o FSR 1, apagado de fábrica): endereza los escalones de los bordes inclinados antes de
+- **Suavizar bordes** (con Mako o FSR 1, apagado de fábrica): endereza los escalones de los bordes inclinados antes de
   escalar, para juegos sin antialiasing. En los que ya lo tienen no aporta nada. La pasada tarda más: entre un 12 y un
   41 % sobre Mako y entre un 29 y un 52 % sobre FSR 1, medido en PC con una GPU de la misma familia.
+- **Forma ligera de LSFG** (encendida de fábrica): el frame generado cuesta menos de la mitad de GPU y la imagen cambia
+  un poco. Se apaga en **Avanzado** → **Optimizations** → **LSFG: Light form**. Sin probar aún en consola.
 - **Optimizaciones de renut**, cada una con su opción (ver `docs/optimizations.md`), y su comprobación A/B byte a byte
   desde el overlay.
 - **Perfiles por juego** en `SaltySD/plugins/lsfg-switch/profiles/<TID>/profile.ini`; el overlay los guarda.
@@ -50,27 +52,31 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
 ## Uso
 
 1. Abre el juego. Si estaba abierto mientras preparabas los shaders, ciérralo antes: se leen al arrancar.
-2. En el overlay entra en **lsfg switch** → **Frame generation and Mako** y activa **Enabled in this game**.
-3. Pulsa **Save as this game's profile** y reinicia el juego.
+2. En el overlay entra en **lsfg switch** y activa **LSFG**. Se guarda solo en el perfil del juego.
+3. La primera vez, reinicia el juego.
 
-Si dice que no hay memoria (`not enough memory`), mueve la **Memory bar** de esa misma página: son los MB que puede tener
+La página principal solo tiene **LSFG**, **Escalador** y **Avanzado**, donde está todo lo demás. Lo que cambies en
+**Avanzado** vale al momento, pero solo se guarda con **Save as this game's profile**. Sus textos están en inglés.
+
+Si dice que falta memoria (`not enough memory`), mueve la **Memory bar** de **Avanzado**: son los MB que puede tener
 el generador, y se hace de las líneas que quepan. Se mueve con el juego en marcha, pero la primera vez hay que guardar el
 perfil y reiniciar. Sube poco a poco: si se le quita demasiado, el juego puede cerrarse. En **Auto** no cambia nada.
 
-El escalador viene apagado. Para probarlo, pon **Mode** en **Auto** en **Upscaler, docked** o **Upscaler, handheld**.
+El escalador viene apagado. Para probarlo, pon **Modo** en **Automático** en **Escalador**: vale para dock y portátil, y
+se guarda solo.
 
-Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Docked
-refresh** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
+Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Avanzado** →
+**Docked refresh (up to 120 Hz)** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
 
-Por defecto: red Performance, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
+Por defecto: red Performance, forma ligera, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
 
 | Problema | Qué hacer |
 |---|---|
 | `Runtime: not answering` | SaltyNX o el plugin no se cargaron: comprueba `/SaltySD/plugins/lsfg-switch.elf` y reinicia la consola |
 | `no shader cache` | Prepara los shaders y reinicia el juego |
-| `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, dale memoria en el overlay, en **Memory at the next start**: **Set aside for this game** (`reserve_mb` en `[presentation]` del perfil, 0-128) la aparta antes de arrancar el juego para las texturas, deko3d y las imágenes del generador; **Plugin asks for** dice cuánta. Si entonces el juego se cierra al abrirlo porque reparte toda su memoria en ese momento (Tears of the Kingdom), activa **Take it from the running game** (`reserve_when = running`): antes de arrancar no se aparta nada y el plugin toma hasta esos MB con el juego en marcha, de los que le quedan por mapear. Solo se puede en juegos que mapean memoria mientras se juega; en los demás pone «Not in this game». Con el juego cerrado, las dos se cambian en **Memory set aside per game**. Si el volcado dice `not enough memory for generation` o `not enough memory left after the build`, súbelo o baja `height_docked`/`height_handheld` en `[lsfg]` (resolución del generador, menos memoria); si cae el vídeo del juego (`NvMMLiteOpenBlock`, "Could not get NVDEC Channel handle") con la generación activa, no es memoria: era el `/dev/nvmap` propio de deko3d en la sesión nvdrv del juego, que dejaba sin validez el del juego para canales nuevos. deko3d usa ahora el del juego (`nv_service.c`). `nv_memory_mb` sigue disponible pero no hace falta |
+| `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, dale memoria en el overlay, en **Avanzado**, **Memory at the next start**: **Set aside for this game** (`reserve_mb` en `[presentation]` del perfil, 0-128) la aparta antes de arrancar el juego para las texturas, deko3d y las imágenes del generador; **Plugin asks for** dice cuánta. Si entonces el juego se cierra al abrirlo porque reparte toda su memoria en ese momento (Tears of the Kingdom), activa **Take it from the running game** (`reserve_when = running`): antes de arrancar no se aparta nada y el plugin toma hasta esos MB con el juego en marcha, de los que le quedan por mapear. Solo se puede en juegos que mapean memoria mientras se juega; en los demás pone «Not in this game». Con el juego cerrado, las dos se cambian en **Memory set aside per game**. Si el volcado dice `not enough memory for generation` o `not enough memory left after the build`, súbelo o baja `height_docked`/`height_handheld` en `[lsfg]` (resolución del generador, menos memoria); si cae el vídeo del juego (`NvMMLiteOpenBlock`, "Could not get NVDEC Channel handle") con la generación activa, no es memoria: era el `/dev/nvmap` propio de deko3d en la sesión nvdrv del juego, que dejaba sin validez el del juego para canales nuevos. deko3d usa ahora el del juego (`nv_service.c`). `nv_memory_mb` sigue disponible pero no hace falta |
 | Tirones | Baja **Generator height** (720 → 540 → 480) |
-| Imagen rara | Pon los dos Upscaler en Off; **Emergency bypass** lo apaga todo al momento |
+| Imagen rara | Apaga **LSFG: Light form** y pon el **Escalador** en **Apagado**; **Emergency bypass** lo apaga todo al momento |
 | El juego no arranca | Borra `/SaltySD/plugins/lsfg-switch.elf` |
 
 El registro está en `/SaltySD/lsfg-switch.log` (solo de juegos con el perfil activado). Para 120 Hz en dock con una OLED hace falta
@@ -113,7 +119,7 @@ referencia que git ignora. La ruta del proyecto puede tener espacios.
 
 ## Qué está verificado
 
-- **En PC**: pasan los 11 tests (ondas: 84 → 41 barreras en x2 con el mismo resultado que el orden del grafo; política
+- **En PC**: pasan los 12 tests (ondas: 84 → 41 barreras en x2 con el mismo resultado que el orden del grafo; política
   de modos; perfiles; Mako aritmético; caché).
 - **En consola**: el plugin se carga, los hooks de NVN funcionan y se generan frames en los dos juegos de la tabla. En
   Batman, unos 6,3 ms por frame generado a 1280×720 y 60 FPS mostrados (30 reales + 30 generados).

@@ -73,19 +73,21 @@ regla del proyecto es activarlas solo si mejoran y mantienen el byte a byte.
 
 ## Novedades de renut del 20 al 29 de diciembre (`4618885d` a `4ed568fb`)
 
-Revisado el 2026-12-29 en un clon aparte; `third_party/renut` sigue en `4618885d`. Nada de esto está portado.
+Revisado el 2026-12-29 en un clon aparte; `third_party/renut` sigue en `4618885d`. Portados el mismo
+día 1210, 1211 y 1112, encendidos de fábrica a petición del usuario (`docs/optimizaciones-gpu.md`, «La forma ligera de
+LSFG»).
 
 | Port | Qué hace | Aquí |
 |---|---|---|
-| 1210 | Forma ligera de LSFG (`lsfg_light.h`): sin `generate`, sin los `delta` y sin los primeros pasos de `alpha` y `gamma`; el generado se dibuja con un shader desde los dos reales y el campo de movimiento. Cambia la imagen: bordes de lo que se mueve delante de algo | **candidata**, como interruptor apagado |
-| 1211 | La lista de la cadena se graba una vez por fase y se llama (`dkCmdBufCallList`). Idéntica | candidata; aquí grabar y enviar cuesta unos 0,2 ms de CPU por cuadro (comparando los volcados 13 y 15) |
-| 1112 | Flujo en fracción (36 % a 360 líneas, 27 % a 480) donde 1/4 no cabe | candidata menor: con 1/4 `policy` no baja de 512 líneas |
+| 1210 | Forma ligera de LSFG (`lsfg_light.h`): sin `generate`, sin los `delta` y sin los primeros pasos de `alpha` y `gamma`; el generado se dibuja con un shader desde los dos reales y el campo de movimiento. Cambia la imagen: bordes de lo que se mueve delante de algo | **portada** (`opt_light`), con un paso menos fuera que renut |
+| 1211 | La lista de la cadena se graba una vez por fase y se llama (`dkCmdBufCallList`). Idéntica | **portada** (`opt_recorded`); aquí grabar y enviar cuesta unos 0,2 ms de CPU por cuadro (comparando los volcados 13 y 15) |
+| 1112 | Flujo en fracción (36 % a 360 líneas, 27 % a 480) donde 1/4 no cabe | **portado** (`policy::flow_fraction`): con 1/4 ya se puede bajar de 512 líneas |
 | 1119, 1120 | Lossless.dll 3.3.0 y posteriores, que solo traen DXBC | falta: `shader_set.cpp` solo acepta SPIR-V. Útil si se cambia de DLL |
 | 1200 | Fuga de los trozos de control de deko3d | ya estaba (2026-12-21) |
 | 2006 | Reinicio tras un hueco | ya estaba. Su modo dinámico genera hasta 3 por real: descartado, solo x2 |
 | 1213, 1215 | Pausa sin memoria; sitio en la resolución dinámica | dependen de su motor |
 
-La forma ligera, con su `MakePlan` sobre nuestro grafo (lo acepta en las dos redes y los tres flujos) a 1280x720:
+La forma ligera tal como la hace renut, con su `MakePlan` sobre nuestro grafo (lo acepta en las dos redes y los tres flujos) a 1280x720:
 
 | Flujo | Pases | Barreras | Texels calculados | Leído | Escrito |
 |---|---|---|---|---|---|
@@ -96,4 +98,5 @@ La forma ligera, con su `MakePlan` sobre nuestro grafo (lo acepta en las dos red
 (Red Performance, sin contar el dibujo final.) La imagen generada, 3,5 MB a 720 líneas, sobraría. renut midió en su
 consola 4,94 a 2,30 ms por cuadro real. Aquí no se ha medido. Suponiendo la misma proporción (3,1 a 1,45 ms), el
 simulador da 52,9 a 57,9 reales con 14 ms de dibujo y 7 de CPU, y en Sonic Colors 44,1 a 52,5 con 15 ms de CPU. Pero
-ahí el juego se adelanta a su dibujo 5,2 ms en vez de 3,2, que es lo que rompía los vértices: en ese juego no es segura.
+ahí el juego se adelanta a su dibujo 5,2 ms en vez de 3,2, que es lo que rompía los vértices: así, en ese juego
+no es segura. La versión portada lleva un tope para eso.

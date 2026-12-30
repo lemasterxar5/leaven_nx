@@ -61,6 +61,7 @@ endfunction()
 
 lsfg_runtime_shader(present_vert vert "${PROJECT_SOURCE_DIR}/shaders/present/present.vert")
 lsfg_runtime_shader(present_frag frag "${PROJECT_SOURCE_DIR}/shaders/present/present.frag")
+lsfg_runtime_shader(light_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/light.frag")
 lsfg_runtime_shader(mako_fast comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fast.comp")
 lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
 lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/mako/mako_edges.comp")

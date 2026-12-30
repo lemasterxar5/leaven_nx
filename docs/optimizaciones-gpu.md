@@ -931,3 +931,69 @@ lo mismo; 5 ms tarde, 54,4. En el volcado, `latency` dice quién lanzó la últi
 generación y `game waits` lo que el juego espera a su último cuadro.
 
 La RAM no se ha variado (2400).
+
+# La forma ligera de LSFG (`opt_light`)
+
+Encendida de fábrica desde el 2026-12-29, a petición del usuario. Sin probar en consola. En el overlay: **Avanzado** →
+**Optimizations** → «LSFG: Light form».
+
+## Qué hace
+
+Es la idea de renut (port 1210). La cadena termina en el campo de movimiento: no se ejecutan `generate`, los `delta` ni
+los primeros pasos de `alpha` y `gamma`. El generado es un dibujo (`shaders/lsfg/light.frag`) que mezcla los dos reales
+siguiendo ese campo. **La imagen no es la de la cadena entera.**
+
+Se dejan fuera 3 pasos con flujo 1/4, 2 con 1/2 y 1 con 1/1, uno menos que renut (`backend::light`). Con los suyos se
+perdían los movimientos muy rápidos: hasta 1,45 dB menos que la cadena entera en algunos vídeos.
+
+## Medido en PC
+
+Los shaders de LSFG en una GPU de la misma familia (Quadro M3000M), con vídeos del usuario y el cuadro real de en medio
+como referencia. Media de PSNR en dB y ms de GPU:
+
+| Ajuste | Vídeos | Cadena entera | Forma ligera | GPU |
+|---|---|---|---|---|
+| 1/4, 720 líneas, movimiento rápido | 12 | 19,59 | 19,77 | 1,77 a 0,83 |
+| 1/4, 720 líneas, otros | 12 | 27,79 | 27,94 | |
+| 1/2, 720 líneas | 24 | 27,92 | 28,10 | 2,2 a 1,2 |
+| 1/1, 720 líneas | 12 | 27,47 | 27,67 | 3,56 a 2,24 |
+| 1/4, 540 líneas | 24 | 24,74 | 24,88 | |
+| 9/25, 360 líneas | 24 | 24,15 | 24,24 | |
+| Red Quality, 1/4, 720 líneas | 24 | 27,25 | 27,45 | 3,44 a 1,48 |
+
+Son medias: en un vídeo suelto puede salir peor. El PSNR tampoco dice cómo se ve el borde de algo que pasa por delante.
+
+## El juego no se adelanta más que antes
+
+Con menos trabajo del plugin, el present vuelve antes y el juego prepara el cuadro siguiente con más parte del anterior
+aún por dibujar. En Sonic Colors eso rompió los vértices (sección anterior). Por eso, en un juego con ventana propia que
+espera en la CPU la señal de su acquire, `acquire_wait` espera además a que termine su último cuadro, como mucho 5/4 de
+lo que tarda la forma ligera y nunca más de 4 ms (`policy::light_hold_ns`): más o menos lo que ahorra.
+
+En el simulador, con `presenter.cpp` entero, la cadena de 3,1 a 1,46 ms:
+
+| GPU y CPU del juego | Reales antes | Reales ahora | Adelanto antes | Adelanto ahora |
+|---|---|---|---|---|
+| 9 y 15 ms | 44,1 | 45,2 | 4,4 ms | 3,4 ms |
+| 9 y 12 ms | 50,8 | 52,3 | 4,4 ms | 3,4 ms |
+| 11 y 11 ms | 53,6 | 55,2 | 6,5 ms | 5,4 ms |
+| 12 y 7 ms | 59,1 | 60,0 | 7,5 ms | 3,8 ms |
+| 14 y 7 ms | 52,9 | 57,9 | 9,4 ms | 8,4 ms |
+| 16 y 7 ms | 47,8 | 51,9 | 11,5 ms | 10,4 ms |
+
+Con ventana compartida (cadena de 3,35 a 1,58 ms): a 120 Hz, con 14 ms de GPU y 9 de CPU, de 55,8 a 60,0 reales; con 33
+y 11, de 27,1 a 28,0. A 60 Hz, donde ya daba 30, sigue en 30.
+
+Con la comprobación A/B en marcha se usa la cadena entera, que es la que compara.
+
+# La lista de la cadena, grabada una vez (`opt_recorded`)
+
+Encendida de fábrica desde el 2026-12-29. Sin probar en consola. Cada fase se graba la primera vez en un búfer propio de
+4 KB y después se llama (`dkCmdBufCallList`). Las órdenes son las mismas, y la imagen también. Ahorra CPU: grabar y enviar
+la cadena entera costaba unos 0,2 ms por cuadro, y con la forma ligera ya son menos pases, así que se notará poco. Solo
+graba si quedan memoria libre y margen, porque deko3d cierra el juego cuando no la consigue.
+
+# El flujo por debajo de 512 líneas (`policy::flow_fraction`)
+
+Con flujo 1/4 el generador no bajaba de 512 líneas. Ahora el flujo pasa a una fracción que cabe (27/100 a 480 líneas,
+9/25 a 360) y la altura elegida se respeta. Sirve cuando falta memoria o GPU.

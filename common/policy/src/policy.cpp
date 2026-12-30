@@ -181,14 +181,12 @@ std::uint32_t generator_max_height(
     const bool docked,
     const std::uint32_t height_docked,
     const std::uint32_t height_handheld,
-    const std::uint32_t max_height,
-    const std::uint32_t flow_denominator) noexcept {
+    const std::uint32_t max_height) noexcept {
     std::uint32_t lines = docked ? height_docked : height_handheld;
     if (lines < 360 || lines > 1080) {
         lines = max_height;
     }
-    const std::uint32_t least = flow_denominator >= 3U ? 512U : 360U;
-    return std::clamp(lines, least, 1080U);
+    return std::clamp(lines, 360U, 1080U);
 }
 
 Extent generator_extent(const Extent output, const std::uint32_t max_height) noexcept {

@@ -170,6 +170,7 @@ opt_scale_once = true
 opt_two_frames = true
 opt_early_start = true
 opt_start_at_once = true
+opt_light = false
 
 [upscale]
 docked = always
@@ -211,7 +212,10 @@ handheld = off
     require((settings.optimizations & lsfg::protocol::opt_two_frames) != 0, "room for two frames on");
     require((settings.optimizations & lsfg::protocol::opt_early_start) != 0, "the next frame early on");
     require((settings.optimizations & lsfg::protocol::opt_start_at_once) != 0, "generate at once on");
-    require((settings.optimizations & lsfg::protocol::opt_blit_copies) != 0, "the rest keep their defaults");
+    require((settings.optimizations & lsfg::protocol::opt_light) == 0, "the light form off");
+    require((settings.optimizations & lsfg::protocol::opt_blit_copies) != 0
+            && (settings.optimizations & lsfg::protocol::opt_recorded) != 0,
+        "the rest keep their defaults");
     require(settings.upscale_docked.mode == lsfg::protocol::UpscaleMode::always, "docked upscale");
     require(settings.upscale_docked.filter == lsfg::protocol::UpscaleFilter::bilinear, "docked filter");
     require(settings.upscale_docked.sharpness_milli == 250 && settings.upscale_docked.flat_milli == 40, "docked Mako");

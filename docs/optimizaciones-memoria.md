@@ -103,8 +103,8 @@ total, de 16 a 128, movible con el juego en marcha. En **Auto** (de fábrica,
 Con un número puesto:
 
 - El generador se hace de las líneas que quepan, hasta las pedidas en
-  **Generator height**: 1080, 900, 810, 720, 648, 600, 540, 512, y con flujo
-  1/2 o 1/1 también 480, 432 y 360. Menos líneas es menos detalle en el
+  **Generator height**: 1080, 900, 810, 720, 648, 600, 540, 512, 480,
+  432 y 360, con cualquier flujo. Menos líneas es menos detalle en el
   cuadro generado; el cuadro real no cambia.
 - Se le pide al juego lo que falte y se le dejan 4 MiB libres, no 16. Es lo
   que permite que quepa, y también lo que puede cerrar un juego que luego

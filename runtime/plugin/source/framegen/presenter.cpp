@@ -83,6 +83,8 @@ struct Build {
     bool two_frames{};
     // The bridge has an image NVN scales to the window (opt_scale_once).
     bool scale_once{};
+    // LSFG's light form (opt_light).
+    bool light{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -234,6 +236,9 @@ std::array<std::atomic<bool>, 4> g_drawn_fenced{};
 std::atomic<std::uint32_t> g_drawn_now{0};
 std::atomic<int> g_drawn_last{-1};
 std::atomic<int> g_game_sync_drawn{-1};  // for the wait on g_game_sync
+// How much later than its texture is free the game goes on, at the most, with
+// LSFG's light form (acquire_wait): what that form saves. 0: the whole chain.
+std::atomic<std::uint32_t> g_light_hold_ns{0};
 // The syncs of a shared window's frames the game has presented since, each
 // until the game acquires with it or fences it again (acquire_wait).
 std::array<std::atomic<nvn::Sync*>, 4> g_presented_syncs{};
@@ -581,7 +586,14 @@ void set_crop(nvn::Window* const window, const CropRect crop) noexcept {
     const GenConfig& config = g_gen->config();
     return config.width == wanted.width && config.height == wanted.height
         && config.generated_frames == wanted.generated && config.flow_denominator == wanted.flow
-        && config.performance == wanted.performance && config.sampler_base_level == wanted.base_level;
+        && config.performance == wanted.performance && config.sampler_base_level == wanted.base_level
+        && config.light == wanted.light;
+}
+
+// Whether the generator runs LSFG's light form: with the option on, but for
+// the A/B check, which compares the whole chain's own image.
+[[nodiscard]] bool light_wanted() noexcept {
+    return has(g_control.optimizations, protocol::opt_light) && g_control.check_period_s == 0;
 }
 
 // NVN laid the scaled image out in another way: not asked for again.
@@ -676,18 +688,25 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
         piece(std::size_t{5U << 17U});
         piece(std::size_t{3U << 17U});
         const std::size_t pixels = std::size_t{wanted.width} * wanted.height;
-        for (std::uint32_t index = 0; index < graph::history_image_count + wanted.generated; ++index) {
-            piece(image_of(wanted.width, wanted.height));
-        }
+        const policy::FlowFraction flow = policy::flow_fraction({wanted.width, wanted.height}, wanted.flow);
         graph::Config config;
         config.performance = wanted.performance;
         config.generated_frames = std::max(wanted.generated, 1U);
-        config.flow_numerator = 1;
-        config.flow_denominator = wanted.flow >= 3 ? 4U : wanted.flow >= 2 ? 2U : 1U;
+        config.flow_numerator = flow.numerator;
+        config.flow_denominator = flow.denominator;
+        const graph::Extent output{wanted.width, wanted.height};
         graph::Graph chain;
-        piece(succeeded(graph::build(config, chain))
-                ? graph::owned_memory_bytes(chain, graph::Extent{wanted.width, wanted.height}) * 9U / 8U
-                : pixels * 4U * 4U);
+        const bool known = succeeded(graph::build(config, chain));
+        // The light form has no generated image, nor those of the passes it
+        // leaves out.
+        backend::light::Plan plan;
+        const bool light = wanted.light && known && backend::light::plan(chain, plan);
+        for (std::uint32_t index = 0; index < graph::history_image_count + (light ? 0U : wanted.generated); ++index) {
+            piece(image_of(wanted.width, wanted.height));
+        }
+        piece(light       ? backend::light::owned_memory_bytes(chain, plan, output) * 9U / 8U
+                : known ? graph::owned_memory_bytes(chain, output) * 9U / 8U
+                        : pixels * 4U * 4U);
     }
     // Small blocks, wherever they fit.
     for (std::uint32_t part = 0; part < 4U; ++part) {
@@ -788,7 +807,7 @@ void note_sizes(const Build& asked, const policy::Extent window, const std::uint
     const std::uint32_t lines, const std::uint32_t why) noexcept {
     const auto kib = [](const std::size_t bytes) noexcept { return static_cast<std::uint32_t>(bytes >> 10U); };
     std::uint32_t least = asked.height;
-    for (std::uint32_t lower = least; lower != 0; lower = policy::lower_height(lower, asked.flow)) {
+    for (std::uint32_t lower = least; lower != 0; lower = policy::lower_height(lower)) {
         least = lower;
     }
     const std::size_t used = pool_used();
@@ -863,8 +882,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
-            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
-            g_control.flow_denominator);
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
         const policy::Extent extent = policy::generator_extent(policy::Extent{width, height}, max_height);
         wanted.width = extent.width;
         wanted.height = extent.height;
@@ -872,6 +890,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
         wanted.flow = g_control.flow_denominator;
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+        wanted.light = light_wanted();
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
@@ -1035,6 +1054,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         config.performance = wanted.performance;
         config.generated_frames = wanted.generated;
         config.sampler_base_level = wanted.base_level;
+        config.light = wanted.light;
         if (!succeeded(gen->create(g_gpu.device(), config))) {
             static std::array<char, 96> message{};
             std::strncpy(message.data(), gen->failure().c_str(), message.size() - 1);
@@ -1670,14 +1690,18 @@ void run_frame(const Frame& frame) noexcept {
         // window. A smaller crop is drawn, as before; without the output the
         // draw needs, the real frame goes alone until the bridge has it.
         // From the drawn texture that copy goes to the crop, whatever it is.
+        // The light form's draw goes into that image, at its size.
         const bool can_scale = !mako_check && !frame.check && has(opts, protocol::opt_scale_once)
-            && gen->direct_outputs() && g_bridge.scaled_ready() && config.width == g_bridge.scaled_width()
+            && (gen->direct_outputs() || gen->light()) && g_bridge.scaled_ready() && config.width == g_bridge.scaled_width()
             && config.height == g_bridge.scaled_height() && (drawn || (out_width == width && out_height == height));
         const bool show_generated = frame.show_generated && (can_scale || g_bridge.has_output(0));
         const bool will_show = gen->ready_after_advance() && show_generated;
         RecordOptions record;
         record.waves = has(opts, protocol::opt_waves);
         record.pass_marks = false;
+        record.recorded = has(opts, protocol::opt_recorded);
+        record.may_record = record.recorded
+            && (!game_heap::ready() || game_heap::free_bytes() >= frame_margin + FrameGen::recorded_list_bytes);
         // renut_lsfg_skip_unshown (648): frames nobody will see get the
         // prepass only, in its own waves, when the graph shows the next
         // frames get from it what they would from the whole chain.
@@ -1691,7 +1715,9 @@ void run_frame(const Frame& frame) noexcept {
         // (finish_frame_body). Not in Mako's check (the generated output
         // holds its copy) nor in renut_lsfg_check (it reads the chain's image).
         const DirectCheck lsfg_state = g_lsfg_direct.load(std::memory_order_relaxed);
+        // Nor in the light form, which has no such pass.
         const bool lsfg_fits = will_show && !mako_check && !frame.check && lsfg_state != DirectCheck::differs
+            && !gen->light()
             && has(opts, protocol::opt_direct_out) && gen->direct_outputs() && g_bridge.outputs_rgba8()
             && config.width == width && config.height == height && out_width == width && out_height == height;
         lsfg_check = lsfg_fits && lsfg_state == DirectCheck::unknown && gen->generate_last() && prepare_lsfg_check();
@@ -1713,7 +1739,7 @@ void run_frame(const Frame& frame) noexcept {
         // frame is in images this run rewrites with the same texels, so the two
         // generated frames must be the same bytes; so must the input drawn
         // and blitted when the blit made it.
-        checking = frame.check && gen->ready() && !record.prepass_only && prepare_check(config);
+        checking = frame.check && !gen->light() && gen->ready() && !record.prepass_only && prepare_check(config);
         checked_input = checking && g_draw_into_history == 0 && has(opts, protocol::opt_blit_copies);
         if (checking) {
             const std::uint32_t texels = config.width * config.height * 4U;
@@ -1772,6 +1798,16 @@ void run_frame(const Frame& frame) noexcept {
                 } else {
                     g_gpu.draw(commands, gen->generated(index), from, config.width, config.height,
                         g_bridge.output(capture, index), out_width, out_height);
+                }
+            }
+            if (gen->light()) {
+                // The light form: the two real frames along the motion field,
+                // straight into the output (or the image NVN scales).
+                const LightDraw light = gen->light_draw(phase, timestamp);
+                if (scaled) {
+                    g_gpu.draw_light(commands, light, g_bridge.scaled(capture), config.width, config.height);
+                } else {
+                    g_gpu.draw_light(commands, light, g_bridge.output(capture, 0), out_width, out_height);
                 }
             }
             g_lsfg_output.store(lsfg_direct && !lsfg_check, std::memory_order_relaxed);
@@ -2168,6 +2204,8 @@ void finish_frame_body() noexcept {
         const std::uint64_t spent = g_gpu.timestamp_ns(chain_end) - g_gpu.timestamp_ns(chain_start);
         average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(chain_start),
             g_gpu.timestamp_ns(chain_end));
+        g_light_hold_ns.store(
+            gen->light() ? policy::light_hold_ns(g_chain_avg_us) : 0U, std::memory_order_relaxed);
         const auto us = static_cast<std::uint32_t>(spent / 1000U);
         g_gen_time_us.store(us, std::memory_order_relaxed);
         if (us > g_gen_time_max_us.load(std::memory_order_relaxed)) {
@@ -2359,7 +2397,7 @@ void finish_frame_body() noexcept {
         g_generated_presents.fetch_add(1, std::memory_order_relaxed);
         link::count(protocol::diag_generated_presents);
         stage(20);
-        const std::uint32_t count = gen->generated_count();
+        const std::uint32_t count = gen->frames_made();
         NvnObject& acquire_sync = g_acquire_sync;
         const bool acquire_ready = g_acquire_ready;
         for (std::uint32_t index = 1; index <= count; ++index) {
@@ -2639,6 +2677,30 @@ void wait_all() noexcept {
 // 2 given back, 3 to be taken again.
 std::atomic<std::uint32_t> g_yield{};
 
+// The game's video decoder asked for the channel: given back between frames,
+// nothing in flight; the game's frames are shown as they are until it is
+// taken again. Returns how that stands: 0, the channel is the plugin's.
+[[nodiscard]] std::uint32_t lend_channel(const bool building) noexcept {
+    const std::uint32_t yield = g_yield.load(std::memory_order_acquire);
+    if (yield == 1 && !building && g_gpu.valid()) {
+        finish_frame();
+        g_gpu.idle();
+        g_gpu.release_queue();
+        g_yield.store(2, std::memory_order_release);
+        return 2;
+    }
+    if (yield == 3) {
+        if (g_gpu.restore_queue()) {
+            g_yield.store(0, std::memory_order_release);
+            return 0;
+        }
+        g_failure = "the GPU channel could not be taken back after a video";
+        g_yield.store(2, std::memory_order_release);
+        return 2;
+    }
+    return yield;
+}
+
 void request_build(const Build& wanted) noexcept {
     // None while the channel is given back: the build would need it.
     if (g_yield.load(std::memory_order_acquire) != 0) {
@@ -2889,6 +2951,15 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
     }
+    if (g_started_off && g_control.enabled != 0) {
+        status.flags |= protocol::status_off_at_start;
+    }
+    if (!g_gen || !g_gen->light()) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_light);
+    }
+    if (!g_gen || g_gen->recorded_lists() == 0) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_recorded);
+    }
     const std::size_t length = std::min(std::strlen(g_failure), status.message.size());
     std::memcpy(status.message.data(), g_failure, length);
     status.message_size = static_cast<std::uint16_t>(length);
@@ -2898,6 +2969,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 }
 
 void deactivate() noexcept {
+    g_light_hold_ns.store(0, std::memory_order_relaxed);
     finish_frame();
     let_go_of_syncs();
     g_owns_window = false;
@@ -2999,7 +3071,7 @@ struct BarWindow {
     const Build shared = expected_build(layout.width, layout.height);
     const std::uint32_t kept = std::min(game_count > 1U ? game_count - 1U : 0U, virtual_window::shared_textures - 1U);
     Build build = shared;
-    for (std::uint32_t lines = shared.height; lines != 0; lines = policy::lower_height(lines, shared.flow)) {
+    for (std::uint32_t lines = shared.height; lines != 0; lines = policy::lower_height(lines)) {
         build = at_height(shared, window, lines);
         if (room_for(build, window, layout.format, texture, virtual_window::shared_textures - kept, why)) {
             break;
@@ -3312,7 +3384,7 @@ enum class Fitted : std::uint8_t { ready, later, none };
         g_fit.asked = asked;
         g_fit.base = pool_used();
         for (std::uint32_t lines = asked.height; lines != 0 && g_fit.count < Fit::most;
-             lines = policy::lower_height(lines, asked.flow)) {
+             lines = policy::lower_height(lines)) {
             const Build build = at_height(asked, window, lines);
             g_fit.heights[g_fit.count] = lines;
             g_fit.bytes[g_fit.count++] = build_bytes(build, window.width, window.height, format);
@@ -3463,8 +3535,7 @@ bool planned(const nvn::Window* const window) noexcept {
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
-            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height,
-            g_control.flow_denominator);
+            docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
         // The generator's size from the window, not from the crop, so a
         // dynamic resolution does not rebuild it (the input is drawn to it).
         const policy::Extent source{g_map.textures[0].width, g_map.textures[0].height};
@@ -3475,6 +3546,7 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.flow = g_control.flow_denominator;
         wanted.performance = g_control.preset == protocol::QualityPreset::performance;
         wanted.base_level = has(g_control.optimizations, protocol::opt_sampler_base_level);
+        wanted.light = light_wanted();
         wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         // A game that drew into less than its window, without Mako, may do
@@ -3536,6 +3608,16 @@ bool planned(const nvn::Window* const window) noexcept {
         if (!building) {
             if (g_active) {
                 deactivate();
+            }
+            // A setting changed while the game's video has the channel: no
+            // build without it, and no frame runs that would take it back
+            // (submit_frame_body) before there is one. Taken back here, or
+            // generation never came again in that run.
+            if (lend_channel(false) != 0) {
+                if (++g_frames % status_period == 0) {
+                    publish(GenerationMode::off, wanted, false);
+                }
+                return false;
             }
             // The worker cannot take the game's memory itself: the present
             // thread sets enough aside first. reserve() takes nothing when
@@ -4010,29 +4092,9 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     mutexLock(&g_state_lock);
     const bool building = g_build_pending;
     mutexUnlock(&g_state_lock);
-    // The game's video decoder asked for the channel: given back between
-    // frames, nothing in flight; the game's frames are shown as they are
-    // until it is taken again.
-    std::uint32_t yield = g_yield.load(std::memory_order_acquire);
-    if (yield == 1 && !building && g_gpu.valid()) {
-        finish_frame();
-        g_gpu.idle();
-        g_gpu.release_queue();
-        g_yield.store(2, std::memory_order_release);
-        yield = 2;
-    } else if (yield == 3) {
-        if (g_gpu.restore_queue()) {
-            g_yield.store(0, std::memory_order_release);
-            yield = 0;
-        } else {
-            g_failure = "the GPU channel could not be taken back after a video";
-            g_yield.store(2, std::memory_order_release);
-            yield = 2;
-        }
-    }
     // Each frame shown as the game made it goes after every frame in
     // flight.
-    if (yield != 0) {
+    if (lend_channel(building) != 0) {
         finish_frame();
         g_owns_window = false;
         present_game(frame);
@@ -4265,19 +4327,25 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
     }
     const std::uint64_t begin = now_ns();
     result = g_chain.sync_wait(g_texture_free[static_cast<std::uint32_t>(texture)].as<nvn::Sync>(), timeout_ns);
+    // NVN_SYNC_WAIT_RESULT: 0 already signaled, 1 satisfied. The game's own
+    // fence not passed yet: the wait it would have had. With LSFG's light
+    // form its present came back sooner by what that form saves, and it would
+    // prepare its next frame with that much more of its last one still to
+    // draw (Sonic Colors: no more of it than ever, or its scenery comes out in
+    // shards): it waits for that fence as long as that, and no more, so it
+    // goes on no later than it did with the whole chain.
+    if (result == 0 || result == 1) {
+        const std::uint64_t hold = std::min<std::uint64_t>(g_light_hold_ns.load(std::memory_order_relaxed), timeout_ns);
+        const int own = g_chain.sync_wait(sync, hold);
+        if (own != 0 && own != 1) {
+            g_game_sync_sooner.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
     const auto waited = static_cast<std::uint32_t>(std::min<std::uint64_t>((now_ns() - begin) / 1000U, 0xFFFFU));
     g_game_sync_waits.fetch_add(1, std::memory_order_relaxed);
     std::uint32_t longest = g_game_sync_max_us.load(std::memory_order_relaxed);
     while (waited > longest
         && !g_game_sync_max_us.compare_exchange_weak(longest, waited, std::memory_order_relaxed)) {
-    }
-    // NVN_SYNC_WAIT_RESULT: 0 already signaled, 1 satisfied. The game's own
-    // fence not passed yet: the wait it would have had.
-    if (result == 0 || result == 1) {
-        const int own = g_chain.sync_wait(sync, 0);
-        if (own != 0 && own != 1) {
-            g_game_sync_sooner.fetch_add(1, std::memory_order_relaxed);
-        }
     }
     return true;
 }

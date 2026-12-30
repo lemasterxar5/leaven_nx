@@ -200,7 +200,7 @@ void test_constant_buffer_places_the_frame_midway() {
     require(second.timestamp == 0.5F, "the middle of three generated frames sits at the midpoint");
 }
 
-// policy::generator_max_height's floors: the least lines each flow runs at.
+// policy::flow_fraction's reason: the least lines each flow scale runs at.
 void test_no_image_comes_out_empty() {
     const auto smallest = [](const std::uint32_t flow, const std::uint32_t width, const std::uint32_t height) {
         lsfg::graph::Config config{};

@@ -95,6 +95,10 @@ add_executable(lsfg_order_tests order_tests.cpp)
 target_link_libraries(lsfg_order_tests PRIVATE lsfg::backend lsfg_project_options)
 add_test(NAME lsfg_order_tests COMMAND lsfg_order_tests)
 
+add_executable(lsfg_light_tests light_tests.cpp)
+target_link_libraries(lsfg_light_tests PRIVATE lsfg::backend lsfg::policy lsfg::shader_set lsfg_project_options)
+add_test(NAME lsfg_light_tests COMMAND lsfg_light_tests)
+
 add_executable(lsfg_policy_tests policy_tests.cpp)
 target_link_libraries(lsfg_policy_tests PRIVATE lsfg::policy lsfg_project_options)
 add_test(NAME lsfg_policy_tests COMMAND lsfg_policy_tests)

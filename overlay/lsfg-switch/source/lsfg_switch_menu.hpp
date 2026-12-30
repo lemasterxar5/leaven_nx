@@ -3,10 +3,11 @@
 
 #pragma once
 
-// lsfg switch's pages in the overlay: the runtime's status, generation, the
-// optimisations, Mako for dock and handheld, and saving it all as the game's
-// profile. main.cpp maps SaltyNX's shared memory as _sharedmemory before
-// including this.
+// lsfg switch's pages in the overlay: the upscaler, one page for dock and
+// handheld, and "Avanzado" with the rest (the runtime's status, generation,
+// the memory, the optimisations, and saving it all as the game's profile).
+// main.cpp has the main page, and maps SaltyNX's shared memory as
+// _sharedmemory before including this.
 
 #include "clocks.hpp"
 #include "memory_bar.hpp"
@@ -162,6 +163,41 @@ inline bool save_profile(const std::uint64_t title_id) {
     const std::size_t size = lsfg::profile::merge_settings(
         std::string_view{g_profile_text, existing_size}, title_id, g_control, text, sizeof(text));
     return size < sizeof(text) && write_file(path, text, size);
+}
+
+// Some of the settings changed in the game's profile, the rest of it as it
+// was: what the main page and the upscaler's save, and not what is being
+// tried in "Avanzado", which has its own "Save as this game's profile".
+template <typename Change>
+inline bool change_profile(const std::uint64_t title_id, const Change change) {
+    char path[160];
+    profile_path(title_id, path, true);
+    std::size_t existing_size = 0;
+    if (!read_profile(path, existing_size)) {
+        return false;
+    }
+    const std::string_view existing{g_profile_text, existing_size};
+    static lsfg::profile::Profile parsed;
+    parsed = lsfg::profile::Profile{};
+    // One it cannot read is left as it is, not written over.
+    if (existing_size != 0 && !lsfg::succeeded(lsfg::profile::parse(existing, parsed))) {
+        return false;
+    }
+    // Without settings of its own (a game never turned on): the defaults.
+    protocol::ControlBlock settings = parsed.has_settings ? parsed.settings : protocol::ControlBlock{};
+    settings.mode = protocol::GenerationMode::x2_base60;
+    change(settings);
+    static char text[8192];
+    const std::size_t size = lsfg::profile::merge_settings(existing, title_id, settings, text, sizeof(text));
+    return size < sizeof(text) && write_file(path, text, size);
+}
+
+// Generation on or off in the open game, now and from its next start.
+inline bool turn_generation(const std::uint64_t title_id, const bool on) {
+    g_control.enabled = on ? 1 : 0;
+    g_control.mode = protocol::GenerationMode::x2_base60;
+    push_control();
+    return change_profile(title_id, [on](protocol::ControlBlock& settings) { settings.enabled = on ? 1 : 0; });
 }
 
 // ---- small helpers for cycling values ---------------------------------
@@ -442,10 +478,7 @@ inline tsl::elm::ListItem* height_item(const char* const label, std::uint16_t& h
         static constexpr std::uint16_t in_dock[] = {0, 360, 480, 512, 540, 720, 900, 1080};
         static constexpr std::uint16_t in_hand[] = {0, 360, 480, 512, 540, 720};
         const auto step = [&](const auto& heights) {
-            // Those too low for this flow would run at 512 all the same.
-            do {
-                height = (keys & HidNpadButton_A) != 0 ? next_of(height, heights) : previous_of(height, heights);
-            } while (height != 0 && height < 512 && g_control.flow_denominator >= 3);
+            height = (keys & HidNpadButton_A) != 0 ? next_of(height, heights) : previous_of(height, heights);
         };
         if (docked) {
             step(in_dock);
@@ -543,6 +576,14 @@ public:
             });
             list->addItem(item);
         };
+        // LSFG's light form: the chain ends at the motion field, and the
+        // generated frame is one draw of the two real ones along it. On by
+        // default; off, LSFG's whole chain.
+        list->addItem(new tsl::elm::CategoryHeader("Half the GPU per generated frame (another image)"));
+        add(Entry{"LSFG: Light form", protocol::opt_light});
+        // The chain's commands recorded once and called each frame.
+        list->addItem(new tsl::elm::CategoryHeader("Less CPU per generated frame (same image)"));
+        add(Entry{"LSFG: Recorded lists", protocol::opt_recorded});
         list->addItem(new tsl::elm::CategoryHeader("renut's optimizations (A/B checked)"));
         for (const Entry& entry : entries) {
             add(entry);
@@ -584,43 +625,98 @@ public:
     }
 };
 
+// "Escalador": one page for dock and handheld. It shows what the mode the
+// console is in has, and each press sets both to it and saves it to the
+// game's profile.
 class UpscaleGui : public tsl::Gui {
 public:
-    explicit UpscaleGui(const bool docked) : docked_(docked) {}
+    explicit UpscaleGui(const std::uint64_t title_id) : title_id_(title_id) {
+        load_control();
+        protocol::StatusBlock status;
+        const bool docked = read_status(status) && (status.flags & protocol::status_docked) != 0;
+        settings_ = docked ? g_control.upscale_docked : g_control.upscale_handheld;
+    }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", docked_ ? "Upscaler, docked" : "Upscaler, handheld");
+        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Escalador");
         auto* const list = new tsl::elm::List();
-        protocol::UpscaleSettings& settings = docked_ ? g_control.upscale_docked : g_control.upscale_handheld;
-        list->addItem(new tsl::elm::CategoryHeader("From the game's crop to the full window"));
-        list->addItem(cycle_item("Mode", [&settings] { return std::string(upscale_mode_name(settings.mode)); },
-            [&settings] {
-                static constexpr protocol::UpscaleMode modes[] = {
-                    protocol::UpscaleMode::automatic, protocol::UpscaleMode::always, protocol::UpscaleMode::off};
-                settings.mode = next_of(settings.mode, modes);
-            }));
-        list->addItem(cycle_item("Filter", [&settings] { return std::string(protocol::filter_name(settings.filter)); },
-            [&settings] {
-                static constexpr protocol::UpscaleFilter filters[] = {
-                    protocol::UpscaleFilter::mako, protocol::UpscaleFilter::fsr1, protocol::UpscaleFilter::bilinear};
-                settings.filter = next_of(settings.filter, filters);
-            }));
-        list->addItem(cycle_item("Sharpness", [&settings] { return std::to_string(settings.sharpness_milli / 10U) + "%"; },
-            [&settings] { settings.sharpness_milli = static_cast<std::uint16_t>((settings.sharpness_milli + 100U) % 1100U); }));
-        list->addItem(cycle_item("Flat early exit", [&settings] { return number_or(settings.flat_milli, "Off"); },
-            [&settings] {
-                static constexpr std::uint16_t flats[] = {0, 10, 20, 40, 60, 100};
-                settings.flat_milli = next_of(settings.flat_milli, flats);
-            }));
-        list->addItem(toggle_item("FP16 (packed halves)", settings.fp16));
+        list->addItem(saved_ = new tsl::elm::CategoryHeader(saved_text));
+        add_cycle(list, "Modo", [this] { return std::string(mode_text(settings_.mode)); }, [this] {
+            static constexpr protocol::UpscaleMode modes[] = {
+                protocol::UpscaleMode::automatic, protocol::UpscaleMode::always, protocol::UpscaleMode::off};
+            settings_.mode = next_of(settings_.mode, modes);
+        });
+        add_cycle(list, "Filtro", [this] { return std::string(protocol::filter_name(settings_.filter)); }, [this] {
+            static constexpr protocol::UpscaleFilter filters[] = {
+                protocol::UpscaleFilter::mako, protocol::UpscaleFilter::fsr1, protocol::UpscaleFilter::bilinear};
+            settings_.filter = next_of(settings_.filter, filters);
+        });
+        add_cycle(list, "Nitidez", [this] { return std::to_string(settings_.sharpness_milli / 10U) + "%"; }, [this] {
+            settings_.sharpness_milli = static_cast<std::uint16_t>((settings_.sharpness_milli + 100U) % 1100U);
+        });
+        // The areas with less contrast than this are left to a plain filter.
+        add_cycle(list, "Saltar zonas lisas", [this] { return number_or(settings_.flat_milli, "No"); }, [this] {
+            static constexpr std::uint16_t flats[] = {0, 10, 20, 40, 60, 100};
+            settings_.flat_milli = next_of(settings_.flat_milli, flats);
+        });
         // For games without antialiasing: straightened before either filter.
-        list->addItem(toggle_item("Smooth edges (Mako, FSR 1)", settings.smooth_edges));
+        add_toggle(list, "Suavizar bordes (Mako, FSR 1)", settings_.smooth_edges);
+        add_toggle(list, "FP16", settings_.fp16);
         frame->setContent(list);
         return frame;
     }
 
 private:
-    bool docked_;
+    static constexpr const char* saved_text = "Para dock y portátil (se guarda solo)";
+
+    static const char* mode_text(const protocol::UpscaleMode mode) {
+        switch (mode) {
+        case protocol::UpscaleMode::off:
+            return "Apagado";
+        case protocol::UpscaleMode::automatic:
+            return "Automático";
+        case protocol::UpscaleMode::always:
+            return "Siempre";
+        }
+        return "?";
+    }
+
+    void apply() {
+        g_control.upscale_docked = g_control.upscale_handheld = settings_;
+        push_control();
+        const bool done = change_profile(title_id_, [this](protocol::ControlBlock& settings) {
+            settings.upscale_docked = settings.upscale_handheld = settings_;
+        });
+        saved_->setText(done ? saved_text : "Aplicado, pero no se pudo guardar");
+    }
+
+    void add_cycle(tsl::elm::List* const list, const char* const label, std::function<std::string()> value,
+        std::function<void()> next) {
+        auto* const item = new tsl::elm::ListItem(label, value());
+        item->setClickListener([this, item, value, next](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0) {
+                return false;
+            }
+            next();
+            apply();
+            item->setValue(value());
+            return true;
+        });
+        list->addItem(item);
+    }
+
+    void add_toggle(tsl::elm::List* const list, const char* const label, std::uint8_t& flag) {
+        auto* const item = new tsl::elm::ToggleListItem(label, flag != 0);
+        item->setStateChangedListener([this, &flag](const bool state) {
+            flag = state ? 1 : 0;
+            apply();
+        });
+        list->addItem(item);
+    }
+
+    std::uint64_t title_id_;
+    protocol::UpscaleSettings settings_{};
+    tsl::elm::CategoryHeader* saved_{};
 };
 
 inline bool write_dump(bool game_running, std::uint64_t title_id,
@@ -648,6 +744,11 @@ inline unsigned save_numbered_dump(const std::uint64_t title_id) {
     return 0;
 }
 
+// The docked refresh and the memory of every game, which need no game open:
+// at the end of "Avanzado" (main.cpp).
+inline void add_console_items(tsl::elm::List* list);
+
+// "Avanzado": all but what the main page and the upscaler's have.
 class MainGui : public tsl::Gui {
 public:
     explicit MainGui(const std::uint64_t title_id) : title_id_(title_id) {
@@ -655,7 +756,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Frame generation and Mako");
+        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Avanzado");
         auto* const list = new tsl::elm::List();
 
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
@@ -678,7 +779,6 @@ public:
         list->addItem(dump);
 
         list->addItem(new tsl::elm::CategoryHeader("Generation"));
-        list->addItem(toggle_item("Enabled in this game", g_control.enabled));
         // One mode: x2, every real frame and one generated after it.
         g_control.mode = protocol::GenerationMode::x2_base60;
         list->addItem(cycle_item("Mode", [] { return std::string("x2"); }, [] {
@@ -757,17 +857,6 @@ public:
             return true;
         });
         list->addItem(optimizations);
-        for (const bool docked : {true, false}) {
-            auto* const upscale = new tsl::elm::ListItem(docked ? "Upscaler, docked" : "Upscaler, handheld");
-            upscale->setClickListener([docked](const u64 keys) {
-                if ((keys & HidNpadButton_A) == 0) {
-                    return false;
-                }
-                tsl::changeTo<UpscaleGui>(docked);
-                return true;
-            });
-            list->addItem(upscale);
-        }
         // The memory set aside for this game at its start (reserve_mb): a
         // game whose allocator has none to spare needs it, and the plugin
         // says how much it lacked. Or taken from the game once it runs, for
@@ -795,6 +884,7 @@ public:
             return true;
         });
         list->addItem(save);
+        add_console_items(list);
 
         frame->setContent(list);
         return frame;
@@ -1295,6 +1385,12 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             (control.optimizations & protocol::opt_early_start) == 0 ? "off" : "on (a shared window only)");
         std::fprintf(file, "LSFG generate at once (Optimizations): %s\n",
             (control.optimizations & protocol::opt_start_at_once) != 0 ? "on" : "off");
+        std::fprintf(file, "LSFG light form (Optimizations): %s, %s\n",
+            (control.optimizations & protocol::opt_light) != 0 ? "on" : "off",
+            (status.active_optimizations & protocol::opt_light) != 0 ? "in use" : "not in use");
+        std::fprintf(file, "LSFG recorded lists (Optimizations): %s, %s\n",
+            (control.optimizations & protocol::opt_recorded) != 0 ? "on" : "off",
+            (status.active_optimizations & protocol::opt_recorded) != 0 ? "in use" : "not in use");
         std::fprintf(file, "generated frame scaled once (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_scale_once) != 0 ? "on" : "off",
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"

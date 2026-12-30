@@ -108,12 +108,20 @@ enum Optimization : std::uint32_t {
     // ready, with the GPU idle and then two things to do at a time. No
     // memory, no pixel changed. Off by default.
     opt_start_at_once = 1U << 20U,
+    // LSFG's light form (docs/optimizaciones-gpu.md): under half of the
+    // chain's passes, and the generated frame drawn along its motion field straight
+    // into its output. About half the GPU's time and 4 MB less; another
+    // image than the whole chain's. Changing it makes the generator again.
+    opt_light = 1U << 21U,
+    // Each phase's list of dispatches recorded once and called every frame.
+    // No pixel changed.
+    opt_recorded = 1U << 22U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
-    | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr;
-inline constexpr std::uint32_t known_optimizations = (opt_start_at_once << 1U) - 1U;
+    | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr | opt_light | opt_recorded;
+inline constexpr std::uint32_t known_optimizations = (opt_recorded << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {
@@ -266,6 +274,9 @@ enum StatusFlag : std::uint32_t {
     // bridge could not make its image (NVN lays it out in another way).
     status_scaled_output = 1U << 13U,
     status_scaled_refused = 1U << 14U,
+    // Turned on in a game that started with generation off: from its next
+    // start (a game that starts so has next to nothing hooked).
+    status_off_at_start = 1U << 16U,
     status_smooth_edges = 1U << 15U,  // the upscaler straightens edges (asked for, and the sizes fit its tile)
 };
 

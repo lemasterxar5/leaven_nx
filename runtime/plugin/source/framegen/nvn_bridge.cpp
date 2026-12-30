@@ -482,8 +482,10 @@ bool NvnBridge::make_scaled() noexcept {
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
-        // The 2D engine reads it as the capture: a flag deko3d only checks.
+        // LSFG's light form draws into it, and the 2D engine reads it as the
+        // capture: flags deko3d only checks, the layout is the same.
         maker.flags = DkImageFlags_BlockLinear | DkImageFlags_CustomTileSize | DkImageFlags_UsageLoadStore
+            | DkImageFlags_UsageRender
             | (from_drawn() ? static_cast<std::uint32_t>(DkImageFlags_Usage2DEngine) : 0U);
         // The window's bytes, whatever its format makes of them (sRGB).
         maker.format = DkImageFormat_RGBA8_Unorm;

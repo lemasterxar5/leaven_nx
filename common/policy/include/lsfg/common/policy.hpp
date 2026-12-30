@@ -133,15 +133,49 @@ struct Extent {
 };
 
 // renut's GeneratorMaxHeight: the console mode's own height when it holds one
-// (360-1080), else max_height; always within 360-1080, and no less than the
-// chain can run at: it halves the flow's image seven times, so below 128
-// lines of flow (512 at 1/4) an image comes out empty.
+// (360-1080), else max_height; always within 360-1080, at any flow scale
+// (flow_fraction).
 [[nodiscard]] std::uint32_t generator_max_height(
     bool docked,
     std::uint32_t height_docked,
     std::uint32_t height_handheld,
-    std::uint32_t max_height,
-    std::uint32_t flow_denominator = 1) noexcept;
+    std::uint32_t max_height) noexcept;
+
+// The flow scale the chain runs at.
+struct FlowFraction {
+    std::uint32_t numerator{1};
+    std::uint32_t denominator{1};
+
+    friend bool operator==(const FlowFraction&, const FlowFraction&) = default;
+};
+
+// The flow scale asked for (1/1, 1/2 or 1/4) for a generator of this size,
+// or a larger one where the chain could not run at it (renut's port 1112,
+// after BanhMi93P's spacemarine-nx): it halves the flow's image seven times,
+// so under 125 texels a side the last one comes out empty. There, the least
+// of whole percents that leaves 128 (9/25 at 360 lines, 27/100 at 480).
+// Every size and scale that ran before runs the same.
+[[nodiscard]] constexpr FlowFraction flow_fraction(
+    const Extent generator, const std::uint32_t asked_denominator) noexcept {
+    constexpr std::uint32_t least = 125;
+    constexpr std::uint32_t target = 128;
+    const std::uint32_t asked = asked_denominator >= 3U ? 4U : asked_denominator >= 2U ? 2U : 1U;
+    const std::uint32_t side = generator.width < generator.height ? generator.width : generator.height;
+    if (side / asked >= least) {
+        return {1U, asked};
+    }
+    if (side <= target) {
+        return {1U, 1U};
+    }
+    const std::uint32_t percent = (target * 100U + side - 1U) / side;
+    std::uint32_t divisor = percent;
+    for (std::uint32_t rest = 100U; rest != 0;) {
+        const std::uint32_t next = divisor % rest;
+        divisor = rest;
+        rest = next;
+    }
+    return {percent / divisor, 100U / divisor};
+}
 
 // The generator works at the output up to max_height lines; above, at that
 // height with an even width in proportion (docked 1080p: 1280x720).
@@ -496,18 +530,25 @@ private:
 }
 
 // The next height to try under lines when the memory bar (memory_mb) has no
-// room for them, 0 when the generator is not made any smaller: 360 lines, 512
-// with flow at a quarter (generator_max_height's own limits).
-[[nodiscard]] constexpr std::uint32_t lower_height(
-    const std::uint32_t lines, const std::uint32_t flow_denominator) noexcept {
+// room for them, 0 when the generator is not made any smaller: 360 lines
+// (generator_max_height's own limit).
+[[nodiscard]] constexpr std::uint32_t lower_height(const std::uint32_t lines) noexcept {
     constexpr std::array<std::uint32_t, 11> heights{1080, 900, 810, 720, 648, 600, 540, 512, 480, 432, 360};
-    const std::uint32_t least = flow_denominator >= 3U ? 512U : 360U;
     for (const std::uint32_t height : heights) {
-        if (height < lines && height >= least) {
+        if (height < lines) {
             return height;
         }
     }
     return 0;
+}
+
+// What LSFG's light form saves of the GPU's time a frame, from what it takes
+// (us): the whole chain takes 2.1 times that at a flow of 1/4 (measured on
+// this family of GPU), a little more here, 4 ms at the most.
+[[nodiscard]] constexpr std::uint32_t light_hold_ns(const float light_us) noexcept {
+    constexpr float most_ns = 4'000'000.0F;
+    const float saved = light_us > 0.0F ? light_us * 1250.0F : 0.0F;
+    return static_cast<std::uint32_t>(saved < most_ns ? saved : most_ns);
 }
 
 // When the overlay says that generation started: once the runtime generates,

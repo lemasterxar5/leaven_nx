@@ -1,4 +1,4 @@
-set(_backend_sources src/binding.cpp src/cache_load.cpp src/layout.cpp src/order.cpp src/schedule.cpp)
+set(_backend_sources src/binding.cpp src/cache_load.cpp src/layout.cpp src/light.cpp src/order.cpp src/schedule.cpp)
 
 if(NINTENDO_SWITCH)
     list(APPEND _backend_sources src/borrowed_memory.cpp src/device.cpp src/executor.cpp)

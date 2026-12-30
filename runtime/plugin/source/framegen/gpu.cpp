@@ -8,6 +8,7 @@
 #include <bilinear_dksh.h>
 #include <fsr1_dksh.h>
 #include <fsr1_edges_dksh.h>
+#include <light_frag_dksh.h>
 #include <mako_edges_dksh.h>
 #include <mako_fast_dksh.h>
 #include <present_frag_dksh.h>
@@ -152,9 +153,10 @@ ErrorCode Gpu::create() noexcept {
         return ErrorCode::out_of_memory;
     }
 
-    std::array<Program, 8> programs{{
+    std::array<Program, 9> programs{{
         {present_vert_dksh, present_vert_dksh_size, &present_vertex_},
         {present_frag_dksh, present_frag_dksh_size, &present_fragment_},
+        {light_frag_dksh, light_frag_dksh_size, &light_fragment_},
         {mako_fast_dksh, mako_fast_dksh_size, &mako_},
         {mako_edges_dksh, mako_edges_dksh_size, &mako_edges_},
         {fsr1_dksh, fsr1_dksh_size, &fsr1_},
@@ -342,6 +344,25 @@ void Gpu::draw_bound(const DkCmdBuf commands, const DkResHandle texture, const R
 void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const Rect from, const std::uint32_t src_width,
     const std::uint32_t src_height, const DkImage& dst, const std::uint32_t dst_width,
     const std::uint32_t dst_height) noexcept {
+    const PresentParams params{
+        {static_cast<float>(from.x), static_cast<float>(from.y)},
+        {static_cast<float>(from.width), static_cast<float>(from.height)},
+        {1.0F / static_cast<float>(src_width), 1.0F / static_cast<float>(src_height)},
+        {0.0F, 0.0F},
+    };
+    draw_whole(commands, present_fragment_, &params, sizeof(params), &texture, 1, dst, dst_width, dst_height);
+}
+
+void Gpu::draw_light(const DkCmdBuf commands, const LightDraw& light, const DkImage& dst, const std::uint32_t dst_width,
+    const std::uint32_t dst_height) noexcept {
+    const std::array<DkResHandle, 3> textures{light.before, light.now, light.motion};
+    draw_whole(commands, light_fragment_, &light.params, sizeof(light.params), textures.data(), textures.size(), dst,
+        dst_width, dst_height);
+}
+
+void Gpu::draw_whole(const DkCmdBuf commands, const DkShader& fragment, const void* const params,
+    const std::uint32_t params_size, const DkResHandle* const textures, const std::uint32_t texture_count,
+    const DkImage& dst, const std::uint32_t dst_width, const std::uint32_t dst_height) noexcept {
     DkImageView target;
     dkImageViewDefaults(&target, &dst);
     dkCmdBufBindRenderTarget(commands, &target, nullptr);
@@ -366,17 +387,11 @@ void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const 
     dkCmdBufBindColorWriteState(commands, &write);
     dkCmdBufBindDepthStencilState(commands, &depth);
 
-    const DkShader* shaders[] = {&present_vertex_, &present_fragment_};
+    const DkShader* shaders[] = {&present_vertex_, &fragment};
     dkCmdBufBindShaders(commands, DkStageFlag_GraphicsMask, shaders, 2);
-    const PresentParams params{
-        {static_cast<float>(from.x), static_cast<float>(from.y)},
-        {static_cast<float>(from.width), static_cast<float>(from.height)},
-        {1.0F / static_cast<float>(src_width), 1.0F / static_cast<float>(src_height)},
-        {0.0F, 0.0F},
-    };
     dkCmdBufBindUniformBuffer(commands, DkStage_Fragment, 0, uniforms_.gpu(), uniform_size);
-    dkCmdBufPushConstants(commands, uniforms_.gpu(), uniform_size, 0, sizeof(params), &params);
-    dkCmdBufBindTextures(commands, DkStage_Fragment, 0, &texture, 1);
+    dkCmdBufPushConstants(commands, uniforms_.gpu(), uniform_size, 0, params_size, params);
+    dkCmdBufBindTextures(commands, DkStage_Fragment, 0, textures, texture_count);
     dkCmdBufDraw(commands, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
 

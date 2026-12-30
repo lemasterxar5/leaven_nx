@@ -146,9 +146,20 @@ void test_generator() {
     require(policy::generator_max_height(false, 0, 540, 720) == 540, "handheld height applies");
     require(policy::generator_max_height(true, 200, 0, 720) == 720, "out-of-range height is ignored");
     require(policy::generator_max_height(true, 1080, 0, 720) == 1080, "docked 1080 applies");
-    require(policy::generator_max_height(true, 480, 0, 720, 4) == 512, "480 lines are too few for a flow of 1/4");
-    require(policy::generator_max_height(true, 540, 0, 720, 4) == 540, "540 lines do for a flow of 1/4");
-    require(policy::generator_max_height(true, 360, 0, 720, 2) == 360, "360 lines do for a flow of 1/2");
+    require(policy::generator_max_height(true, 480, 0, 720) == 480 && policy::generator_max_height(true, 360, 0, 720) == 360,
+        "down to 360 lines at any flow");
+    // The flow scale asked for wherever the chain runs at it; under 125
+    // texels a side, the least of whole percents that leaves 128.
+    using policy::flow_fraction;
+    using policy::FlowFraction;
+    require(flow_fraction({1280, 720}, 4) == FlowFraction{1, 4} && flow_fraction({1280, 720}, 3) == FlowFraction{1, 4}
+            && flow_fraction({910, 512}, 4) == FlowFraction{1, 4} && flow_fraction({640, 360}, 2) == FlowFraction{1, 2}
+            && flow_fraction({640, 360}, 1) == FlowFraction{1, 1},
+        "as asked where it ran");
+    require(flow_fraction({640, 360}, 4) == FlowFraction{9, 25} && flow_fraction({852, 480}, 4) == FlowFraction{27, 100},
+        "more of it under 500 lines at a quarter");
+    require(flow_fraction({200, 100}, 4) == FlowFraction{1, 1} && flow_fraction({0, 0}, 4) == FlowFraction{1, 1},
+        "all of it for what no scale does");
 
     const policy::Extent docked = policy::generator_extent({1920, 1080}, 720);
     require(docked == policy::Extent{1280, 720}, "docked 1080p generates at 1280x720");
@@ -601,6 +612,8 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
     require((control.optimizations & lsfg::protocol::opt_start_at_once) == 0, "generate at once is off by default");
+    require((control.optimizations & lsfg::protocol::opt_light) != 0, "the light form is on by default");
+    require((control.optimizations & lsfg::protocol::opt_recorded) != 0, "recorded lists are on by default");
     require(control.upscale_docked.mode == lsfg::protocol::UpscaleMode::off
             && control.upscale_handheld.mode == lsfg::protocol::UpscaleMode::off,
         "the upscaler is off by default, docked and handheld");
@@ -687,15 +700,22 @@ void test_lower_height() {
     using policy::lower_height;
     std::uint32_t lines = 1080;
     std::uint32_t steps = 0;
-    while (const std::uint32_t next = lower_height(lines, 4)) {
-        require(next < lines && next >= 512, "each one lower, none under a flow of 1/4's 512");
+    while (const std::uint32_t next = lower_height(lines)) {
+        require(next < lines && next >= 360, "each one lower, none under 360");
         lines = next;
         ++steps;
     }
-    require(lines == 512 && steps == 7, "down to 512 with a flow of 1/4");
-    require(lower_height(720, 4) == 648 && lower_height(700, 4) == 648, "from any height, the next one down");
-    require(lower_height(512, 4) == 0 && lower_height(512, 2) == 480, "a flow of 1/2 goes lower");
-    require(lower_height(432, 1) == 360 && lower_height(360, 1) == 0, "never under 360");
+    require(lines == 360 && steps == 10, "down to 360");
+    require(lower_height(720) == 648 && lower_height(700) == 648, "from any height, the next one down");
+    require(lower_height(512) == 480 && lower_height(432) == 360 && lower_height(360) == 0, "never under 360");
+}
+
+// How long a game that waits for its texture is kept with the light form.
+void test_light_hold() {
+    using policy::light_hold_ns;
+    require(light_hold_ns(0.0F) == 0 && light_hold_ns(-1.0F) == 0, "none without a measure");
+    require(light_hold_ns(1500.0F) == 1'875'000, "what the form saves and a little more");
+    require(light_hold_ns(9000.0F) == 4'000'000, "never over 4 ms");
 }
 
 // The overlay's notice that the generator starts.
@@ -757,6 +777,7 @@ void test_sends_first() {
 
 int main() {
     test_lower_height();
+    test_light_hold();
     test_start_notice();
     test_mapped_chunk();
     test_hooked_when_off();

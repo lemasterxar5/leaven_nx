@@ -107,6 +107,10 @@ public:
     // bound now (the chain's): no tables bound, no descriptor invalidated.
     void draw_bound(DkCmdBuf commands, DkResHandle texture, Rect from, std::uint32_t src_width,
         std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // The generated frame of LSFG's light form, drawn from the chain's tables
+    // into the whole of dst (FrameGen::light_draw).
+    void draw_light(DkCmdBuf commands, const LightDraw& light, const DkImage& dst, std::uint32_t dst_width,
+        std::uint32_t dst_height) noexcept;
     // The chain bound its own tables since: the next draw or upscale binds
     // the runtime's again and invalidates the descriptor caches.
     void tables_replaced() noexcept {
@@ -139,6 +143,11 @@ private:
     void bind_tables(DkCmdBuf commands) noexcept;
     void draw_states(DkCmdBuf commands, DkResHandle texture, Rect from, std::uint32_t src_width,
         std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // One triangle over the whole of dst with this fragment shader, its
+    // uniform (binding 0) and textures (from binding 0).
+    void draw_whole(DkCmdBuf commands, const DkShader& fragment, const void* params, std::uint32_t params_size,
+        const DkResHandle* textures, std::uint32_t texture_count, const DkImage& dst, std::uint32_t dst_width,
+        std::uint32_t dst_height) noexcept;
     // Which descriptor tables the list being recorded has bound: none yet
     // (deko3d invalidated the descriptor caches when its submission
     // started), the runtime's, or another's (the chain's).
@@ -169,6 +178,7 @@ private:
     Block code_;
     DkShader present_vertex_{};
     DkShader present_fragment_{};
+    DkShader light_fragment_{};
     DkShader mako_{};
     DkShader mako_edges_{};
     DkShader mako_fp16_{};

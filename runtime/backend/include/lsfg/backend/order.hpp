@@ -51,15 +51,21 @@ struct Access {
 // Every stage, for the stage arguments below.
 inline constexpr int all_stages = -1;
 
+// The dispatches left out, by index: 1 not run (LSFG's light form, light.hpp).
+// Null, for the arguments below, runs them all; with one, the orders and the
+// checks are those of the dispatches that stay.
+using Skip = std::vector<std::uint8_t>;
+
 // The phase's dispatches in waves. False, with out empty, when the graph cannot
 // be read; the caller then keeps the graph's own order. With a stage, only
 // that stage's dispatches, in waves among themselves.
 [[nodiscard]] bool waves(
-    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out, int stage = all_stages);
+    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out, int stage = all_stages,
+    const Skip* skip = nullptr);
 
 // The graph's own order with the executor's barrier rule, as steps.
 [[nodiscard]] bool graph_order(
-    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out);
+    const graph::Graph& graph, std::uint32_t phase, std::vector<Step>& out, const Skip* skip = nullptr);
 
 [[nodiscard]] std::uint32_t waits(const std::vector<Step>& steps) noexcept;
 
@@ -85,19 +91,22 @@ void largest_first(const graph::Graph& graph, graph::Extent output, std::vector<
     std::uint32_t phase,
     const std::vector<Step>& steps,
     bool check_cache = true,
-    int stage = all_stages);
+    int stage = all_stages,
+    const Skip* skip = nullptr);
 
 // Whether a frame of the prepass alone leaves every later frame as the whole
 // chain would: no prepass dispatch samples an image a later stage wrote
 // earlier in the frame, and no image a frame samples before storing into it
 // (what one frame hands the next) is last stored into by a later stage.
-[[nodiscard]] bool prepass_alone_suffices(const graph::Graph& graph, std::uint32_t cycle);
+[[nodiscard]] bool prepass_alone_suffices(
+    const graph::Graph& graph, std::uint32_t cycle, const Skip* skip = nullptr);
 
 // renut_lsfg_skip_unshown (648): the prepass's waves for every phase, for a
 // frame whose generated frames nobody will see. Empty when the prepass alone
 // does not suffice or a phase fails its check.
 [[nodiscard]] bool build_prepass(
-    const graph::Graph& graph, std::uint32_t cycle, std::vector<std::vector<Step>>& out);
+    const graph::Graph& graph, std::uint32_t cycle, std::vector<std::vector<Step>>& out,
+    const Skip* skip = nullptr);
 
 // renut_lsfg_direct_out's check: where the passes that store the generated
 // frames start, when they close the graph's order. Each stores into
@@ -114,6 +123,7 @@ void largest_first(const graph::Graph& graph, graph::Extent output, std::vector<
     std::uint32_t cycle,
     std::vector<std::vector<Step>>& out,
     std::uint32_t* graph_waits = nullptr,
-    std::uint32_t* wave_waits = nullptr);
+    std::uint32_t* wave_waits = nullptr,
+    const Skip* skip = nullptr);
 
 } // namespace lsfg::backend::order
