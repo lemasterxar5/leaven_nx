@@ -592,6 +592,45 @@ void test_swapchain_map() {
     require(!map.adopt(0xabc0, {}, log), "an empty swapchain is refused");
 }
 
+void test_textures_in_builder() {
+    using lsfg::instrument::textures_in_builder;
+    lsfg::instrument::TextureLog log;
+    for (std::uint64_t index = 0; index < 5; ++index) {
+        log.record(make_texture(0x1000 + index * 0xC0, index * 0x30'0000));
+    }
+    static const std::array<std::uint64_t, 5> list{0x1000, 0x10C0, 0x1180, 0x1240, 0x1300};
+    static const std::array<std::uint64_t, 3> other{0x1000, 0x10C0, 0x7777};
+    static const std::array<std::uint64_t, 3> twice{0x1000, 0x10C0, 0x1000};
+    const auto address = [](const auto& array) { return reinterpret_cast<std::uint64_t>(array.data()); };
+    // Only these are memory: anything else read would be a crash.
+    const lsfg::instrument::Readable readable = [](const std::uintptr_t at, const std::size_t bytes) noexcept {
+        const auto within = [at, bytes](const auto& array) {
+            const auto start = reinterpret_cast<std::uintptr_t>(array.data());
+            return at >= start && at + bytes <= start + sizeof(array);
+        };
+        return within(list) || within(other) || within(twice);
+    };
+
+    lsfg::instrument::WindowBuilderWords builder{0xdead0000, 0x77, 0xFFFFFF03, address(list), 0, 0, 0, 0};
+    require(textures_in_builder(builder, log, readable).count == 3, "the count is one byte");
+    require(textures_in_builder(builder, log, readable).address == address(list), "the list is the game's");
+    builder = {0, 0, 5, 0, 0, 0, 0, address(list)};
+    require(textures_in_builder(builder, log, readable).count == 5, "the list may be in any word");
+    builder = {address(other), 0, 3, address(twice), address(list), 0, 0, 0};
+    require(textures_in_builder(builder, log, readable).address == address(list),
+        "a list with something else in it, or a texture twice, is not the window's");
+    builder = {0, 0, 3, address(other), 0, 0, 0, 0};
+    require(textures_in_builder(builder, log, readable).count == 0, "a texture never built is no texture");
+    builder = {0, 0, 3, address(list) + 4, 0x9999'9998, 1, 0, 0};
+    require(textures_in_builder(builder, log, readable).count == 0, "what cannot be read is not");
+    builder = {0, 0, 6, address(list), 0, 0, 0, 0};
+    require(textures_in_builder(builder, log, readable).count == 0, "nor past the end of the list");
+    for (const std::uint64_t count : {0U, 9U, 0xFFU}) {
+        builder = {0, 0, count, address(list), 0, 0, 0, 0};
+        require(textures_in_builder(builder, log, readable).count == 0, "a count no window has");
+    }
+}
+
 void test_event_trace_is_bounded() {
     lsfg::instrument::EventTrace trace;
     for (std::size_t index = 0; index < lsfg::instrument::EventTrace::capacity + 10U; ++index) {
@@ -673,6 +712,7 @@ int main() {
     test_shipped_profiles();
     test_texture_log();
     test_swapchain_map();
+    test_textures_in_builder();
     test_event_trace_is_bounded();
     test_present_timeline_pacing();
     test_present_timeline_faults();

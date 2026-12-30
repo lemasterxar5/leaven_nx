@@ -118,6 +118,33 @@ std::size_t SwapchainMap::index_of(const std::uint64_t handle) const noexcept {
     return capacity;
 }
 
+TextureList textures_in_builder(
+    const WindowBuilderWords& builder, const TextureLog& log, const Readable readable) noexcept {
+    constexpr std::size_t count_word = 2;
+    const auto count = static_cast<std::uint32_t>(builder[count_word] & 0xFFU);
+    if (count == 0 || count > SwapchainMap::capacity) {
+        return {};
+    }
+    for (std::size_t word = 0; word < builder.size(); ++word) {
+        const auto address = static_cast<std::uintptr_t>(builder[word]);
+        if (word == count_word || address == 0 || address % sizeof(std::uint64_t) != 0
+            || !readable(address, count * sizeof(std::uint64_t))) {
+            continue;
+        }
+        const std::span<const std::uint64_t> list{reinterpret_cast<const std::uint64_t*>(address), count};
+        bool textures = true;
+        for (std::size_t index = 0; textures && index < list.size(); ++index) {
+            const auto before = list.first(index);
+            textures = log.find(list[index]) != nullptr
+                && std::find(before.begin(), before.end(), list[index]) == before.end();
+        }
+        if (textures) {
+            return {builder[word], count};
+        }
+    }
+    return {};
+}
+
 std::string_view event_name(const EventKind kind) noexcept {
     switch (kind) {
     case EventKind::bootstrap_loader:

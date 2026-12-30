@@ -19,6 +19,9 @@ namespace lsfg::plugin::symbols {
 [[nodiscard]] bool executable(std::uintptr_t address, std::uintptr_t* start = nullptr,
     std::size_t* size = nullptr) noexcept;
 
+// Whether that many bytes from address can be read, in one region of memory.
+[[nodiscard]] bool readable(std::uintptr_t address, std::size_t bytes) noexcept;
+
 // Whether address is in the code of the module named name ("nnSdk"), from
 // the name at the start of its read-only data, where Atmosphere reads it too.
 // Not from the module of one of its functions: SaltyNX's lookup may give the

@@ -382,6 +382,12 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     return true;
 }
 
+void on_builder_copied(const nvn::WindowBuilder* const from, const nvn::WindowBuilder* const to) noexcept {
+    if (g_state.count != 0 && g_state.builder == from) {
+        g_state.builder = to;
+    }
+}
+
 void on_window(const nvn::WindowBuilder* const builder, const nvn::Window* const window, const bool initialized) noexcept {
     State& s = g_state;
     if (s.count == 0 || builder != s.builder) {

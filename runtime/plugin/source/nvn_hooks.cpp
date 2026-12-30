@@ -14,6 +14,7 @@
 #include "nvn_api.hpp"
 #include "observations.hpp"
 #include "report.hpp"
+#include "symbols.hpp"
 
 #include <lsfg/common/policy.hpp>
 #include <lsfg/instrument/presentation.hpp>
@@ -90,6 +91,7 @@ struct Queries {
     MemoryPoolGetFlags pool_flags{};
     WindowGetPresentInterval present_interval{};
     WindowGetNumActiveTextures active_textures{};
+    WindowBuilderSetNumActiveTextures builder_active{};
     // Which of the above the game's own copy of the API does not export.
     std::uint32_t missing{};
     bool attempted{};
@@ -277,8 +279,10 @@ int texture_initialize(Texture* const texture, const TextureBuilder* const build
     return result;
 }
 
-void window_builder_set_textures(
-    WindowBuilder* const builder, const int count, Texture* const* const textures) noexcept {
+// The textures a window is to be made with: from nvnWindowBuilderSetTextures,
+// or found in the builder, which holds them already.
+void take_textures(
+    WindowBuilder* const builder, const int count, Texture* const* const textures, const bool found) noexcept {
     const auto original
         = chained<WindowBuilderSetTextures>(Fn::window_builder_set_textures);
 
@@ -315,7 +319,13 @@ void window_builder_set_textures(
             }
         }
     }
-    original(builder, used_count, used);
+    if (!found || used != textures) {
+        original(builder, used_count, used);
+    }
+    if (found && used != textures && g_queries.builder_active != nullptr) {
+        // The builder says how many of the game's are in use, not of these.
+        g_queries.builder_active(builder, used_count);
+    }
 
     const Observe observe;
     g_staged = StagedTextures{};
@@ -337,9 +347,64 @@ void window_builder_set_textures(
     }
 }
 
+void window_builder_set_textures(
+    WindowBuilder* const builder, const int count, Texture* const* const textures) noexcept {
+    take_textures(builder, count, textures, false);
+}
+
+// The builder a window is made from need not be the one last given textures:
+// the game may copy it, or fill it in without nvnWindowBuilderSetTextures
+// (Red Dead Redemption: its window made, its textures never known). What the
+// builder holds is what the window gets.
+void read_builder(WindowBuilder* const builder) noexcept {
+    instrument::WindowBuilderWords words{};
+    const auto address = reinterpret_cast<std::uintptr_t>(builder);
+    if (builder == nullptr || g_chain[static_cast<std::size_t>(Fn::window_builder_set_textures)] == nullptr
+        || !symbols::readable(address, sizeof(words))) {
+        return;
+    }
+    std::memcpy(words.data(), builder, sizeof(words));
+
+    instrument::TextureList held{};
+    {
+        const Observe observe;
+        held = instrument::textures_in_builder(words, observe->textures, &symbols::readable);
+    }
+    const bool seen = g_staged.builder == builder && g_staged.count != 0;
+    if (held.count == 0) {
+        if (!seen) {
+            runtime_log::line("leaven_nx: a window made from a builder not seen, its textures not found (%u given to "
+                "another): %llx %llx %llx %llx %llx %llx %llx %llx", g_staged.count,
+                static_cast<unsigned long long>(words[0]), static_cast<unsigned long long>(words[1]),
+                static_cast<unsigned long long>(words[2]), static_cast<unsigned long long>(words[3]),
+                static_cast<unsigned long long>(words[4]), static_cast<unsigned long long>(words[5]),
+                static_cast<unsigned long long>(words[6]), static_cast<unsigned long long>(words[7]));
+        }
+        return;
+    }
+    auto* const list = reinterpret_cast<Texture* const*>(static_cast<std::uintptr_t>(held.address));
+    // NX-FPS may have put fewer in it than the game gave.
+    const bool given = held.count <= g_staged.count
+        && std::equal(list, list + held.count, g_staged.handles.begin(),
+            [](const Texture* const texture, const std::uint64_t handle) { return handle_of(texture) == handle; });
+    if (given) {
+        if (!seen) {
+            framegen::virtual_window::on_builder_copied(g_staged.builder, builder);
+            g_staged.builder = builder;
+            runtime_log::line("leaven_nx: a window made from a copy of the builder, %u textures", held.count);
+        }
+        return;
+    }
+    take_textures(builder, static_cast<int>(held.count), list, true);
+    runtime_log::line("leaven_nx: a window made from a builder not seen: %u textures found in it, %u in the window",
+        held.count, g_staged.count);
+}
+
 int window_initialize(Window* const window, const WindowBuilder* const builder) noexcept {
     // A swapchain rebuild: nothing of the runtime's may be in flight.
     framegen::drain();
+    // The game's own object, which nvnWindowBuilderSetTextures writes too.
+    read_builder(const_cast<WindowBuilder*>(builder));
     const auto original = chained<WindowInitialize>(Fn::window_initialize);
     const int result = original(window, builder);
     framegen::virtual_window::on_window(builder, window, result != 0);
@@ -782,6 +847,9 @@ void resolve_queries(Device* const device) noexcept {
     resolve(device, "nvnMemoryPoolGetFlags", g_queries.pool_flags);
     resolve(device, "nvnWindowGetPresentInterval", g_queries.present_interval);
     resolve(device, "nvnWindowGetNumActiveTextures", g_queries.active_textures);
+    // Not in every version of the API.
+    g_queries.builder_active = reinterpret_cast<WindowBuilderSetNumActiveTextures>(
+        g_proc_address(device, "nvnWindowBuilderSetNumActiveTextures"));
 
     report::on_queries_resolved(g_queries.missing);
     configure_present_path(device);

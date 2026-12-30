@@ -122,6 +122,23 @@ struct SwapchainMap {
     [[nodiscard]] std::size_t index_of(std::uint64_t handle) const noexcept;
 };
 
+// An NVNwindowBuilder's 64 bytes: how many textures in the byte at 16, and
+// their list's address in one of the other words.
+using WindowBuilderWords = std::array<std::uint64_t, 8>;
+
+struct TextureList {
+    std::uint64_t address{};
+    std::uint32_t count{};
+};
+
+// Whether that many bytes can be read there.
+using Readable = bool (*)(std::uintptr_t address, std::size_t bytes) noexcept;
+
+// The textures a window builder holds, whoever put them there: only a list
+// whose every entry is a different texture the game built. None: a count of 0.
+[[nodiscard]] TextureList textures_in_builder(
+    const WindowBuilderWords& builder, const TextureLog& log, Readable readable) noexcept;
+
 enum class EventKind : std::uint8_t {
     unknown = 0,
     bootstrap_loader = 1,

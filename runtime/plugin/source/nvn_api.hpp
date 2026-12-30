@@ -36,6 +36,7 @@ using MemoryPoolGetFlags = int (*)(const MemoryPool* pool);
 
 using WindowBuilderSetTextures
     = void (*)(WindowBuilder* builder, int count, Texture* const* textures);
+using WindowBuilderSetNumActiveTextures = void (*)(WindowBuilder* builder, int count);
 using WindowInitialize = int (*)(Window* window, const WindowBuilder* builder);
 using WindowFinalize = void (*)(Window* window);
 using WindowSetPresentInterval = void (*)(Window* window, int interval);

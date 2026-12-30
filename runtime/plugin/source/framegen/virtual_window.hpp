@@ -81,6 +81,9 @@ void release() noexcept;
 [[nodiscard]] std::size_t bytes_now() noexcept;
 [[nodiscard]] std::size_t bytes_if_shared() noexcept;
 
+// The window is made from a copy of the builder that was given its textures.
+void on_builder_copied(const nvn::WindowBuilder* from, const nvn::WindowBuilder* to) noexcept;
+
 // From nvnWindowInitialize, once it returned.
 void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, bool initialized) noexcept;
 

@@ -2786,6 +2786,8 @@ void read_control() noexcept {
     }
 }
 
+constexpr const char* failure_off_at_start = "off when the game started: save this game's profile and restart it";
+
 [[nodiscard]] const char* state_word(const protocol::RuntimeState state) noexcept {
     switch (state) {
     case protocol::RuntimeState::active:
@@ -3494,7 +3496,12 @@ bool planned(const nvn::Window* const window) noexcept {
         // Still say why to the overlay, now and then.
         static std::uint32_t turned_away = 0;
         if (turned_away++ % 60 == 0) {
-            if (g_configured && !g_map_valid) {
+            // Turned on from the overlay since: a restart is what it needs,
+            // whatever became of the window.
+            read_control();
+            if (g_started_off && g_control.enabled != 0) {
+                g_failure = failure_off_at_start;
+            } else if (g_configured && !g_map_valid) {
                 g_failure = "the game's window was not seen being created";
             }
             publish(GenerationMode::off, Build{}, false);
@@ -3527,7 +3534,7 @@ bool planned(const nvn::Window* const window) noexcept {
 
     GenerationMode mode = GenerationMode::off;
     if (g_started_off && g_control.enabled != 0) {
-        g_failure = "off when the game started: save this game's profile and restart it";
+        g_failure = failure_off_at_start;
     }
     if (!g_started_off && g_control.enabled != 0 && g_control.emergency_bypass == 0 && in_focus()) {
         // One mode, x2, whatever the profile or the control says and

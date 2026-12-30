@@ -31,17 +31,17 @@ bool executable(const std::uintptr_t address, std::uintptr_t* const start, std::
     return true;
 }
 
-namespace {
-
-constexpr std::uint32_t bl_mask = 0xFC000000U;
-constexpr std::uint32_t bl_bits = 0x94000000U;
-
-[[nodiscard]] bool readable(const std::uintptr_t address, const std::size_t bytes) noexcept {
+bool readable(const std::uintptr_t address, const std::size_t bytes) noexcept {
     MemoryInfo info{};
     u32 page = 0;
     return R_SUCCEEDED(svcQueryMemory(&info, &page, address)) && (info.perm & Perm_R) != 0
         && address + bytes <= info.addr + info.size;
 }
+
+namespace {
+
+constexpr std::uint32_t bl_mask = 0xFC000000U;
+constexpr std::uint32_t bl_bits = 0x94000000U;
 
 // Where a PLT stub (adrp x16; ldr x17, [x16, #o]; add x16, x16, #o; br x17)
 // goes: the address of its GOT entry, 0 for anything else.
