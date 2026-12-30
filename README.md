@@ -19,8 +19,7 @@ FPSLocker: install that separately if you want its FPS limiter.
 - **More than 60 Hz in the dock**: any refresh rate from 70 to 120 Hz, with any cable or display. Each new one is tried
   for 10 seconds and goes back unless you confirm it with ZL + ZR. The plugin never changes the refresh by itself.
 - **Upscaler** (off by default): Mako or AMD FSR 1, for games that render below the output, with optional edge
-  smoothing for games without antialiasing. **Mako has shown image glitches on the console**, and neither FSR 1 nor the
-  edge smoothing has been seen running there yet.
+  smoothing for games without antialiasing.
 - **Per-game profiles** in `SaltySD/plugins/leaven_nx/profiles/<title id>/profile.ini`, written by the overlay.
 
 ## Installation
@@ -145,9 +144,10 @@ git ignores. The project's path may contain spaces.
 - **On the console**: the plugin loads and frames are generated. The light form and
   the recorded command lists have run in Sonic Frontiers: about
   32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind. They have also run in
-  Sonic Colors: Ultimate, docked at 120 Hz: about 20 minutes, 60 real fps shown as 120.
+  Sonic Colors: Ultimate, docked at 120 Hz: about 20 minutes, 60 real fps shown as 120. Mako and the edge smoothing have
+  been used many times, with no glitches.
 - **Not verified yet**: the light form in the other games, **Scale generated frame once** as the default, the new
-  overlay pages, FSR 1, edge smoothing, and what each optimization gains on its own (`docs/perf.md`).
+  overlay pages, FSR 1, and what each optimization gains on its own (`docs/perf.md`).
 
 Every test is in `docs/progress.md`, and the optimizations in `docs/optimizations.md` and `docs/optimizaciones-gpu.md`
 (the project's notes are in Spanish).
