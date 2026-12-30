@@ -184,7 +184,7 @@ std::uint32_t generator_max_height(
     const std::uint32_t max_height) noexcept {
     std::uint32_t lines = docked ? height_docked : height_handheld;
     if (lines < 360 || lines > 1080) {
-        lines = max_height;
+        lines = std::min(docked ? default_height_docked : default_height_handheld, max_height);
     }
     return std::clamp(lines, 360U, 1080U);
 }

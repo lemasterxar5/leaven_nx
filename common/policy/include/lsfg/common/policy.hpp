@@ -132,9 +132,13 @@ struct Extent {
     friend bool operator==(const Extent&, const Extent&) = default;
 };
 
+// The generator's height when none was chosen for the console mode.
+inline constexpr std::uint32_t default_height_docked = 512;
+inline constexpr std::uint32_t default_height_handheld = 360;
+
 // renut's GeneratorMaxHeight: the console mode's own height when it holds one
-// (360-1080), else max_height; always within 360-1080, at any flow scale
-// (flow_fraction).
+// (360-1080), else its default, or max_height when that is less; always
+// within 360-1080, at any flow scale (flow_fraction).
 [[nodiscard]] std::uint32_t generator_max_height(
     bool docked,
     std::uint32_t height_docked,

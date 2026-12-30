@@ -14,6 +14,7 @@
 #include "memory_bar.hpp"
 #include "thread_check.hpp"
 
+#include <lsfg/common/policy.hpp>
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
 
@@ -492,18 +493,23 @@ inline void push_waiting() {
 
 // The generator's height, A for the next and Y for the one before, published
 // a second after the last press: each one published makes the generator
-// again, and going past 900 to reach 540 made it at 900 too.
+// again, and going past 900 to reach 540 made it at 900 too. None chosen
+// shows the default's.
 inline tsl::elm::ListItem* height_item(const char* const label, std::uint16_t& height, const bool docked) {
-    const auto text = [&height] { return number_or(height, "Max"); };
+    const auto lines = [&height, docked] {
+        return static_cast<std::uint16_t>(lsfg::policy::generator_max_height(
+            docked, docked ? height : 0U, docked ? 0U : height, g_control.max_height));
+    };
+    const auto text = [lines] { return std::to_string(lines()); };
     auto* const item = new tsl::elm::ListItem(label, text());
-    item->setClickListener([item, text, &height, docked](const u64 keys) {
+    item->setClickListener([item, lines, text, &height, docked](const u64 keys) {
         if ((keys & (HidNpadButton_A | HidNpadButton_Y)) == 0) {
             return false;
         }
-        static constexpr std::uint16_t in_dock[] = {0, 360, 480, 512, 540, 720, 900, 1080};
-        static constexpr std::uint16_t in_hand[] = {0, 360, 480, 512, 540, 720};
+        static constexpr std::uint16_t in_dock[] = {360, 480, 512, 540, 720, 900, 1080};
+        static constexpr std::uint16_t in_hand[] = {360, 480, 512, 540, 720};
         const auto step = [&](const auto& heights) {
-            height = (keys & HidNpadButton_A) != 0 ? next_of(height, heights) : previous_of(height, heights);
+            height = (keys & HidNpadButton_A) != 0 ? next_of(lines(), heights) : previous_of(lines(), heights);
         };
         if (docked) {
             step(in_dock);

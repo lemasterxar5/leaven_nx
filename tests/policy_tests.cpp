@@ -142,9 +142,14 @@ void test_auto() {
 }
 
 void test_generator() {
-    require(policy::generator_max_height(true, 0, 0, 720) == 720, "docked default follows max_height");
+    require(policy::generator_max_height(true, 0, 0, 720) == 512 && policy::generator_max_height(false, 0, 0, 720) == 360,
+        "512 lines docked and 360 handheld when none were chosen");
+    require(policy::generator_max_height(true, 0, 720, 720) == 512 && policy::generator_max_height(false, 720, 0, 720) == 360,
+        "the other mode's height changes nothing");
+    require(policy::generator_max_height(true, 0, 0, 480) == 480 && policy::generator_max_height(true, 0, 0, 1080) == 512,
+        "max_height only lowers the default");
     require(policy::generator_max_height(false, 0, 540, 720) == 540, "handheld height applies");
-    require(policy::generator_max_height(true, 200, 0, 720) == 720, "out-of-range height is ignored");
+    require(policy::generator_max_height(true, 200, 0, 720) == 512, "out-of-range height is ignored");
     require(policy::generator_max_height(true, 1080, 0, 720) == 1080, "docked 1080 applies");
     require(policy::generator_max_height(true, 480, 0, 720) == 480 && policy::generator_max_height(true, 360, 0, 720) == 360,
         "down to 360 lines at any flow");
@@ -619,7 +624,9 @@ void test_protocol_v3() {
         "the upscaler is off by default, docked and handheld");
     require(control.upscale_docked.smooth_edges == 0 && control.upscale_handheld.smooth_edges == 0,
         "smooth edges are off by default");
-    require(control.flow_denominator == 4 && control.max_height == 720, "renut's flow 1/4 and 720 lines");
+    require(control.flow_denominator == 4 && control.height_docked == 0 && control.height_handheld == 0
+            && control.max_height == 720,
+        "renut's flow 1/4, and the default heights");
 
     control.mode = GenerationMode::automatic;
     require(lsfg::succeeded(lsfg::protocol::validate(control)), "Auto is valid");

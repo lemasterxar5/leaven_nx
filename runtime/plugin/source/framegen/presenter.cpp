@@ -856,10 +856,11 @@ void note_sizes(const Build& asked, const policy::Extent window, const std::uint
     return rest - std::min(rest, counted) + two + (4U << 20U);
 }
 
-// What opt_scale_once and opt_light spare of a build with two slots. It is not
-// spent on the second one: with two frames in flight the game gets further
-// ahead of its own drawing (Sonic Colors: its scenery in shards) and what it
-// shows is a refresh or two older, which only opt_two_frames asks for.
+// What opt_scale_once, opt_light and the default height (720 lines before it)
+// spare of a build with two slots. It is not spent on the second one: with two
+// frames in flight the game gets further ahead of its own drawing (Sonic
+// Colors: its scenery in shards) and what it shows is a refresh or two older,
+// which only opt_two_frames asks for.
 [[nodiscard]] std::size_t spared_bytes(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     const std::uint32_t outputs = wanted.upscale ? 2U : 1U;
@@ -873,6 +874,12 @@ void note_sizes(const Build& asked, const policy::Extent window, const std::uint
     };
     Build whole = wanted;
     whole.light = false;
+    if ((docked_now() ? g_control.height_docked : g_control.height_handheld) == 0) {
+        const policy::Extent before
+            = policy::generator_extent(policy::Extent{window_width, window_height}, g_control.max_height);
+        whole.width = before.width;
+        whole.height = before.height;
+    }
     const std::size_t light = generator(wanted);
     return 2U * (whole_slot - std::min(whole_slot, slot)) + std::max(generator(whole), light) - light;
 }
@@ -3652,6 +3659,22 @@ bool planned(const nvn::Window* const window) noexcept {
                     publish(GenerationMode::off, wanted, false);
                 }
                 return false;
+            }
+            // The generator there is goes first when the pool has no room for
+            // both: docked and handheld have heights of their own, and a game
+            // with no memory to spare would stop generating on going to the
+            // dock for want of what the old one still held.
+            if (g_gen && !generator_serves(wanted)
+                && game_heap::usable_bytes() < build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
+                       g_map.textures[0].format)) {
+                finish_frame();
+                if (!drain_game_queue()) {
+                    if (++g_frames % status_period == 0) {
+                        publish(GenerationMode::off, wanted, false);
+                    }
+                    return false;
+                }
+                release_build();
             }
             // The worker cannot take the game's memory itself: the present
             // thread sets enough aside first. reserve() takes nothing when

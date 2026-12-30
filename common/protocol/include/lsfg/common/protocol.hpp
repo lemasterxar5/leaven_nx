@@ -224,7 +224,9 @@ struct alignas(8) ControlBlock {
     // it). Was a reserved byte, so 0 is what an older overlay sends.
     std::uint8_t pace_as_ready{};
 
-    // renut_lsfg_height_docked / _handheld: 360-1080, 0 for max_height.
+    // renut_lsfg_height_docked / _handheld: 360-1080, 0 for the default
+    // (policy::generator_max_height: 512 docked, 360 handheld, max_height at
+    // the most).
     std::uint16_t height_docked{0};
     std::uint16_t height_handheld{0};
     std::uint16_t max_height{720};

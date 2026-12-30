@@ -71,8 +71,9 @@ shaders already prepared.
 What you change in **Advanced** works at once, but it is kept only after **Save to this game's profile**, which says
 **Not saved** while something is pending.
 
-Defaults: x2, Performance preset, light form, generated frame scaled once, flow 1/4, at most 720 lines, low latency on,
-upscaler off. Profiles saved earlier keep the values they have.
+Defaults: x2, Performance preset, generated frames of at most 512 lines docked and 360 handheld, light form, generated
+frame scaled once, flow 1/4, low latency on, upscaler off. Profiles saved earlier keep the values they have; those with
+no height chosen take the new one.
 
 ### More than 60 Hz in the dock
 
@@ -101,7 +102,7 @@ If a game no longer starts, lower its memory with no game open in **Advanced** �
 | **Restart the game to start generating** | The game started with Frame Generation off: close it and open it again |
 | `no shader cache` | Prepare the shaders and restart the game |
 | `too few window textures` | Save the profile and restart the game. Check that it does not have `window_textures = off`; if the dump says `not enough memory`, see above |
-| Stutter | Lower the height in **Image quality** (720 → 540 → 480) |
+| Stutter | Lower the height in **Image quality** (512 → 480 → 360) |
 | Wrong picture | Turn off **Light form** and the **Upscaler**. **Emergency bypass** turns everything off at once |
 | The game does not start | Delete `/SaltySD/plugins/leaven_nx.elf` |
 
