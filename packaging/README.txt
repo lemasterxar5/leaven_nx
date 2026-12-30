@@ -1,4 +1,4 @@
-leaven_nx 0.1.0 (pre-release)
+leaven_nx 0.1.1 (pre-release)
 =============================
 
 LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
