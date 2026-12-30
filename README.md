@@ -4,13 +4,11 @@ Lossless Scaling frame generation (LSFG) for NVN games on the Nintendo Switch, w
 refresh rates above 60 Hz. It is a SaltyNX plugin plus its own overlay, `leaven_nx.ovl`. It neither includes nor needs
 FPSLocker: install that separately if you want its FPS limiter.
 
-> **Status: experimental.** It generates frames on a real console in the ten games of the [table](#games) below. Most
-> were measured with earlier builds; read [What has been verified](#what-has-been-verified) before you rely on it.
+> **Status: experimental.** It generates frames on a real console, but most tests were made with earlier builds: read
+> [What has been verified](#what-has-been-verified) before you rely on it.
 
 ## Features
 
-- **Frame Generation (x2)**: one generated frame after each real one, so what you see is twice the real frame rate,
-  whatever that is (30 → 60, 50 → 100). To see more than 60 fps the display has to run above 60 Hz.
 - **Status panel**: the overlay's main page shows the frame rate (real + generated), the resolutions, the GPU time and
   memory the plugin takes, and the console's clocks and GPU load.
 - **Light form** (on by default): the generated frame costs about half the GPU time, and the image changes slightly. In
@@ -24,37 +22,6 @@ FPSLocker: install that separately if you want its FPS limiter.
   smoothing for games without antialiasing. **Mako has shown image glitches on the console**, and neither FSR 1 nor the
   edge smoothing has been seen running there yet.
 - **Per-game profiles** in `SaltySD/plugins/leaven_nx/profiles/<title id>/profile.ini`, written by the overlay.
-
-## Games
-
-These games have been seen generating frames on a console. **Shown** is real plus generated, as read from the plugin's
-own dumps; how much a game reaches depends on the scene and on the console's clocks, and several of these runs were
-overclocked.
-
-| Game | Title ID | Real fps | Shown fps | What it needs |
-|---|---|---|---|---|
-| Sonic Colors: Ultimate | `010040E0116B8000` | 51-60 | 103-120 | Leave **Generate at once** off: it broke the scenery and crashed the game once |
-| Super Mario Odyssey | `0100000000010000` | 48-59 | 96-119 | [Its profile](docs/perfiles-de-prueba/0100000000010000/profile.ini): shared window, 12 MB set aside, the rest asked of the game. Never set aside more |
-| Splatoon 2 | `0100F8F0000A2000` | 40-60 | 80-120 | `window_textures = shared`, `reserve_mb = 18`, **Scale generated frame once** on, upscaler off |
-| Burnout Paradise Remastered | `0100DBF01000A000` | 35-57 | 70-110 | Nothing special; **Room for two frames** is worth trying |
-| Sifu | `01007B5017A12000` | 41-51 | 83-101 | 80 MB set aside |
-| The Legend of Zelda: Tears of the Kingdom | `0100F2C0115B6000` | 28-30 | 57-60 | [Its profile](docs/perfiles-de-prueba/0100F2C0115B6000/profile.ini): shared window, memory taken from the running game. It crashes if any is set aside before it starts |
-| Sonic Frontiers | `01004AD014BF0000` | 28-30 | 57-60 | Memory bar at 28 MB. The only one seen with the light form so far |
-| Dragon Ball: Sparking! Zero | `010035F022078000` | 30 | 60 | 80 MB set aside, already in [its profile](profiles/010035F022078000/profile.ini) |
-| Pokémon Legends: Arceus | `01001F5010DFA000` | 29 | 58 | Stuttered when last tried (2026-12-20); not retried since the fixes |
-| Batman: Arkham City | `01003F00163CE000` | 30 | 59 | Dropped frames when last tried (2026-12-20); not retried since the fixes |
-
-Not confirmed:
-
-| Game | Title ID | State |
-|---|---|---|
-| Pokémon Scarlet | `0100A3D008C5C000` | Generated, but at only 10 real fps (2026-12-22); not retried |
-| Hyrule Warriors: Age of Calamity | `01002B00111A2000` | There is a [test profile](docs/perfiles-de-prueba/01002B00111A2000/profile.ini); no result yet |
-| GRID Autosport | `0100DC800A602000` | Set up on a console; never measured |
-| Xenoblade Chronicles 2 | `0100E95004038000` | Not tried |
-| Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | Not tried |
-| Any other NVN game | | The plugin loads; try it |
-| Vulkan and OpenGL games | | Not supported: NVN only |
 
 ## Installation
 
@@ -167,7 +134,7 @@ git ignores. The project's path may contain spaces.
 ## What has been verified
 
 - **On the PC**: the 12 tests pass, and the overlay's pages run against a simulated game.
-- **On the console**: the plugin loads, and frames are generated in the ten games of the first table. The light form and
+- **On the console**: the plugin loads and frames are generated. The light form and
   the recorded command lists have run in Sonic Frontiers: about
   32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind.
 - **Not verified yet**: the light form in the other games, **Scale generated frame once** as the default, the new
