@@ -146,8 +146,7 @@ git ignores. The project's path may contain spaces.
   32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind. They have also run in
   Sonic Colors: Ultimate, docked at 120 Hz: about 20 minutes, 60 real fps shown as 120. Mako and the edge smoothing have
   been used many times, with no glitches.
-- **Not verified yet**: the light form in the other games, **Scale generated frame once** as the default, the new
-  overlay pages, FSR 1, and what each optimization gains on its own (`docs/perf.md`).
+(`docs/perf.md`).
 
 Every test is in `docs/progress.md`, and the optimizations in `docs/optimizations.md` and `docs/optimizaciones-gpu.md`
 (the project's notes are in Spanish).
