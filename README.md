@@ -25,12 +25,15 @@ FPSLocker: install that separately if you want its FPS limiter.
 
 ## Installation
 
-You need Atmosphère, Ultrahand (or Tesla) and your own copy of Lossless Scaling.
+You need Atmosphère, Ultrahand (or Tesla) and your own copy of Lossless Scaling. Its `Lossless.dll` must be **version
+3.2.2**, the only one tested. 3.3 and later are not supported: they no longer carry the shaders in the format leaven_nx
+reads.
 
-1. Back up `atmosphere/` and `SaltySD/` from the microSD card. If the package includes SaltyNX it replaces yours,
-   `SaltySD/exceptions.txt` too.
-2. Build the package (see [Building](#building)) and copy what is in `build/switch-release/sd-package/` to the root of
-   the card:
+1. Back up `atmosphere/` and `SaltySD/` from the microSD card. If the package includes SaltyNX (the ones in Releases do)
+   it replaces yours, `SaltySD/exceptions.txt` too.
+2. Download the zip from [Releases](https://github.com/lemasterxar5/leaven_nx/releases), or build it (see
+   [Building](#building), it is left in `build/switch-release/sd-package/`), and copy what is inside to the root of the
+   card:
    - `SaltySD/plugins/leaven_nx.elf`: the plugin. It loads in every game and generates nothing until you turn it on.
    - `SaltySD/plugins/leaven_nx/profiles/`: profiles. Copying them replaces those of the same games on the card.
    - `switch/.overlays/leaven_nx.ovl`: the overlay. It can live next to `FPSLocker.ovl`.
@@ -54,6 +57,8 @@ shaders already prepared.
 1. Open the game. If it was open while you prepared the shaders, close it first: they are read when it starts.
 2. Open **leaven_nx** in the overlay menu and turn on **Frame Generation**. It is saved to the game's profile.
 3. The first time, restart the game.
+
+With Frame Generation on, a game takes **5 to 8 seconds longer to start** (measured in 100 starts of 9 games).
 
 ### The overlay
 
@@ -101,10 +106,12 @@ If a game no longer starts, lower its memory with no game open in **Advanced** �
 | **The plugin is not in this game** | SaltyNX or the plugin did not load: check `/SaltySD/plugins/leaven_nx.elf` and restart the console |
 | **Restart the game to start generating** | The game started with Frame Generation off: close it and open it again |
 | `no shader cache` | Prepare the shaders and restart the game |
+| `shader_set_unknown` when preparing the shaders | That `Lossless.dll` cannot be read: use version 3.2.2 |
 | `too few window textures` | Save the profile and restart the game. Check that it does not have `window_textures = off`; if the dump says `not enough memory`, see above |
 | Stutter | Lower the height in **Image quality** (512 → 480 → 360) |
 | Wrong picture | Turn off **Light form** and the **Upscaler**. **Emergency bypass** turns everything off at once |
-| The game does not start | Delete `/SaltySD/plugins/leaven_nx.elf` |
+| The game crashes | Lower or remove its memory, then delete `/SaltySD/plugins/leaven_nx/profiles/<title id>/`. If it goes on, add its title id to `/SaltySD/exceptions.txt`. The steps are in the package's `README.txt` |
+| No game starts | Delete `/SaltySD/plugins/leaven_nx.elf` |
 
 The log is `/SaltySD/leaven_nx.log`, only for games with Frame Generation on. Dumps go to `/switch/leaven_nx/`.
 
@@ -137,7 +144,8 @@ git ignores. The project's path may contain spaces.
 - **On the PC**: the 12 tests pass, and the overlay's pages run against a simulated game.
 - **On the console**: the plugin loads and frames are generated. The light form and
   the recorded command lists have run in Sonic Frontiers: about
-  32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind.
+  32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind. They have also run in
+  Sonic Colors: Ultimate, docked at 120 Hz: about 20 minutes, 60 real fps shown as 120.
 - **Not verified yet**: the light form in the other games, **Scale generated frame once** as the default, the new
   overlay pages, FSR 1, edge smoothing, and what each optimization gains on its own (`docs/perf.md`).
 

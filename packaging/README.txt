@@ -1,27 +1,108 @@
-leaven_nx
-=========
+leaven_nx 0.1.0 (pre-release)
+=============================
 
-Copy the contents of this folder to the root of the microSD card (Atmosphere).
+LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
+its own overlay. This is a test version: back up your saves and your card.
 
-  SaltySD/plugins/leaven_nx.elf                the plugin (loads in every game)
-  SaltySD/plugins/leaven_nx/profiles/<TID>/    per-game profiles
-  switch/.overlays/leaven_nx.ovl               the overlay (Ultrahand / Tesla); it
-                                               does not include FPSLocker and can
-                                               live next to it
-  switch/leaven_nx/prepare.nro                 prepares the shader cache
-  atmosphere/contents/0000000000534C56/        SaltyNX without the 120 Hz limit (if included)
+BEFORE YOU START
+  - Games take 5 to 8 seconds longer to start with Frame Generation on.
+  - Many games have not been tried yet. Some may not generate, or may crash.
 
-If you had the version called "lsfg switch", before copying: delete
-SaltySD/plugins/lsfg-switch.elf and switch/.overlays/lsfg switch.ovl (with both
-plugins, games would load the two) and rename the folders
-SaltySD/plugins/lsfg-switch and switch/lsfg-switch to leaven_nx.
+WHAT YOU NEED
+  - A Switch with Atmosphere.
+  - Ultrahand or Tesla, to open the overlay.
+  - Your own copy of Lossless Scaling. Its Lossless.dll must be version 3.2.2,
+    the only one tested (on a PC: right click, Properties, Details). 3.3 and
+    later are not supported. This package does NOT include the DLL.
 
-This package contains NEITHER Lossless.dll nor its shader cache. Copy your own
-legal copy of Lossless Scaling to:
+INSTALL
+  1. Back up "atmosphere" and "SaltySD" from the card, if you have them. The
+     package includes SaltyNX and replaces yours, exceptions.txt too.
+  2. Copy everything in this folder to the root of the microSD card and merge
+     the folders.
+  3. Copy your Lossless.dll to /switch/leaven_nx/Lossless.dll
+  4. Restart the console.
+  5. Open the homebrew menu with full memory (hold R while opening a game) and
+     run "Prepare LSFG shaders". Wait for "8 of 8 configurations prepared" and
+     press +. This is done only once.
 
-  /switch/leaven_nx/Lossless.dll
+  Coming from "lsfg switch"? First delete SaltySD/plugins/lsfg-switch.elf and
+  "switch/.overlays/lsfg switch.ovl", and rename the folders
+  SaltySD/plugins/lsfg-switch and switch/lsfg-switch to leaven_nx.
 
-and open prepare.nro once from the homebrew menu. The cache is kept in
-/switch/leaven_nx/cache.
+USE
+  1. Open a game, open the overlay menu and choose leaven_nx.
+  2. Turn on "Frame Generation". It is saved for that game.
+  3. Close the game and open it again (only the first time).
+  4. The panel says "Generating", with real + generated frames below.
 
-License: GPL-3.0-or-later (see LICENSE.txt and THIRD_PARTY_NOTICES.md).
+  On a 60 Hz screen (always so in handheld) x2 means 30 real + 30 generated: it
+  helps games that run at 30 or less. A 60 fps game needs the dock at 120 Hz:
+  Advanced > Docked refresh, with no game open.
+
+NO FRAMES ARE GENERATED
+  Look at the first line of the overlay's panel.
+
+  "SaltyNX is not running"
+      /atmosphere/contents/0000000000534C56/ is missing, or the console was not
+      restarted after copying it.
+  "The plugin is not in this game"
+      Check /SaltySD/plugins/leaven_nx.elf and that the game is not listed in
+      /SaltySD/exceptions.txt. 32-bit games (Mario Kart 8 Deluxe up to 3.0.3,
+      for one) cannot load plugins.
+  "Restart the game to start generating"
+      Close the game and open it again.
+  "Not enough memory: Advanced, Memory"
+      Advanced > Memory: move the memory bar up a little at a time, save the
+      profile and restart the game. If it is still short, use "Set aside for
+      this game" with what "Plugin asks for" says. If the game then closes on
+      start, turn on "Take it from the running game".
+  "Cannot generate: see Troubleshooting"
+      The whole message is in Advanced > Troubleshooting. If it says "no shader
+      cache", run "Prepare LSFG shaders" again and restart the game.
+  "Starting", and it stays so with no "Game resolution"
+      The game probably does not draw with NVN. Those games are not supported.
+
+  "Prepare LSFG shaders" ends with "shader_set_unknown": your Lossless.dll is
+  not a version leaven_nx can read. Use 3.2.2.
+
+  Still nothing? In Advanced > Image quality lower the height, save the
+  profile and restart. Then delete the game's profile (see below) and start
+  again from the defaults.
+
+A GAME CRASHES
+  Its title id is in the name of the newest file in /atmosphere/crash_reports/
+
+  1. If it closes when it starts: with no game open, go to Advanced > Memory
+     set aside per game and lower it, to nothing if needed.
+  2. If it closes while you play: put the memory bar back on Auto, undo what
+     you changed last, and lower the height in Image quality.
+  3. If it goes on, delete /SaltySD/plugins/leaven_nx/profiles/<title id>/ .
+     The game starts with Frame Generation off.
+  4. If it still crashes, add its title id on a line of its own to
+     /SaltySD/exceptions.txt: no plugin loads in that game any more. With an X
+     in front of the id, SaltyNX stays out of it too. If it crashes even so,
+     leaven_nx is not the cause.
+
+  Picture broken but no crash: Advanced > Troubleshooting > Emergency bypass.
+
+  To remove it all: delete /SaltySD/plugins/leaven_nx.elf and restart. If the
+  console does not start, delete /atmosphere/contents/0000000000534C56/ from a
+  PC.
+
+REPORTING A PROBLEM
+  https://github.com/lemasterxar5/leaven_nx/issues
+  Say which game and version, docked or handheld, and what you had changed.
+  Attach what you have of:
+    /atmosphere/crash_reports/   the newest file, after a crash
+    /switch/leaven_nx/           last-game-dump.txt after a crash (open the
+                                 overlay with no game to write it), or the file
+                                 of Advanced > Troubleshooting > Save a dump now
+    /SaltySD/leaven_nx.log
+
+  SaltyNX's logs are on, to help with this, and keep growing. To stop them all,
+  delete /SaltySD/flags/log.flag
+
+LICENSE
+  GPL-3.0-or-later: see LICENSE.txt and THIRD_PARTY_NOTICES.md. Source code:
+  https://github.com/lemasterxar5/leaven_nx
