@@ -1,26 +1,27 @@
 leaven_nx
 =========
 
-Copia el contenido de esta carpeta en la raíz de la microSD (Atmosphère).
+Copy the contents of this folder to the root of the microSD card (Atmosphere).
 
-  SaltySD/plugins/leaven_nx.elf                el plugin (se carga en todos los juegos)
-  SaltySD/plugins/leaven_nx/profiles/<TID>/    perfiles por juego
-  switch/.overlays/leaven_nx.ovl               el overlay (Ultrahand / Tesla); no
-                                               incluye FPSLocker y puede convivir con él
-  switch/leaven_nx/prepare.nro                 prepara la caché de shaders
-  atmosphere/contents/0000000000534C56/        SaltyNX sin bloqueo de 120 Hz (si viene incluido)
+  SaltySD/plugins/leaven_nx.elf                the plugin (loads in every game)
+  SaltySD/plugins/leaven_nx/profiles/<TID>/    per-game profiles
+  switch/.overlays/leaven_nx.ovl               the overlay (Ultrahand / Tesla); it
+                                               does not include FPSLocker and can
+                                               live next to it
+  switch/leaven_nx/prepare.nro                 prepares the shader cache
+  atmosphere/contents/0000000000534C56/        SaltyNX without the 120 Hz limit (if included)
 
-Si tenías la versión anterior, que se llamaba «lsfg switch», antes de copiar:
-borra SaltySD/plugins/lsfg-switch.elf y switch/.overlays/lsfg switch.ovl (con
-los dos plugins a la vez, los juegos cargarían ambos) y cambia el nombre de las
-carpetas SaltySD/plugins/lsfg-switch y switch/lsfg-switch a leaven_nx.
+If you had the version called "lsfg switch", before copying: delete
+SaltySD/plugins/lsfg-switch.elf and switch/.overlays/lsfg switch.ovl (with both
+plugins, games would load the two) and rename the folders
+SaltySD/plugins/lsfg-switch and switch/lsfg-switch to leaven_nx.
 
-Este paquete NO contiene Lossless.dll ni su caché de shaders. Copia tu propia
-copia legal de Lossless Scaling a:
+This package contains NEITHER Lossless.dll nor its shader cache. Copy your own
+legal copy of Lossless Scaling to:
 
   /switch/leaven_nx/Lossless.dll
 
-y abre prepare.nro una vez desde el menú de homebrew. La caché queda en
+and open prepare.nro once from the homebrew menu. The cache is kept in
 /switch/leaven_nx/cache.
 
-Licencia: GPL-3.0-or-later (ver LICENSE.txt y THIRD_PARTY_NOTICES.md).
+License: GPL-3.0-or-later (see LICENSE.txt and THIRD_PARTY_NOTICES.md).

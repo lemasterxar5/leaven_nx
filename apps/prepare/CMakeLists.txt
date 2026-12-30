@@ -15,7 +15,7 @@ target_link_libraries(
 # The name the homebrew menu shows.
 nx_generate_nacp(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nacp"
-    NAME "Preparar shaders LSFG"
+    NAME "Prepare LSFG shaders"
     AUTHOR "leaven_nx"
     VERSION "${PROJECT_VERSION}"
 )

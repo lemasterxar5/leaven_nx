@@ -633,7 +633,7 @@ Mako tiene que dar la misma imagen.
 
 Con memoria de sobra el puente tiene dos huecos: el present del juego no
 espera a la generación del frame anterior, pero entre ese present y la
-pantalla hay hasta dos frames. Con `opt_one_frame` («LSFG: One frame at a
+pantalla hay hasta dos frames. Con `opt_one_frame` («One frame at a
 time» en «Optimisations») el puente se queda en un hueco aunque quepan dos.
 Viene apagada. Se puede cambiar con el juego en marcha: el puente se rehace.
 
@@ -713,7 +713,7 @@ portátil y otros juegos.
 El puente solo hacía su segundo hueco con lo que le sobrara al pool del
 plugin, sin pedirle nada más al juego. Donde no sobra, cada present del juego
 espera a que termine la generación del frame anterior: su hilo se para aunque
-la GPU tenga tiempo libre. Con `opt_two_frames` («LSFG: Room for two frames»,
+la GPU tenga tiempo libre. Con `opt_two_frames` («Room for two frames»,
 apagada por defecto) el plugin le pide al juego lo que falta para ese hueco.
 
 - Solo si al juego le quedan además 24 MB suyos; si no, no toma nada y se
@@ -801,7 +801,7 @@ genera.
   que la imagen llegara más tarde (de 8 a 11 ms).
 - Las mismas copias y la misma generación, en otro momento: ni un píxel cambia,
   ni un cuadro generado más, ni memoria.
-- Apagada de fábrica. En el overlay, Optimizations, "LSFG: Start next frame
+- Apagada de fábrica. En el overlay, Pacing and latency, "Start next frame
   early". Sin `window_textures = shared` no hace nada.
 
 | Juego, por cuadro (modelo)      | Sin la opción             | Con ella                  |
@@ -882,7 +882,7 @@ llamar, y solo entonces sale la generación, junto con su cuadro nuevo: a medias
 con él tarda 10,0 ms en vez de 4,8, y el present siguiente la espera. 7,1 + 0,6 +
 10,0 = los 17,7 ms de cada cuadro, con un refresco doble de 16,7.
 
-Con la opción («LSFG: Generate at once», apagada de fábrica) el hilo del plugin
+Con la opción («Generate at once», apagada de fábrica) el hilo del plugin
 espera la copia y manda la generación justo detrás.
 
 - Solo la generación, que va por el canal del plugin. Los presents siguen en el
@@ -940,8 +940,8 @@ La RAM no se ha variado (2400).
 
 # La forma ligera de LSFG (`opt_light`)
 
-Encendida de fábrica desde el 2026-12-29, a petición del usuario. Sin probar en consola. En el overlay: **Avanzado** →
-**Optimizations** → «LSFG: Light form».
+Encendida de fábrica desde el 2026-12-29, a petición del usuario. Vista en consola ese día en
+Sonic Frontiers (1,39 ms a 1152x648). En el overlay: **Advanced** → **Image quality** → «Light form».
 
 ## Qué hace
 

@@ -19,6 +19,7 @@ inline SharedMemory _sharedmemory{};
 #include "leaven_nx_menu.hpp"
 #include "refresh_page.hpp"
 #include "start_notice.hpp"
+#include "status_panel.hpp"
 
 namespace protocol = lsfg::protocol;
 
@@ -60,34 +61,18 @@ bool runtime_answers() {
 } // namespace
 
 inline void leaven_nx::add_console_items(tsl::elm::List* const list) {
-    list->addItem(new tsl::elm::CategoryHeader("Any game"));
-    auto* const refresh = new tsl::elm::ListItem("Docked refresh (up to 120 Hz)");
-    refresh->setClickListener([](const u64 keys) {
-        if ((keys & HidNpadButton_A) == 0) {
-            return false;
-        }
-        tsl::changeTo<leaven_nx::refresh::RefreshGui>(g_game_running);
-        return true;
-    });
-    list->addItem(refresh);
-    auto* const reserves = new tsl::elm::ListItem("Memory set aside per game");
-    reserves->setClickListener([](const u64 keys) {
-        if ((keys & HidNpadButton_A) == 0) {
-            return false;
-        }
-        tsl::changeTo<leaven_nx::ReservesGui>();
-        return true;
-    });
-    list->addItem(reserves);
+    list->addItem(new tsl::elm::CategoryHeader("Console"));
+    list->addItem(leaven_nx::page_item<leaven_nx::refresh::RefreshGui>("Docked refresh (up to 120 Hz)", g_game_running));
+    list->addItem(leaven_nx::page_item<leaven_nx::ReservesGui>("Memory set aside per game"));
 }
 
 namespace {
 
-// "Avanzado" with no game to set: what needs none.
+// "Advanced" with no game to set: what needs none.
 class ConsoleGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Avanzado");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Advanced");
         auto* const list = new tsl::elm::List();
         leaven_nx::add_console_items(list);
         frame->setContent(list);
@@ -95,8 +80,8 @@ public:
     }
 };
 
-// The main page: LSFG on or off in the open game, the upscaler, and all the
-// rest in "Avanzado".
+// The main page: what the open game shows and what the plugin costs it,
+// Frame Generation on or off, the upscaler, and all the rest in "Advanced".
 class HomeGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
@@ -106,52 +91,34 @@ public:
         g_runtime = runtime_answers();
         settable_ = g_salty && g_game_running && g_runtime;
         if (!g_salty) {
-            list->addItem(new tsl::elm::ListItem("SaltyNX no está en marcha"));
+            list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
         } else if (!g_game_running) {
             // After a crash: the plugin's block stays in SaltyNX's shared
             // memory until the next game, and is what the crash left.
             if (g_runtime) {
                 leaven_nx::write_dump(false, 0, "sdmc:/switch/leaven_nx/last-game-dump.txt");
             }
-            list->addItem(new tsl::elm::ListItem("Abre un juego primero"));
+            list->addItem(new tsl::elm::ListItem("Open a game first"));
         } else if (!g_runtime) {
-            list->addItem(new tsl::elm::ListItem("El plugin no está en este juego"));
+            list->addItem(new tsl::elm::ListItem("The plugin is not in this game"));
         } else {
             leaven_nx::load_control();
             leaven_nx::write_dump(true, g_title_id);
-            auto* const lsfg = new tsl::elm::ToggleListItem("LSFG", leaven_nx::g_control.enabled != 0);
-            lsfg->setStateChangedListener([this](const bool state) {
-                unsaved_ = !leaven_nx::turn_generation(g_title_id, state);
+            refresh_panel();
+            list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32) {
+                leaven_nx::status_panel::draw(panel_, renderer, x, y, w);
+            }), leaven_nx::status_panel::height);
+            auto* const generation
+                = new tsl::elm::ToggleListItem("Frame Generation", leaven_nx::g_control.enabled != 0);
+            generation->setStateChangedListener([this](const bool state) {
+                save_failed_ = !leaven_nx::turn_generation(g_title_id, state);
+                refresh_panel();
             });
-            list->addItem(lsfg);
-            // Empty while there is nothing to do about it.
-            list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
-                renderer->drawString(notice_, false, x, y + 22, 16, renderer->a(0xF88F));
-            }), 34);
-            auto* const upscaler = new tsl::elm::ListItem("Escalador");
-            upscaler->setClickListener([](const u64 keys) {
-                if ((keys & HidNpadButton_A) == 0) {
-                    return false;
-                }
-                tsl::changeTo<leaven_nx::UpscaleGui>(g_title_id);
-                return true;
-            });
-            list->addItem(upscaler);
+            list->addItem(generation);
+            list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>("Upscaler", g_title_id));
         }
-
-        auto* const advanced = new tsl::elm::ListItem("Avanzado");
-        advanced->setClickListener([this](const u64 keys) {
-            if ((keys & HidNpadButton_A) == 0) {
-                return false;
-            }
-            if (settable_) {
-                tsl::changeTo<leaven_nx::MainGui>(g_title_id);
-            } else {
-                tsl::changeTo<ConsoleGui>();
-            }
-            return true;
-        });
-        list->addItem(advanced);
+        list->addItem(settable_ ? leaven_nx::page_item<leaven_nx::AdvancedGui>("Advanced", g_title_id)
+                                : leaven_nx::page_item<ConsoleGui>("Advanced"));
 
         frame->setContent(list);
         return frame;
@@ -163,30 +130,34 @@ public:
         }
         ++tick_;
         leaven_nx::clocks::sample();
-        if (tick_ % 15 != 0) {
-            return;
-        }
-        protocol::StatusBlock status;
         // Not once the game is gone: the last dump is what tells why.
-        if (!leaven_nx::read_status(status)) {
-            return;
-        }
-        if (tick_ % 120 == 0) {
+        if (tick_ % 15 == 0 && refresh_panel() && tick_ % 120 == 0) {
             leaven_nx::write_dump(true, g_title_id);
         }
-        const bool on = leaven_nx::g_control.enabled != 0;
-        notice_ = unsaved_                                                      ? "Aplicado, pero no se pudo guardar"
-            : on && (status.flags & protocol::status_off_at_start) != 0         ? "Reinicia el juego para que empiece"
-            : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
-            ? "Falta memoria: Avanzado, \"Plugin asks for\""
-                                                                                : "";
     }
 
 private:
+    // False when the game's plugin does not answer: the panel stays as it was.
+    bool refresh_panel() {
+        protocol::StatusBlock status;
+        const protocol::LinkBlock* const plugin = leaven_nx::link();
+        if (plugin == nullptr || !leaven_nx::read_status(status)) {
+            return false;
+        }
+        const bool on = leaven_nx::g_control.enabled != 0;
+        const char* const notice = save_failed_                         ? "Applied, but it could not be saved"
+            : on && (status.flags & protocol::status_off_at_start) != 0 ? "Restart the game to start generating"
+            : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
+            ? "Not enough memory: Advanced, Memory"
+            : nullptr;
+        leaven_nx::status_panel::describe(panel_, status, plugin->diag, on, notice);
+        return true;
+    }
+
     bool settable_{};
-    bool unsaved_{};
+    bool save_failed_{};
     std::uint32_t tick_{};
-    const char* notice_{""};
+    leaven_nx::status_panel::Panel panel_;
 };
 
 class LeavenNxOverlay : public tsl::Overlay {

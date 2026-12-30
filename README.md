@@ -1,152 +1,195 @@
 # leaven_nx
 
-Generación de frames de Lossless Scaling (LSFG) para juegos NVN de Nintendo Switch, el escalador Mako y el desbloqueo de
-120 Hz en dock, en un plugin de SaltyNX y un overlay propio, `leaven_nx.ovl`. No incluye FPSLocker ni depende de él: si
-quieres su limitador de FPS, instálalo aparte.
+Lossless Scaling frame generation (LSFG) for NVN games on the Nintendo Switch, with a spatial upscaler and docked
+refresh rates above 60 Hz. It is a SaltyNX plugin plus its own overlay, `leaven_nx.ovl`. It neither includes nor needs
+FPSLocker: install that separately if you want its FPS limiter.
 
-> **Estado: experimental.** Ya genera frames en consola en Batman: Arkham City y Pokémon Legends: Arceus, pero los dos
-> tienen fallos en arreglo y los últimos cambios están sin probar. Lee «Qué está verificado» antes de usarlo.
+> **Status: experimental.** It generates frames on a real console in the ten games of the [table](#games) below. Most
+> were measured with earlier builds; read [What has been verified](#what-has-been-verified) before you rely on it.
 
-## Qué hace
+## Features
 
-- **LSFG x2**: muestra un frame generado después de cada frame real, así que dobla los FPS reales sean los que sean
-  (30 → 60, 50 → 100). Es el único modo del overlay. Para ver más de 60 FPS la pantalla tiene que ir a más de 60 Hz.
-- **Más de 60 Hz en dock** (**Avanzado** → **Docked refresh (up to 120 Hz)** en el overlay): cualquier refresco de 70 a 120 Hz, con cualquier
-  cable o pantalla. Cada refresco nuevo se prueba 10 s y, si no confirmas con ZL + ZR, la pantalla vuelve al anterior.
-  Los refrescos confirmados se guardan por pantalla y luego se cambian al momento, también con un juego abierto. En
-  OLED indica si sys-dock está instalado. El plugin nunca cambia el refresco por su cuenta.
-- **Mako** (escalador espacial): cuando el juego renderiza por debajo de la salida, con los mismos ajustes para dock y
-  portátil. Viene apagado, y **en consola da fallos de imagen**. El otro filtro, **FSR 1**, es el de AMD en una sola
-  pasada, sin probar aún en consola.
-- **Suavizar bordes** (con Mako o FSR 1, apagado de fábrica): endereza los escalones de los bordes inclinados antes de
-  escalar, para juegos sin antialiasing. En los que ya lo tienen no aporta nada. La pasada tarda más: entre un 12 y un
-  41 % sobre Mako y entre un 29 y un 52 % sobre FSR 1, medido en PC con una GPU de la misma familia.
-- **Forma ligera de LSFG** (encendida de fábrica): el frame generado cuesta menos de la mitad de GPU y la imagen cambia
-  un poco. Se apaga en **Avanzado** → **Optimizations** → **LSFG: Light form**. Sin probar aún en consola.
-- **Optimizaciones de renut**, cada una con su opción (ver `docs/optimizations.md`), y su comprobación A/B byte a byte
-  desde el overlay.
-- **Perfiles por juego** en `SaltySD/plugins/leaven_nx/profiles/<TID>/profile.ini`; el overlay los guarda.
+- **Frame Generation (x2)**: one generated frame after each real one, so what you see is twice the real frame rate,
+  whatever that is (30 → 60, 50 → 100). To see more than 60 fps the display has to run above 60 Hz.
+- **Status panel**: the overlay's main page shows the frame rate (real + generated), the resolutions, the GPU time and
+  memory the plugin takes, and the console's clocks and GPU load.
+- **Light form** (on by default): the generated frame costs about half the GPU time, and the image changes slightly. In
+  Sonic Frontiers, at 1152x648 and 768 MHz, it went from about 2.7 ms to 1.4 ms (different scenes and RAM clocks).
+- **Memory saving** (on by default): the generated frame is stored at its own size and scaled once, which needs less
+  memory and GPU time when it is smaller than the window.
+- **Memory bar**: sets how many MB the generator may take while the game runs. It is made as tall as fits.
+- **More than 60 Hz in the dock**: any refresh rate from 70 to 120 Hz, with any cable or display. Each new one is tried
+  for 10 seconds and goes back unless you confirm it with ZL + ZR. The plugin never changes the refresh by itself.
+- **Upscaler** (off by default): Mako or AMD FSR 1, for games that render below the output, with optional edge
+  smoothing for games without antialiasing. **Mako has shown image glitches on the console**, and neither FSR 1 nor the
+  edge smoothing has been seen running there yet.
+- **Per-game profiles** in `SaltySD/plugins/leaven_nx/profiles/<title id>/profile.ini`, written by the overlay.
 
-## Instalación
+## Games
 
-Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scaling.
+These games have been seen generating frames on a console. **Shown** is real plus generated, as read from the plugin's
+own dumps; how much a game reaches depends on the scene and on the console's clocks, and several of these runs were
+overclocked.
 
-1. Haz una copia de seguridad de `atmosphere/` y `SaltySD/` de la microSD. Si el paquete incluye SaltyNX, sustituye al
-   que tengas, también `SaltySD/exceptions.txt`.
-2. Compila el paquete (ver «Compilar») y copia el contenido de `build/switch-release/sd-package/` en la raíz de la
-   microSD:
-   - `SaltySD/plugins/leaven_nx.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas:
-     en los que no tienen un perfil activado solo mira la ventana del juego, para el overlay.
-   - `SaltySD/plugins/leaven_nx/profiles/`: perfiles.
-   - `switch/.overlays/leaven_nx.ovl`: el overlay. Puede convivir con `FPSLocker.ovl`.
-   - `switch/leaven_nx/prepare.nro`: prepara los shaders.
-   - `switch/leaven_nx/test-pattern.nro`: app de prueba; no hace falta para jugar.
-   - Con `-DLSFG_BUILD_SALTYNX=ON`, también `atmosphere/` y el SaltyNX del proyecto, sin el tope de refresco en dock.
-     Sin esa opción se usa el SaltyNX que ya tengas.
-3. Copia **tu** `Lossless.dll` a `/switch/leaven_nx/Lossless.dll`. Este repositorio no la incluye.
-4. Reinicia la consola.
-5. **Prepara los shaders** (obligatorio, una sola vez): abre el menú de homebrew, mejor con memoria completa (mantén R
-   al abrir un juego), y ejecuta **Preparar shaders LSFG**. Espera a que ponga `8 of 8 configurations prepared` y pulsa
-   +. Quedan en `/switch/leaven_nx/cache/`.
+| Game | Title ID | Real fps | Shown fps | What it needs |
+|---|---|---|---|---|
+| Sonic Colors: Ultimate | `010040E0116B8000` | 51-60 | 103-120 | Leave **Generate at once** off: it broke the scenery and crashed the game once |
+| Super Mario Odyssey | `0100000000010000` | 48-59 | 96-119 | [Its profile](docs/perfiles-de-prueba/0100000000010000/profile.ini): shared window, 12 MB set aside, the rest asked of the game. Never set aside more |
+| Splatoon 2 | `0100F8F0000A2000` | 40-60 | 80-120 | `window_textures = shared`, `reserve_mb = 18`, **Scale generated frame once** on, upscaler off |
+| Burnout Paradise Remastered | `0100DBF01000A000` | 35-57 | 70-110 | Nothing special; **Room for two frames** is worth trying |
+| Sifu | `01007B5017A12000` | 41-51 | 83-101 | 80 MB set aside |
+| The Legend of Zelda: Tears of the Kingdom | `0100F2C0115B6000` | 28-30 | 57-60 | [Its profile](docs/perfiles-de-prueba/0100F2C0115B6000/profile.ini): shared window, memory taken from the running game. It crashes if any is set aside before it starts |
+| Sonic Frontiers | `01004AD014BF0000` | 28-30 | 57-60 | Memory bar at 28 MB. The only one seen with the light form so far |
+| Dragon Ball: Sparking! Zero | `010035F022078000` | 30 | 60 | 80 MB set aside, already in [its profile](profiles/010035F022078000/profile.ini) |
+| Pokémon Legends: Arceus | `01001F5010DFA000` | 29 | 58 | Stuttered when last tried (2026-12-20); not retried since the fixes |
+| Batman: Arkham City | `01003F00163CE000` | 30 | 59 | Dropped frames when last tried (2026-12-20); not retried since the fixes |
 
-**Si tenías la versión anterior, que se llamaba «lsfg switch»**: antes de copiar nada, borra
-`SaltySD/plugins/lsfg-switch.elf` y `switch/.overlays/lsfg switch.ovl` (con los dos plugins, los juegos cargarían ambos) y
-cambia el nombre de las carpetas `SaltySD/plugins/lsfg-switch` y `switch/lsfg-switch` a `leaven_nx`. Así conservas los
-perfiles, `Lossless.dll` y los shaders ya preparados.
+Not confirmed:
 
-## Uso
+| Game | Title ID | State |
+|---|---|---|
+| Pokémon Scarlet | `0100A3D008C5C000` | Generated, but at only 10 real fps (2026-12-22); not retried |
+| Hyrule Warriors: Age of Calamity | `01002B00111A2000` | There is a [test profile](docs/perfiles-de-prueba/01002B00111A2000/profile.ini); no result yet |
+| GRID Autosport | `0100DC800A602000` | Set up on a console; never measured |
+| Xenoblade Chronicles 2 | `0100E95004038000` | Not tried |
+| Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | Not tried |
+| Any other NVN game | | The plugin loads; try it |
+| Vulkan and OpenGL games | | Not supported: NVN only |
 
-1. Abre el juego. Si estaba abierto mientras preparabas los shaders, ciérralo antes: se leen al arrancar.
-2. En el overlay entra en **leaven_nx** y activa **LSFG**. Se guarda solo en el perfil del juego.
-3. La primera vez, reinicia el juego.
+## Installation
 
-La página principal solo tiene **LSFG**, **Escalador** y **Avanzado**, donde está todo lo demás. Lo que cambies en
-**Avanzado** vale al momento, pero solo se guarda con **Save as this game's profile**. Sus textos están en inglés.
+You need Atmosphère, Ultrahand (or Tesla) and your own copy of Lossless Scaling.
 
-Si dice que falta memoria (`not enough memory`), mueve la **Memory bar** de **Avanzado**: son los MB que puede tener
-el generador, y se hace de las líneas que quepan. Se mueve con el juego en marcha, pero la primera vez hay que guardar el
-perfil y reiniciar. Sube poco a poco: si se le quita demasiado, el juego puede cerrarse. En **Auto** no cambia nada.
+1. Back up `atmosphere/` and `SaltySD/` from the microSD card. If the package includes SaltyNX it replaces yours,
+   `SaltySD/exceptions.txt` too.
+2. Build the package (see [Building](#building)) and copy what is in `build/switch-release/sd-package/` to the root of
+   the card:
+   - `SaltySD/plugins/leaven_nx.elf`: the plugin. It loads in every game and generates nothing until you turn it on.
+   - `SaltySD/plugins/leaven_nx/profiles/`: profiles. Copying them replaces those of the same games on the card.
+   - `switch/.overlays/leaven_nx.ovl`: the overlay. It can live next to `FPSLocker.ovl`.
+   - `switch/leaven_nx/prepare.nro`: prepares the shaders.
+   - `switch/leaven_nx/test-pattern.nro`: a test app, not needed to play.
+   - With `-DLSFG_BUILD_SALTYNX=ON`, also `atmosphere/` and the project's SaltyNX, without the docked refresh limit.
+     Otherwise the SaltyNX you already have is used.
+3. Copy **your** `Lossless.dll` to `/switch/leaven_nx/Lossless.dll`. This repository does not include it.
+4. Restart the console.
+5. **Prepare the shaders** (required, once): open the homebrew menu, preferably with full memory (hold R while opening
+   a game), and run **Prepare LSFG shaders**. Wait for `8 of 8 configurations prepared` and press +. They are kept in
+   `/switch/leaven_nx/cache/`.
 
-El escalador viene apagado. Para probarlo, pon **Modo** en **Automático** en **Escalador**: vale para dock y portátil, y
-se guarda solo.
+**Coming from the version called "lsfg switch"?** Before copying anything, delete `SaltySD/plugins/lsfg-switch.elf` and
+`switch/.overlays/lsfg switch.ovl` (games would load both plugins), and rename the folders
+`SaltySD/plugins/lsfg-switch` and `switch/lsfg-switch` to `leaven_nx`. That keeps your profiles, `Lossless.dll` and the
+shaders already prepared.
 
-Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **leaven_nx** → **Avanzado** →
-**Docked refresh (up to 120 Hz)** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
+## Usage
 
-Por defecto: red Performance, forma ligera, generado escalado una sola vez, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
+1. Open the game. If it was open while you prepared the shaders, close it first: they are read when it starts.
+2. Open **leaven_nx** in the overlay menu and turn on **Frame Generation**. It is saved to the game's profile.
+3. The first time, restart the game.
 
-| Problema | Qué hacer |
+### The overlay
+
+| Page | What is in it |
 |---|---|
-| `Runtime: not answering` | SaltyNX o el plugin no se cargaron: comprueba `/SaltySD/plugins/leaven_nx.elf` y reinicia la consola |
-| `no shader cache` | Prepara los shaders y reinicia el juego |
-| `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, dale memoria en el overlay, en **Avanzado**, **Memory at the next start**: **Set aside for this game** (`reserve_mb` en `[presentation]` del perfil, 0-128) la aparta antes de arrancar el juego para las texturas, deko3d y las imágenes del generador; **Plugin asks for** dice cuánta. Si entonces el juego se cierra al abrirlo porque reparte toda su memoria en ese momento (Tears of the Kingdom), activa **Take it from the running game** (`reserve_when = running`): antes de arrancar no se aparta nada y el plugin toma hasta esos MB con el juego en marcha, de los que le quedan por mapear. Solo se puede en juegos que mapean memoria mientras se juega; en los demás pone «Not in this game». Con el juego cerrado, las dos se cambian en **Memory set aside per game**. Si el volcado dice `not enough memory for generation` o `not enough memory left after the build`, súbelo o baja `height_docked`/`height_handheld` en `[lsfg]` (resolución del generador, menos memoria); si cae el vídeo del juego (`NvMMLiteOpenBlock`, "Could not get NVDEC Channel handle") con la generación activa, no es memoria: era el `/dev/nvmap` propio de deko3d en la sesión nvdrv del juego, que dejaba sin validez el del juego para canales nuevos. deko3d usa ahora el del juego (`nv_service.c`). `nv_memory_mb` sigue disponible pero no hace falta |
-| Tirones | Baja **Generator height** (720 → 540 → 480) |
-| Imagen rara | Apaga **LSFG: Light form** y pon el **Escalador** en **Apagado**; **Emergency bypass** lo apaga todo al momento |
-| El juego no arranca | Borra `/SaltySD/plugins/leaven_nx.elf` |
+| Main page | The status panel, **Frame Generation**, **Upscaler** and **Advanced** |
+| **Upscaler** | Mode, filter, sharpness, flat areas, edge smoothing. One set for docked and handheld, saved by itself |
+| **Advanced** → **Image quality** | Height of the generated frame, preset, flow scale, **Light form**, **Scale generated frame once** |
+| **Advanced** → **Pacing and latency** | Steady pace, low latency, frames in flight, and what makes some games wait less |
+| **Advanced** → **Memory** | The memory bar, and the memory set aside from the next start |
+| **Advanced** → **Optimizations** | Those that leave the image as it is |
+| **Advanced** → **Troubleshooting** | Full status, **Save a dump now**, **Emergency bypass**, tests |
+| **Advanced** → **Console** | Docked refresh and the memory set aside per game; they work with no game open too |
 
-El registro está en `/SaltySD/leaven_nx.log` (solo de juegos con el perfil activado). Para 120 Hz en dock con una OLED hace falta
-[sys-dock](https://github.com/masagrator/sys-dock).
+What you change in **Advanced** works at once, but it is kept only after **Save to this game's profile**, which says
+**Not saved** while something is pending.
 
-## Compatibilidad
+Defaults: x2, Performance preset, light form, generated frame scaled once, flow 1/4, at most 720 lines, low latency on,
+upscaler off. Profiles saved earlier keep the values they have.
 
-| Juego | Title ID | Texturas de ventana | Estado |
-|---|---|---|---|
-| Batman: Arkham City | `01003F00163CE000` | 3 | genera; bajones y calidad en arreglo |
-| Pokémon Legends: Arceus | `01001F5010DFA000` | 2 | genera (28,9 reales → 58 mostrados en dock); tirones en arreglo |
-| Paper Mario: La Puerta Milenaria | `0100ECD018EBE000` | 2 | sin probar |
-| Xenoblade Chronicles 2 | `0100E95004038000` | desconocido | sin probar |
-| Cualquier otro juego NVN | — | — | el plugin se carga; sin probar |
-| Juegos Vulkan | — | — | no soportado (solo NVN) |
+### More than 60 Hz in the dock
 
-## Compilar
+With the console docked and **no game open**, go to **Advanced** → **Docked refresh (up to 120 Hz)** → **Try 120 Hz**.
+If the picture is fine, press ZL + ZR within 10 seconds. From then on pick it under **Unlocked: set now**, with a game
+open too. On an OLED model, 120 Hz in the dock also needs [sys-dock](https://github.com/masagrator/sys-dock).
 
-Requiere devkitPro (devkitA64, libnx, deko3d, y switch-curl, switch-zlib y switch-mbedtls; devkitARM solo para
-SaltyNX), CMake ≥ 3.22, Ninja, bison, flex y Python 3 con el módulo `mako` (el de plantillas de Python, no el
-escalador). La primera configuración descarga dependencias de internet.
+### When memory is short
 
-En Windows, usa la shell msys2 de devkitPro:
+If the panel says **Not enough memory**, go to **Advanced** → **Memory**:
+
+1. Move the **memory bar**. It works while the game runs, but the first time you have to save the profile and restart.
+   Go up slowly: taking too much can close the game. **Auto** leaves everything as it was.
+2. If that is not enough, **Set aside for this game** takes memory before the game starts. **Plugin asks for** says how
+   much is missing.
+3. If the game then closes on start, turn on **Take it from the running game**. Only games that map memory while they
+   run allow it; the others say **Not in this game**.
+
+If a game no longer starts, lower its memory with no game open in **Advanced** → **Memory set aside per game**.
+
+### Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| **The plugin is not in this game** | SaltyNX or the plugin did not load: check `/SaltySD/plugins/leaven_nx.elf` and restart the console |
+| **Restart the game to start generating** | The game started with Frame Generation off: close it and open it again |
+| `no shader cache` | Prepare the shaders and restart the game |
+| `too few window textures` | Save the profile and restart the game. Check that it does not have `window_textures = off`; if the dump says `not enough memory`, see above |
+| Stutter | Lower the height in **Image quality** (720 → 540 → 480) |
+| Wrong picture | Turn off **Light form** and the **Upscaler**. **Emergency bypass** turns everything off at once |
+| The game does not start | Delete `/SaltySD/plugins/leaven_nx.elf` |
+
+The log is `/SaltySD/leaven_nx.log`, only for games with Frame Generation on. Dumps go to `/switch/leaven_nx/`.
+
+## Building
+
+You need devkitPro (devkitA64, libnx, deko3d, switch-curl, switch-zlib and switch-mbedtls; devkitARM only for SaltyNX),
+CMake ≥ 3.22, Ninja, bison, flex, and Python 3 with the `mako` module (the template engine, not the upscaler). The
+first configuration downloads dependencies.
+
+On Windows, use devkitPro's msys2 shell:
 
 ```sh
 export DEVKITPRO=/opt/devkitpro
-cmake --preset switch-release            # añade -DLSFG_BUILD_SALTYNX=ON para incluir el SaltyNX del proyecto
+cmake --preset switch-release            # add -DLSFG_BUILD_SALTYNX=ON to include the project's SaltyNX
 cmake --build --preset switch-release
 cmake --build --preset switch-release --target sd-package
 ```
 
-Si falla con «the mako module is not available», `python-mako` está instalado para otra versión de Python. Indica su
-ruta antes de configurar, por ejemplo: `export PYTHONPATH=/usr/lib/python3.14/site-packages`.
+If it fails with "the mako module is not available", `python-mako` is installed for another version of Python. Set its
+path before configuring, for example `export PYTHONPATH=/usr/lib/python3.14/site-packages`.
 
-Tests de PC, con un compilador de C++20: `cmake --preset host-debug && cmake --build build/host-debug && ctest --test-dir
+PC tests, with a C++20 compiler: `cmake --preset host-debug && cmake --build build/host-debug && ctest --test-dir
 build/host-debug`.
 
-De `third_party/` solo `uam-bridge` hace falta para compilar y está en el repositorio; el resto son clones de
-referencia que git ignora. La ruta del proyecto puede tener espacios.
+Only `uam-bridge` in `third_party/` is needed to build, and it is in the repository; the rest are reference clones that
+git ignores. The project's path may contain spaces.
 
-## Qué está verificado
+## What has been verified
 
-- **En PC**: pasan los 12 tests (ondas: 84 → 41 barreras en x2 con el mismo resultado que el orden del grafo; política
-  de modos; perfiles; Mako aritmético; caché).
-- **En consola**: el plugin se carga, los hooks de NVN funcionan y se generan frames en los dos juegos de la tabla. En
-  Batman, unos 6,3 ms por frame generado a 1280×720 y 60 FPS mostrados (30 reales + 30 generados).
-- **Sin verificar**: el overlay propio y la página **Docked refresh** (nuevos, sin FPSLocker); los últimos arreglos de ritmo, bajones y pantalla negra; la ganancia de cada optimización
-  (`docs/perf.md`); la comprobación A/B en GPU; HOME, suspensión y cierre sin cuelgues; y la detección de sys-dock.
+- **On the PC**: the 12 tests pass, and the overlay's pages run against a simulated game.
+- **On the console**: the plugin loads, and frames are generated in the ten games of the first table. The light form and
+  the recorded command lists have run in Sonic Frontiers: about
+  32 minutes, close to 30 real fps shown as 60, with one short pause when the GPU fell behind.
+- **Not verified yet**: the light form in the other games, **Scale generated frame once** as the default, the new
+  overlay pages, FSR 1, edge smoothing, and what each optimization gains on its own (`docs/perf.md`).
 
-El detalle de cada prueba está en `docs/progress.md`.
+Every test is in `docs/progress.md`, and the optimizations in `docs/optimizations.md` and `docs/optimizaciones-gpu.md`
+(the project's notes are in Spanish).
 
-## Créditos y licencia
+## Credits and license
 
-GPL-3.0-or-later. Detalle completo en `THIRD_PARTY_NOTICES.md`. `third_party/uam-bridge` conserva su licencia
-GPL-2.0-or-later.
+GPL-3.0-or-later. Full details in `THIRD_PARTY_NOTICES.md`. `third_party/uam-bridge` keeps its GPL-2.0-or-later license.
 
-- **PalindromicBreadLoaf**: [lsfg-nx](https://github.com/PalindromicBreadLoaf/lsfg-nx) y lsfg-deko3d, la base.
-- **ChanseyIsTheBest**: [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base), las
-  optimizaciones de LSFG y Mako.
+- **PalindromicBreadLoaf**: [lsfg-nx](https://github.com/PalindromicBreadLoaf/lsfg-nx) and lsfg-deko3d, the base.
+- **ChanseyIsTheBest**: [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base), the LSFG
+  and Mako optimizations and the light form.
 - **NaGaa95**: Cemu-nx.
-- **lemasterxar5**: el modo de baja latencia.
+- **lemasterxar5**: the low latency mode.
 - **eugeniosegala**: [MAKO](https://github.com/eugeniosegala/MAKO).
-- **masagrator**: [SaltyNX](https://github.com/masagrator/SaltyNX) y el método del desbloqueo de refresco de
-  [FPSLocker](https://github.com/masagrator/FPSLocker). **masagrator ha dado permiso para usar el limitador de frames
-  y el desbloqueo de 120 Hz en este proyecto.**
-- **ppkantorski**: [libultrahand](https://github.com/ppkantorski/libultrahand), la interfaz del overlay.
+- **AMD**: [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR).
+- **masagrator**: [SaltyNX](https://github.com/masagrator/SaltyNX) and the docked refresh unlock method from
+  [FPSLocker](https://github.com/masagrator/FPSLocker). **masagrator has given permission to use the frame limiter and
+  the 120 Hz unlock in this project.**
+- **ppkantorski**: [libultrahand](https://github.com/ppkantorski/libultrahand), the overlay's interface.
 
-Lossless Scaling es de sus autores; leaven_nx no incluye `Lossless.dll` ni su caché de shaders.
+Lossless Scaling belongs to its authors; leaven_nx includes neither `Lossless.dll` nor its shader cache.
