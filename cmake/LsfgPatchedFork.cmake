@@ -1,4 +1,4 @@
-# Copyright 2026 lsfg switch contributors
+# Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # A dependency's source, copied into the build tree and patched there, as
@@ -28,7 +28,7 @@ function(lsfg_patched_fork out_dir name source_dir patch)
         file(READ "${patch}" _patch_text)
         string(REGEX REPLACE "^(# [^\n]*\n)+" "" _patch_text "${_patch_text}")
         string(REPLACE "\r\n" "\n" _patch_text "${_patch_text}")
-        file(WRITE "${_fork}/lsfg-switch.patch" "${_patch_text}")
+        file(WRITE "${_fork}/leaven_nx.patch" "${_patch_text}")
         find_package(Git REQUIRED QUIET)
         # The fork is inside the project's work tree, where git apply skips,
         # silently and successfully, every path outside the current
@@ -43,7 +43,7 @@ function(lsfg_patched_fork out_dir name source_dir patch)
         endif()
         execute_process(
             COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C LANG=C LANGUAGE=C
-                    "${GIT_EXECUTABLE}" apply --verbose --unidiff-zero lsfg-switch.patch
+                    "${GIT_EXECUTABLE}" apply --verbose --unidiff-zero leaven_nx.patch
             WORKING_DIRECTORY "${_fork}"
             RESULT_VARIABLE _result
             OUTPUT_VARIABLE _output

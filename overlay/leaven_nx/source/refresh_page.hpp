@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -21,7 +21,7 @@
 #include <string>
 #include <sys/stat.h>
 
-namespace lsfg_switch::refresh {
+namespace leaven_nx::refresh {
 
 inline constexpr std::uint64_t test_seconds = 10;
 inline constexpr const char* test_flag = "sdmc:/SaltySD/test.flag";
@@ -266,7 +266,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Docked refresh test");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Docked refresh test");
         auto* const list = new tsl::elm::List();
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
             renderer->drawString(text_, false, x, y + 24, 20, renderer->a(0xFFFF));
@@ -366,7 +366,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Docked refresh");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Docked refresh");
         auto* const list = new tsl::elm::List();
 
         char line[2][96]{};
@@ -482,4 +482,4 @@ inline bool TestGui::handleInput(const u64 keysDown, const u64 keysHeld, const H
     return testing_;  // nothing else moves the page while the test runs
 }
 
-} // namespace lsfg_switch::refresh
+} // namespace leaven_nx::refresh

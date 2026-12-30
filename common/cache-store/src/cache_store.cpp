@@ -26,7 +26,7 @@
 namespace lsfg::cache {
 namespace {
 
-// Host builds on Windows (lsfg switch) have neither the POSIX mkdir mode nor
+// Host builds on Windows (leaven_nx) have neither the POSIX mkdir mode nor
 // fsync; the Switch and Linux builds are unchanged.
 int make_directory(const char* const path) noexcept {
 #if defined(_WIN32)

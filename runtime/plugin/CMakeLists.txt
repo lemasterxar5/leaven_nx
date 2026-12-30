@@ -125,7 +125,7 @@ add_executable(
 set_target_properties(
     lsfg_plugin
     PROPERTIES
-        OUTPUT_NAME lsfg-switch
+        OUTPUT_NAME leaven_nx
         SUFFIX .elf
 )
 

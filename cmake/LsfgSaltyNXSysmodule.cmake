@@ -1,7 +1,7 @@
-# Copyright 2026 lsfg switch contributors
+# Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# SaltyNX (masagrator, used with permission) as lsfg switch ships it: the
+# SaltyNX (masagrator, used with permission) as leaven_nx ships it: the
 # pinned release with saltynx-no-dock-lock.patch, which keeps the display's
 # EDID and DP link figures as status but caps nothing with them. Built with
 # its own Makefile (devkitA64 and devkitARM) into the build tree.
@@ -25,7 +25,7 @@ lsfg_patched_fork(
 set(_work "${CMAKE_BINARY_DIR}/saltynx-work")
 if(_work MATCHES " ")
     file(TO_CMAKE_PATH "$ENV{TEMP}" _temp)
-    set(_work "${_temp}/lsfg-switch-saltynx")
+    set(_work "${_temp}/leaven_nx-saltynx")
 endif()
 set(LSFG_SALTYNX_BUILD_DIR "${_work}" CACHE PATH "Where SaltyNX is built (no spaces)")
 set(LSFG_SALTYNX_SDCARD "${LSFG_SALTYNX_BUILD_DIR}/sdcard_out" CACHE INTERNAL "")

@@ -1,4 +1,4 @@
-# Inventario de optimizaciones de LSFG (renut → lsfg switch)
+# Inventario de optimizaciones de LSFG (renut → leaven_nx)
 
 Fuente: `third_party/renut` en `4618885d`. Archivos recorridos:
 
@@ -11,7 +11,7 @@ Fuente: `third_party/renut` en `4618885d`. Archivos recorridos:
   `8f48c3d5` (port 904-905, alturas por modo), `4e9d85c2` (port 750, baja latencia en 30 x2),
   `7b347fc3` (port 742, baja latencia), `1b8b23c8`/`a1c2aec3` (ports 732-733, caché compartida)
 
-Estado: **activa** = código en el camino de present de este repo; **inherente** = el diseño de lsfg switch ya no
+Estado: **activa** = código en el camino de present de este repo; **inherente** = el diseño de leaven_nx ya no
 hace el trabajo que la optimización quitaba (se conserva el bit para el A/B, sin efecto); **pendiente** = aún sin
 código. Nada está medido en consola todavía (no hay consola en este entorno; método en `docs/perf.md`).
 
@@ -19,13 +19,13 @@ código. Nada está medido en consola todavía (no hay consola en este entorno; 
 
 renut presenta desde sus propias imágenes de swapchain de deko3d. En NVN la ventana es del juego y su pool suele ser
 `CPU_NO_ACCESS | COMPRESSIBLE` (0xa1 en Paper Mario), así que deko3d no puede leerla con su propio mapeo sin las
-comptags del juego. lsfg switch usa un **puente NVN** (`runtime/plugin/source/framegen/nvn_bridge.cpp`): el NVN del
+comptags del juego. leaven_nx usa un **puente NVN** (`runtime/plugin/source/framegen/nvn_bridge.cpp`): el NVN del
 juego copia la textura de ventana a imágenes RGBA8 lineales en memoria propia que deko3d también mapea, y las salidas de
 vuelta. El frame real se presenta **en su propia textura**, sin copia: eso cubre lo que quitaban 641, 642 y 652.
 
 ## Tabla principal
 
-| # | Clave renut | A/B | Qué hace | Dónde en lsfg switch | Opción | Estado |
+| # | Clave renut | A/B | Qué hace | Dónde en leaven_nx | Opción | Estado |
 |---|---|---|---|---|---|---|
 | 1 | `renut_lsfg_waves` | 640 | Ondas de dispatches; una barrera entre ondas; invalida texturas solo si la onda lee algo escrito. 84 → 41 barreras (x2), 141 → 41 (x3), 198 → 41 (x4). | `runtime/backend/src/order.cpp`, `FrameGen::dispatches` | `opt_waves` | activa, igualdad de resultado verificada en PC (`lsfg_order_tests`) |
 | 2 | `renut_lsfg_performance` | — | Red Performance de LSFG. | `graph::Config::performance` | `preset` | activa |
@@ -36,7 +36,7 @@ vuelta. El frame real se presenta **en su propia textura**, sin copia: eso cubre
 | 7 | `renut_lsfg_draw_into_history` | 650 | Lo que pinta el juego es el historial. | `presenter.cpp`: la copia NVN escribe directamente en el historial de la fase (`FrameGen::set_history` sobre las dos capturas) cuando no hay escala ni Mako | `opt_draw_into_history` | activa |
 | 8 | `renut_lsfg_draw_into_slot` | 652 | El real se presenta desde imágenes propias. | — | `opt_draw_into_slot` | inherente |
 | 9 | `renut_lsfg_blit_copies` | 653 | Copias con el blit 2D en lugar del copy engine/3D. | `Gpu::blit` en `run_frame` | `opt_blit_copies` | activa |
-| 10 | `renut_lsfg_low_latency` | — | El limitador retiene los reales a la base. | En lsfg switch, por debajo de 30 reales con la cola de la ventana llena: la presentación del juego vuelve cuando su par sale en pantalla, y el cuadro se termina en su propia presentación si hay tiempo (`policy::SteadyRelease`, `hold_release` en `presenter.cpp`) | `low_latency` | activa, sin probar en la consola |
+| 10 | `renut_lsfg_low_latency` | — | El limitador retiene los reales a la base. | En leaven_nx, por debajo de 30 reales con la cola de la ventana llena: la presentación del juego vuelve cuando su par sale en pantalla, y el cuadro se termina en su propia presentación si hay tiempo (`policy::SteadyRelease`, `hold_release` en `presenter.cpp`) | `low_latency` | activa, sin probar en la consola |
 | 11 | alturas | — | Generador a N líneas (360-1080), ancho par proporcional. | `lsfg::policy::generator_extent` | `height_docked`, `height_handheld`, `max_height` | activa, verificada en PC |
 | 12 | `renut_lsfg_profile`, `_profile_passes` | — | Timestamps de GPU por parte y por pasada. | `Gpu::timestamp` (cadena y Mako, al estado); por pasada: `FrameGen::set_pass_mark` | `opt_profile_passes`, `profile_period_s` | parcial: tiempos de cadena y Mako publicados; el volcado por pasada está pendiente |
 | 13 | `renut_lsfg_folder` | — | Caché compartida primero y luego la propia. | `FrameGen::create` (más los directorios por clave de la app prepare) | — | activa, rutas verificadas en PC |

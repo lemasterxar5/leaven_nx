@@ -1,5 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "deferred.hpp"
@@ -57,15 +57,15 @@ void* g_context = nullptr;
 Handle g_main_thread = 0;
 void* g_saved_lr = nullptr;
 
-// lsfg switch's profiles, then lsfg-nx's for titles recorded before.
+// leaven_nx's profiles, then lsfg-nx's for titles recorded before.
 constexpr std::array<std::string_view, 2> profile_roots{
-    "sdmc:/SaltySD/plugins/lsfg-switch/profiles",
+    "sdmc:/SaltySD/plugins/leaven_nx/profiles",
     "sdmc:/SaltySD/plugins/lsfg-nx/profiles",
 };
 // lsfg-nx's report transport takes 3.6 KiB of SaltyNX's 4 KiB shared
 // memory, which leaves NX-FPS (FPSLocker) none: a flag of its own, not
 // SaltyNX's log.flag, so logging SaltyNX does not stop the limiter.
-constexpr const char* log_flag = "sdmc:/switch/lsfg-switch/report.flag";
+constexpr const char* log_flag = "sdmc:/switch/leaven_nx/report.flag";
 constexpr const char* trace_flag = "sdmc:/switch/lsfg-nx/trace.flag";
 constexpr const char* coexistence_flag = "sdmc:/switch/lsfg-nx/coexist.flag";
 constexpr const char* permissive_flag = "sdmc:/switch/lsfg-nx/permissive.flag";
@@ -119,7 +119,7 @@ bool g_run_coexistence_probe{};
 }
 
 // The control block the runtime starts from: the title's profile when it
-// has settings, otherwise lsfg switch's defaults with generation off until
+// has settings, otherwise leaven_nx's defaults with generation off until
 // the user enables it for this game in the overlay.
 [[nodiscard]] lsfg::protocol::ControlBlock initial_control(const bool profiled) noexcept {
     lsfg::protocol::ControlBlock control{};
@@ -198,17 +198,17 @@ void install_hooks() {
     if (g_generating || g_reporting_enabled) {
         // The memory for the game's nvdrv session, before nnMain initialises it.
         const bool nv_armed = lsfg::plugin::nv_memory::arm();
-        lsfg::plugin::runtime_log::line("lsfg switch: nvdrv memory %s", nv_armed ? "armed" : "not armed");
+        lsfg::plugin::runtime_log::line("leaven_nx: nvdrv memory %s", nv_armed ? "armed" : "not armed");
         // The game's channel opens, watched (Sparking Zero's video decoder).
         const bool channel_armed = lsfg::plugin::nv_channel::arm();
-        lsfg::plugin::runtime_log::line("lsfg switch: channel watch %s", channel_armed ? "armed" : "not armed");
+        lsfg::plugin::runtime_log::line("leaven_nx: channel watch %s", channel_armed ? "armed" : "not armed");
     }
 
     const lsfg::ErrorCode result = lsfg::plugin::nvn::install(options);
     lsfg::plugin::report::on_install(result);
     lsfg::plugin::link::set(lsfg::protocol::diag_install_result, static_cast<std::uint32_t>(result) + 1U);
     const std::string_view why = lsfg::error_name(result);
-    lsfg::plugin::runtime_log::line("lsfg switch: NVN hooks %s (%.*s)", lsfg::succeeded(result) ? "installed" : "failed",
+    lsfg::plugin::runtime_log::line("leaven_nx: NVN hooks %s (%.*s)", lsfg::succeeded(result) ? "installed" : "failed",
         static_cast<int>(why.size()), why.data());
 }
 
@@ -244,19 +244,19 @@ int main() {
 
     // The plugin's allocations go to the game's allocator once the game runs.
     if (!lsfg::plugin::game_heap::resolve()) {
-        SaltySDCore_printf("lsfg switch: the game's allocator is not exported, staying out of the way\n");
+        SaltySDCore_printf("leaven_nx: the game's allocator is not exported, staying out of the way\n");
         return 0;
     }
     if (lsfg::plugin::game_heap::only_set_aside()) {
-        SaltySDCore_printf("lsfg switch: the game's aligned_alloc ends the game when it has nothing: "
+        SaltySDCore_printf("leaven_nx: the game's aligned_alloc ends the game when it has nothing: "
                            "the plugin uses only the memory set aside for it\n");
     }
     // Before any of the plugin's threads and its first log line.
-    SaltySDCore_printf("lsfg switch: %s\n",
+    SaltySDCore_printf("leaven_nx: %s\n",
         lsfg::plugin::sync::detect() ? "waits through the kernel's address arbiter"
                                      : "the game's SDK has no address arbiter, the plugin's waits sleep");
 
-    // lsfg switch loads in every title; a profile only seeds its settings,
+    // leaven_nx loads in every title; a profile only seeds its settings,
     // and the overlay enables generation per game.
     const lsfg::ErrorCode loaded = load_profile(title_id);
     const bool profiled = lsfg::succeeded(loaded);
@@ -264,12 +264,12 @@ int main() {
         const bool permissive = flag_present(permissive_flag);
         const lsfg::ErrorCode allowed = lsfg::profile::check(g_profile, title_id, build_id,
             permissive ? lsfg::profile::Targeting::permissive : lsfg::profile::Targeting::strict);
-        SaltySDCore_printf("lsfg switch: profile %s, %u recorded builds, this build %s\n",
+        SaltySDCore_printf("leaven_nx: profile %s, %u recorded builds, this build %s\n",
             g_profile.name.data(),
             static_cast<unsigned>(g_profile.build_count),
             lsfg::succeeded(allowed) ? "recorded" : "not recorded");
     } else {
-        SaltySDCore_printf("lsfg switch: no profile for this title (%s), generation off until enabled\n",
+        SaltySDCore_printf("leaven_nx: no profile for this title (%s), generation off until enabled\n",
             lsfg::error_name(loaded).data());
     }
 
@@ -291,7 +291,7 @@ int main() {
     if (lsfg::plugin::link::prepare()) {
         lsfg::plugin::link::seed_control(control);
     } else {
-        SaltySDCore_printf("lsfg switch: no room in SaltyNX's shared memory for the overlay's block\n");
+        SaltySDCore_printf("leaven_nx: no room in SaltyNX's shared memory for the overlay's block\n");
     }
     // The overlay offers to take memory from the running game (reserve_when =
     // running) unless it is told that this one has none to map then.
@@ -310,7 +310,7 @@ int main() {
         const bool reserving = generating;
         if (profiled && !reserving
             && (g_profile.presentation.reserve_mb != 0 || g_profile.presentation.nv_memory_mb != 0)) {
-            SaltySDCore_printf("lsfg switch: %u MB not set aside: generation is off in the profile\n",
+            SaltySDCore_printf("leaven_nx: %u MB not set aside: generation is off in the profile\n",
                 static_cast<unsigned>(g_profile.presentation.reserve_mb + g_profile.presentation.nv_memory_mb));
         }
         const std::size_t nv_bytes
@@ -323,8 +323,8 @@ int main() {
         const bool running = reserving && g_profile.presentation.reserve_running;
         if (running) {
             const bool can = lsfg::plugin::game_heap::map_while_running(amount);
-            SaltySDCore_printf(can ? "lsfg switch: up to %u MB mapped once the game runs, none set aside before\n"
-                                   : "lsfg switch: this game maps no memory while it runs, "
+            SaltySDCore_printf(can ? "leaven_nx: up to %u MB mapped once the game runs, none set aside before\n"
+                                   : "leaven_nx: this game maps no memory while it runs, "
                                      "the %u MB are not taken\n",
                 static_cast<unsigned>(amount >> 20U));
         }
@@ -341,7 +341,7 @@ int main() {
         // end of the caches is), the rest to the pool.
         if (nv_bytes != 0 && reserved != nullptr && extra > nv_bytes) {
             lsfg::plugin::nv_memory::set_region(reserved, nv_bytes);
-            SaltySDCore_printf("lsfg switch: %u KiB set aside for the game's nvdrv session\n",
+            SaltySDCore_printf("leaven_nx: %u KiB set aside for the game's nvdrv session\n",
                 static_cast<unsigned>(nv_bytes >> 10));
             reserved += nv_bytes;
             extra -= nv_bytes;
@@ -349,25 +349,25 @@ int main() {
         // The profile's ask_game: the rest from the game's own allocator.
         if (asked != 0 && g_profile.presentation.ask_game) {
             lsfg::plugin::game_heap::ask_game();
-            SaltySDCore_printf("lsfg switch: the game is asked for what the %u MB set aside lack\n",
+            SaltySDCore_printf("leaven_nx: the game is asked for what the %u MB set aside lack\n",
                 static_cast<unsigned>(asked >> 20U));
         }
         lsfg::plugin::game_heap::donate(reserved, extra, asked != 0 && extra >= asked);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_files, files);
         lsfg::plugin::link::set(lsfg::protocol::diag_preload_kib,
             static_cast<std::uint32_t>(lsfg::plugin::preload::bytes() >> 10));
-        SaltySDCore_printf("lsfg switch: %u shader cache files read into memory (%u KiB)\n", files,
+        SaltySDCore_printf("leaven_nx: %u shader cache files read into memory (%u KiB)\n", files,
             static_cast<unsigned>(lsfg::plugin::preload::bytes() >> 10));
     }
     // The runtime's own log while the game runs, with SaltyNX's log.flag. Its
     // thread asks for a session of the process, which has one to itself (the
     // game's to sm:): not in a game with nothing to log.
     lsfg::plugin::runtime_log::enable(generating && flag_present("sdmc:/SaltySD/flags/log.flag"));
-    lsfg::plugin::runtime_log::line("lsfg switch: runtime log for %016llX", static_cast<unsigned long long>(title_id));
+    lsfg::plugin::runtime_log::line("leaven_nx: runtime log for %016llX", static_cast<unsigned long long>(title_id));
 
     // NX-FPS starts after the plugins: map the shared memory now, while the
     // core's session is ours, and look for its block when it is needed.
-    SaltySDCore_printf("lsfg switch: SaltyNX's shared memory %s\n",
+    SaltySDCore_printf("leaven_nx: SaltyNX's shared memory %s\n",
         lsfg::plugin::limiter::map() ? "mapped" : "unavailable, the runtime sets the refresh itself");
 
     g_reporting_enabled = flag_present(log_flag);
@@ -383,11 +383,11 @@ int main() {
     // The runtime's deko3d device shares the game's nvdrv session.
     if (generating || g_reporting_enabled) {
         const lsfg::plugin::nv_session::ArmResult capture = lsfg::plugin::nv_session::arm();
-        SaltySDCore_printf("lsfg switch: nvdrv capture %s value=0x%08x\n",
+        SaltySDCore_printf("leaven_nx: nvdrv capture %s value=0x%08x\n",
             capture.armed ? "armed" : "unavailable",
             static_cast<unsigned>(capture.value));
     } else {
-        SaltySDCore_printf("lsfg switch: generation is off for this run, the game's window is only watched\n");
+        SaltySDCore_printf("leaven_nx: generation is off for this run, the game's window is only watched\n");
     }
     g_run_coexistence_probe = g_reporting_enabled && flag_present(coexistence_flag);
 

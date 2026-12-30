@@ -1,5 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lsfg switch contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once

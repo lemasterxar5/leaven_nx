@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -15,7 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace lsfg_switch::saltynx {
+namespace leaven_nx::saltynx {
 
 // The refreshes SaltyNX knows, in the order of its allowed-refresh bit mask.
 inline constexpr std::array<std::uint8_t, 14> refresh_values{40, 45, 50, 55, 60, 70, 72, 75, 80, 90, 95, 100, 110, 120};
@@ -148,4 +148,4 @@ struct Empty {
     return result;
 }
 
-} // namespace lsfg_switch::saltynx
+} // namespace leaven_nx::saltynx

@@ -1,9 +1,9 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
-// The runtime's own log, sdmc:/SaltySD/lsfg-switch.log, while the game runs.
+// The runtime's own log, sdmc:/SaltySD/leaven_nx.log, while the game runs.
 // SaltySDCore_printf stops working once the plugin's main returns (the core
 // gives back its session), so lines go to a small ring that a thread of the
 // lowest priority writes out through a SaltySD session of its own: neither

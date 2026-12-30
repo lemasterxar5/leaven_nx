@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "runtime_log.hpp"
@@ -20,7 +20,7 @@
 namespace lsfg::plugin::runtime_log {
 namespace {
 
-constexpr const char* path = "sdmc:/SaltySD/lsfg-switch.log";
+constexpr const char* path = "sdmc:/SaltySD/leaven_nx.log";
 constexpr std::size_t line_capacity = 192;
 constexpr std::size_t ring_lines = 16;
 constexpr std::size_t stack_size = 0x4000;
@@ -50,7 +50,7 @@ void writer(void*) {
             sync::wait(&g_wake, &g_lock);
         }
         if (g_dropped != 0) {
-            const int written = std::snprintf(batch.data(), batch.size(), "lsfg switch: %u lines dropped\n",
+            const int written = std::snprintf(batch.data(), batch.size(), "leaven_nx: %u lines dropped\n",
                 static_cast<unsigned>(g_dropped));
             size = written > 0 ? static_cast<std::size_t>(written) : 0U;
             g_dropped = 0;

@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // As much of GLSL as shaders/upscale/edges.glsl uses, so the tests compile

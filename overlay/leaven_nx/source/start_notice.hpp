@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -8,7 +8,7 @@
 // the pages do nothing while the overlay is out of sight, and that is when a
 // game starts. Only while this overlay is loaded, on screen or hidden.
 
-#include "lsfg_switch_menu.hpp"
+#include "leaven_nx_menu.hpp"
 
 #include <lsfg/common/policy.hpp>
 
@@ -16,7 +16,7 @@
 #include <cstdio>
 #include <string>
 
-namespace lsfg_switch::start_notice {
+namespace leaven_nx::start_notice {
 
 // What to tell, empty for nothing. status and diag: the open game's.
 inline std::string text(lsfg::policy::StartNotice& notice, bool& looked, const std::uint64_t process,
@@ -56,7 +56,7 @@ inline void watch(void*) {
         }
         const std::string told = text(notice, looked, game_process(), status, block->diag, control.memory_mb);
         if (!told.empty() && tsl::notification != nullptr) {
-            tsl::notification->show(told, 26, 20, "", "lsfg switch", 4000);
+            tsl::notification->show(told, 26, 20, "", "leaven_nx", 4000);
         }
     }
 }
@@ -87,4 +87,4 @@ inline void stop() {
     threadClose(&g_thread);
 }
 
-} // namespace lsfg_switch::start_notice
+} // namespace leaven_nx::start_notice

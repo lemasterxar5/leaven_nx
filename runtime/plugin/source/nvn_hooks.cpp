@@ -1,5 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "nvn_hooks.hpp"
@@ -864,7 +864,7 @@ void* bootstrap_loader(const char* const name) noexcept {
 
     g_proc_address = reinterpret_cast<DeviceGetProcAddress>(address);
     trace(EventKind::bootstrap_loader, 0, handle_of(address));
-    runtime_log::line("lsfg switch: the game asked NVN for its functions, hooks engaged");
+    runtime_log::line("leaven_nx: the game asked NVN for its functions, hooks engaged");
     link::count(lsfg::protocol::diag_proc_address_hooked);
     return reinterpret_cast<void*>(&device_get_proc_address);
 }

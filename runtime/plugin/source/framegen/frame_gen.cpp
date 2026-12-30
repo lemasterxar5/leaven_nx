@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -136,7 +136,7 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
     graph_config_.flow_numerator = flow_scale.numerator;
     graph_config_.flow_denominator = flow_scale.denominator;
 
-    // renut_lsfg_folder: the shared folder first, then lsfg switch's own,
+    // renut_lsfg_folder: the shared folder first, then leaven_nx's own,
     // then what the prepare app wrote (one directory per DLL and options, so
     // they are searched). A cache prepared for this network and flow first,
     // then one for this network at another flow: the modules are the same.
@@ -159,7 +159,7 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         for (const std::string& directory : policy::cache_directories(config.performance)) {
             candidates.push_back(directory);
         }
-        for (const char* const root : {"sdmc:/switch/lsfg-switch/cache", "sdmc:/switch/lsfg-nx/cache"}) {
+        for (const char* const root : {"sdmc:/switch/leaven_nx/cache", "sdmc:/switch/lsfg-nx/cache"}) {
             for (const std::string& name : from_memory ? preload::directories(root) : sd_card::directories(root)) {
                 candidates.push_back(std::string(root).append("/").append(name));
             }

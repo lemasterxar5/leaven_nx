@@ -1,5 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <lsfg/common/profile.hpp>
@@ -139,7 +139,7 @@ void test_targeting() {
         "an unparsed profile refuses everything");
 }
 
-// lsfg switch's per-title settings: parsed, refused when out of range, and
+// leaven_nx's per-title settings: parsed, refused when out of range, and
 // written back by the overlay in a form that parses to the same block.
 void test_profile_settings() {
     constexpr std::string_view text = R"([title]

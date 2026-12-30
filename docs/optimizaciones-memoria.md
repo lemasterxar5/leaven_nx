@@ -121,7 +121,7 @@ juego tiene libre.
 
 Cuando el generador empieza, o vuelve a empezar con otras líneas por la barra,
 sale un aviso en pantalla («Generating: 648 lines, 28 MB»). Lo pone el overlay,
-así que solo sale mientras lsfg switch está cargado, a la vista u oculto.
+así que solo sale mientras leaven_nx está cargado, a la vista u oculto.
 
 ## Protecciones (aparte, no cuentan como optimización)
 

@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // Copyright 2026 masagrator (FPSLocker, SaltyNX), used with permission
 // SPDX-License-Identifier: GPL-3.0-or-later
 

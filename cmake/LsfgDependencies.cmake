@@ -1,5 +1,5 @@
 # Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-# Copyright 2026 lsfg switch contributors
+# Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 include(FetchContent)
@@ -8,7 +8,7 @@ set(LSFG_SALTYNX_COMMIT "f3a89e251ef659434ac84781a26986e15fa41fd9" CACHE STRING 
 set(LSFG_LIBULTRAHAND_COMMIT "856ddbddd796fc4a59ad2e0bf939c5963e6f9dd2" CACHE STRING "libultrahand revision (tag v2.5.3)")
 set(LSFG_SPIRV_CROSS_COMMIT "ebe2aa0cd80f5eb5cd8a605da604cacf72205f3b" CACHE STRING "SPIRV-Cross revision")
 set(LSFG_UAM_COMMIT "c0d76aa9107d67edcd35a1b717ace87ee7939c68" CACHE STRING "uam revision")
-set(LSFG_SALTYNX_SYSMODULE_COMMIT "eb78f4b0d0e0a1eec243d82355052e74216c7bfa" CACHE STRING "SaltyNX revision lsfg switch ships (2.1.5+2)")
+set(LSFG_SALTYNX_SYSMODULE_COMMIT "eb78f4b0d0e0a1eec243d82355052e74216c7bfa" CACHE STRING "SaltyNX revision leaven_nx ships (2.1.5+2)")
 set(LSFG_DEKO3D_COMMIT "5cc144dcf5606fbcd78430f6c62923546e5f9cf4" CACHE STRING "deko3d revision (tag v0.5.0)")
 
 set(LSFG_OFFLINE_DEPS_DIR "" CACHE PATH "Directory of pre-cloned dependencies for offline builds")

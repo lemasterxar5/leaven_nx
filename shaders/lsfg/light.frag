@@ -1,4 +1,4 @@
-// Copyright 2026 KazekiKitten (fh1-nx), ChanseyIsTheBest (renut_nx_ultimate_base), lsfg switch contributors
+// Copyright 2026 KazekiKitten (fh1-nx), ChanseyIsTheBest (renut_nx_ultimate_base), leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // LSFG's light form (runtime/backend light.hpp, renut's port 1210): the

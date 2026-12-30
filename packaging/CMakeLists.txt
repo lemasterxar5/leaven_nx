@@ -1,5 +1,5 @@
 # Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-# Copyright 2026 lsfg switch contributors
+# Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The SD card package: copy sd-package/ to the root of the card. Never
@@ -15,25 +15,25 @@ endif()
 
 set(package_commands
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${sd_package_root}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${sd_package_root}/switch/lsfg-switch/cache"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${sd_package_root}/SaltySD/plugins/lsfg-switch/profiles"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${sd_package_root}/switch/leaven_nx/cache"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${sd_package_root}/SaltySD/plugins/leaven_nx/profiles"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${sd_package_root}/switch/.overlays"
     # Every title loads the plugin; the overlay enables it per game.
-    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:lsfg_plugin>" "${sd_package_root}/SaltySD/plugins/lsfg-switch.elf"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${prepare_nro_file}" "${sd_package_root}/switch/lsfg-switch/prepare.nro"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${test_pattern_nro_file}" "${sd_package_root}/switch/lsfg-switch/test-pattern.nro"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/profiles" "${sd_package_root}/SaltySD/plugins/lsfg-switch/profiles"
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:lsfg_plugin>" "${sd_package_root}/SaltySD/plugins/leaven_nx.elf"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${prepare_nro_file}" "${sd_package_root}/switch/leaven_nx/prepare.nro"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${test_pattern_nro_file}" "${sd_package_root}/switch/leaven_nx/test-pattern.nro"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/profiles" "${sd_package_root}/SaltySD/plugins/leaven_nx/profiles"
     COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/packaging/README.txt" "${sd_package_root}/README.txt"
     COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/LICENSE" "${sd_package_root}/LICENSE.txt"
     COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" "${sd_package_root}/THIRD_PARTY_NOTICES.md"
 )
 set(package_dependencies lsfg_prepare_nro lsfg_test_pattern_nro lsfg_plugin)
 
-if(TARGET lsfg_switch_overlay_ovl)
-    get_target_property(overlay_ovl_file lsfg_switch_overlay_ovl DKP_FILE)
+if(TARGET leaven_nx_overlay_ovl)
+    get_target_property(overlay_ovl_file leaven_nx_overlay_ovl DKP_FILE)
     list(APPEND package_commands
-        COMMAND "${CMAKE_COMMAND}" -E copy "${overlay_ovl_file}" "${sd_package_root}/switch/.overlays/lsfg switch.ovl")
-    list(APPEND package_dependencies lsfg_switch_overlay_ovl)
+        COMMAND "${CMAKE_COMMAND}" -E copy "${overlay_ovl_file}" "${sd_package_root}/switch/.overlays/leaven_nx.ovl")
+    list(APPEND package_dependencies leaven_nx_overlay_ovl)
 endif()
 
 if(TARGET lsfg_saltynx)
@@ -46,17 +46,17 @@ add_custom_target(
     sd-package
     ${package_commands}
     DEPENDS ${package_dependencies}
-    COMMENT "Staging the lsfg switch SD card package"
+    COMMENT "Staging the leaven_nx SD card package"
     VERBATIM
 )
 
-# dist/lsfg-switch-<version>.zip, the release archive.
+# dist/leaven_nx-<version>.zip, the release archive.
 add_custom_target(
     dist
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_SOURCE_DIR}/dist"
-    COMMAND "${CMAKE_COMMAND}" -E tar cf "${PROJECT_SOURCE_DIR}/dist/lsfg-switch-${PROJECT_VERSION}.zip" --format=zip .
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${PROJECT_SOURCE_DIR}/dist/leaven_nx-${PROJECT_VERSION}.zip" --format=zip .
     WORKING_DIRECTORY "${sd_package_root}"
     DEPENDS sd-package
-    COMMENT "Writing dist/lsfg-switch-${PROJECT_VERSION}.zip"
+    COMMENT "Writing dist/leaven_nx-${PROJECT_VERSION}.zip"
     VERBATIM
 )

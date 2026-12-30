@@ -1,4 +1,4 @@
-# Copyright 2026 lsfg switch contributors, masagrator (SaltyNX), used with permission
+# Copyright 2026 leaven_nx contributors, masagrator (SaltyNX), used with permission
 # SPDX-License-Identifier: GPL-3.0-or-later
 diff --git a/saltysd_proc/source/display_refresh_rate.cpp b/saltysd_proc/source/display_refresh_rate.cpp
 index 3dd0db9..d3b014e 100644
@@ -9,7 +9,7 @@ index 3dd0db9..d3b014e 100644
      else SaltyNX_printf(APP_NAME ": NVDISP_GET_PANEL_DATA for /dev/nvdisp-disp1 returned error 0x%x!\n", nvrc);
      if (!fd_in) nvClose(fd);
 -    dockedHighestRefreshRate = highestRefreshRate;
-+    // lsfg switch: no dock lock. The EDID's best mode and the DP link rate
++    // leaven_nx: no dock lock. The EDID's best mode and the DP link rate
 +    // (HBR caps 1080p at 75 Hz) are still read for the overlay's status, but
 +    // every refresh of the list is allowed with any cable and display; the
 +    // overlay's 10 second countdown reverts a mode the display refuses.

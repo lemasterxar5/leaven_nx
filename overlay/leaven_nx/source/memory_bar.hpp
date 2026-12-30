@@ -1,11 +1,11 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
 // The memory bar: how much memory the generator may have, moved while the
 // game runs (ControlBlock::memory_mb), and what the plugin made of it, in
-// words. No console calls here: lsfg_switch_menu.hpp puts it on the page.
+// words. No console calls here: leaven_nx_menu.hpp puts it on the page.
 
 #include <lsfg/common/protocol.hpp>
 
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace lsfg_switch::memory_bar {
+namespace leaven_nx::memory_bar {
 
 namespace protocol = lsfg::protocol;
 
@@ -96,4 +96,4 @@ inline void describe(Lines& out, const protocol::DiagBlock& diag, const std::uin
     }
 }
 
-} // namespace lsfg_switch::memory_bar
+} // namespace leaven_nx::memory_bar

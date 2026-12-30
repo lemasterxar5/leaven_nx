@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -605,9 +605,9 @@ private:
 }
 
 // Where the shader cache is read from, in order: the folder every port and
-// emulator shares (renut_lsfg_folder), then lsfg switch's own.
+// emulator shares (renut_lsfg_folder), then leaven_nx's own.
 inline constexpr std::string_view shared_cache_root = "sdmc:/config/lsfg/Cache/Deko3D";
-inline constexpr std::string_view own_cache_root = "sdmc:/switch/lsfg-switch/Cache";
+inline constexpr std::string_view own_cache_root = "sdmc:/switch/leaven_nx/Cache";
 
 [[nodiscard]] std::array<std::string, 2> cache_directories(bool performance);
 

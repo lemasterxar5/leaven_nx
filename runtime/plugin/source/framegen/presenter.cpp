@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -2568,7 +2568,7 @@ void worker(void*) {
     g_os_calls.cores
         = reinterpret_cast<OsCalls::Cores>(symbols::function("_ZN2nn2os26GetThreadAvailableCoreMaskEv"));
     if (name != nullptr) {
-        name(g_os_thread.data(), "lsfg switch");
+        name(g_os_thread.data(), "leaven_nx");
     }
     start(g_os_thread.data());
     return true;
@@ -2786,7 +2786,7 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
         || std::strcmp(now_seen.failure, seen.failure != nullptr ? seen.failure : "") != 0) {
         seen = now_seen;
         const std::string_view mode_text = protocol::mode_name(status.active_mode);
-        runtime_log::line("lsfg switch: %s, enabled %u, mode %.*s, %s, window %u textures%s %ux%u fmt %u, "
+        runtime_log::line("leaven_nx: %s, enabled %u, mode %.*s, %s, window %u textures%s %ux%u fmt %u, "
                           "generator %ux%u, Mako %s, '%s'",
             state_word(status.state), static_cast<unsigned>(g_control.enabled), static_cast<int>(mode_text.size()),
             mode_text.data(), now_seen.docked ? "docked" : "handheld", static_cast<unsigned>(g_map.texture_count),
@@ -2798,7 +2798,7 @@ void log_status(const protocol::StatusBlock& status, const Build& build) noexcep
     const std::uint64_t now = now_ns();
     if (g_control.enabled != 0 && now >= next_counts_ns) {
         next_counts_ns = now + 10'000'000'000ULL;
-        runtime_log::line("lsfg switch: real %u.%01u fps, generated %u.%01u fps, presented %u.%01u fps (NX-FPS %u), "
+        runtime_log::line("leaven_nx: real %u.%01u fps, generated %u.%01u fps, presented %u.%01u fps (NX-FPS %u), "
                           "%llu generated in all, gen %u us (max %u), late %llu, A/B %u/%u same, refresh %u Hz, "
                           "pace %d+%d (alone %d), lock %u",
             status.real_fps_millis / 1000U, (status.real_fps_millis % 1000U) / 100U,

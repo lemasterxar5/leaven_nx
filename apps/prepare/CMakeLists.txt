@@ -16,7 +16,7 @@ target_link_libraries(
 nx_generate_nacp(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nacp"
     NAME "Preparar shaders LSFG"
-    AUTHOR "lsfg switch"
+    AUTHOR "leaven_nx"
     VERSION "${PROJECT_VERSION}"
 )
 

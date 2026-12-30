@@ -1,17 +1,17 @@
 # Avisos de terceros
 
-lsfg switch se publica bajo la **GNU General Public License v3.0 o posterior** (`LICENSE`). Incluye código, o se
+leaven_nx se publica bajo la **GNU General Public License v3.0 o posterior** (`LICENSE`). Incluye código, o se
 compila junto a código, de los proyectos siguientes. Las versiones exactas están fijadas en
 `cmake/LsfgDependencies.cmake`.
 
 ## Permiso de masagrator (FPSLocker y SaltyNX)
 
-**masagrator, autor de FPSLocker y del fork de SaltyNX, ha dado permiso para usar en lsfg switch el limitador de
-frames (NX-FPS) y el desbloqueo de 120 Hz**, según consta en las instrucciones del proyecto (`lsfg switch.md`,
-apartado «Licencias»). lsfg switch ya no incluye FPSLocker: su overlay es propio y FPSLocker se instala aparte si se
+**masagrator, autor de FPSLocker y del fork de SaltyNX, ha dado permiso para usar en leaven_nx el limitador de
+frames (NX-FPS) y el desbloqueo de 120 Hz**, según consta en las instrucciones del proyecto (`leaven_nx.md`,
+apartado «Licencias»). leaven_nx ya no incluye FPSLocker: su overlay es propio y FPSLocker se instala aparte si se
 quiere su limitador. Con ese permiso:
 
-- la página «Docked refresh» del overlay (`overlay/lsfg-switch/source/refresh_page.hpp`) desbloquea refrescos en dock
+- la página «Docked refresh» del overlay (`overlay/leaven_nx/source/refresh_page.hpp`) desbloquea refrescos en dock
   con el método del asistente de overclock de FPSLocker: prueba cada refresco 10 s y vuelve al anterior si no se
   confirma; usa los comandos de refresco del servicio de SaltyNX y el mismo archivo de ajustes por pantalla
   (`SaltySD/plugins/FPSLocker/ExtDisplays/`), escritos desde cero;
@@ -62,6 +62,6 @@ El plugin incluye compilado `shaders/fsr/fsr1.comp`, que lleva código de `ffx_f
 
 ## Lossless Scaling
 
-lsfg switch **no incluye** `Lossless.dll` ni ningún shader derivado de él, ni en el repositorio ni en los paquetes.
+leaven_nx **no incluye** `Lossless.dll` ni ningún shader derivado de él, ni en el repositorio ni en los paquetes.
 Lossless Scaling es software de pago de sus autores. Cada usuario copia su propia `Lossless.dll` a la microSD y la
 app `prepare.nro` genera la caché en su consola.

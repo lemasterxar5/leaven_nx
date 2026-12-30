@@ -1,6 +1,6 @@
-# lsfg switch
+# leaven_nx
 
-Las instrucciones completas del proyecto están en `lsfg switch.md`. Léelo entero antes de hacer nada y síguelo.
+Las instrucciones completas del proyecto están en `leaven_nx.md`. Léelo entero antes de hacer nada y síguelo.
 
 - Los repositorios base están clonados en `third_party/` (lsfg-nx, renut, FPSLocker, SaltyNX). No los modifiques; copia o enlaza desde ellos.
 - Mantén `docs/progress.md` al día al terminar cada paso.

@@ -1,5 +1,5 @@
 // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -14,7 +14,7 @@
 namespace lsfg::protocol {
 
 // Bump on any layout or semantic change.
-// 3: lsfg switch. x3, x4, x2 at a 60 FPS base and Auto; renut's optimisations
+// 3: leaven_nx. x3, x4, x2 at a 60 FPS base and Auto; renut's optimisations
 // as switches; generator size, flow and low latency; Mako; FPSLocker's limiter
 // and Display Sync.
 // 4: the diagnostic block grows by 16 counters (where a real frame's time
@@ -236,7 +236,7 @@ struct alignas(8) ControlBlock {
     std::uint16_t profile_period_s{0};
     std::uint16_t check_period_s{0};
 
-    // Unused since the FPS limiter left lsfg switch (FPSLocker does it, on its
+    // Unused since the FPS limiter left leaven_nx (FPSLocker does it, on its
     // own); kept so the block keeps its layout and old profiles still parse.
     std::uint8_t fps_target{0};
     std::uint8_t display_sync{1};

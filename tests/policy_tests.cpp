@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <lsfg/common/block_linear.hpp>
@@ -565,7 +565,7 @@ void test_start_hold() {
 void test_cache_directories() {
     const auto dirs = policy::cache_directories(true);
     require(dirs[0] == "sdmc:/config/lsfg/Cache/Deko3D/Performance", "the shared cache comes first");
-    require(dirs[1] == "sdmc:/switch/lsfg-switch/Cache/Performance", "then lsfg switch's own");
+    require(dirs[1] == "sdmc:/switch/leaven_nx/Cache/Performance", "then leaven_nx's own");
     require(policy::cache_directories(false)[0].ends_with("/Quality"), "quality has its own folder");
 }
 

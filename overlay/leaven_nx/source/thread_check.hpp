@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace lsfg_switch::thread_check {
+namespace leaven_nx::thread_check {
 
 struct Probe {
     Thread thread{};
@@ -101,4 +101,4 @@ inline void write(std::FILE* const file) {
     }
 }
 
-} // namespace lsfg_switch::thread_check
+} // namespace leaven_nx::thread_check

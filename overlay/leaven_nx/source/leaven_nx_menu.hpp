@@ -1,9 +1,9 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
-// lsfg switch's pages in the overlay: the upscaler, one page for dock and
+// leaven_nx's pages in the overlay: the upscaler, one page for dock and
 // handheld, and "Avanzado" with the rest (the runtime's status, generation,
 // the memory, the optimisations, and saving it all as the game's profile).
 // main.cpp has the main page, and maps SaltyNX's shared memory as
@@ -29,7 +29,7 @@
 
 #include "gpu_services.hpp"
 
-namespace lsfg_switch {
+namespace leaven_nx {
 
 namespace protocol = lsfg::protocol;
 
@@ -112,14 +112,14 @@ inline void push_control() {
     sequence.store(at + 1U, std::memory_order_release);
 }
 
-inline constexpr const char* profiles_root = "sdmc:/SaltySD/plugins/lsfg-switch/profiles";
+inline constexpr const char* profiles_root = "sdmc:/SaltySD/plugins/leaven_nx/profiles";
 
 // A title's profile file, its folder made when make is set.
 inline void profile_path(const std::uint64_t title_id, char (&path)[160], const bool make) {
     char directory[128];
     std::snprintf(directory, sizeof(directory), "%s/%016lX", profiles_root, title_id);
     if (make) {
-        mkdir("sdmc:/SaltySD/plugins/lsfg-switch", 0777);
+        mkdir("sdmc:/SaltySD/plugins/leaven_nx", 0777);
         mkdir(profiles_root, 0777);
         mkdir(directory, 0777);
     }
@@ -150,7 +150,7 @@ inline bool write_file(const char* const path, const char* const text, const std
     return written;
 }
 
-// Writes the game's profile: lsfg switch's settings for this title.
+// Writes the game's profile: leaven_nx's settings for this title.
 inline bool save_profile(const std::uint64_t title_id) {
     char path[160];
     profile_path(title_id, path, true);
@@ -531,7 +531,7 @@ inline tsl::elm::ToggleListItem* toggle_item(const char* const label, std::uint8
 class OptimizationsGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Optimizations");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Optimizations");
         auto* const list = new tsl::elm::List();
         struct Entry {
             const char* name;
@@ -638,7 +638,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Escalador");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Escalador");
         auto* const list = new tsl::elm::List();
         list->addItem(saved_ = new tsl::elm::CategoryHeader(saved_text));
         add_cycle(list, "Modo", [this] { return std::string(mode_text(settings_.mode)); }, [this] {
@@ -720,14 +720,14 @@ private:
 };
 
 inline bool write_dump(bool game_running, std::uint64_t title_id,
-    const char* path = "sdmc:/switch/lsfg-switch/overlay-dump.txt");
+    const char* path = "sdmc:/switch/leaven_nx/overlay-dump.txt");
 
 // A dump kept apart, dump-01.txt to dump-99.txt, the first name free: its
 // number, 0 when none was written.
 inline unsigned save_numbered_dump(const std::uint64_t title_id) {
     char path[64];
     for (unsigned number = 1; number <= 99; ++number) {
-        std::snprintf(path, sizeof(path), "sdmc:/switch/lsfg-switch/dump-%02u.txt", number);
+        std::snprintf(path, sizeof(path), "sdmc:/switch/leaven_nx/dump-%02u.txt", number);
         if (FILE* const taken = std::fopen(path, "rb"); taken != nullptr) {
             std::fclose(taken);
             continue;
@@ -756,7 +756,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Avanzado");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Avanzado");
         auto* const list = new tsl::elm::List();
 
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
@@ -996,7 +996,7 @@ private:
 class ReservesGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Memory set aside per game");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Memory set aside per game");
         auto* const list = new tsl::elm::List();
         list->addItem(new tsl::elm::CategoryHeader("At each game's next start (A more, Y less)"));
         std::size_t shown = 0;
@@ -1033,7 +1033,7 @@ public:
 // What the overlay sees of the runtime, written to the SD card each time
 // the main page opens: so a test on the console can be read afterwards.
 inline bool write_dump(const bool game_running, const std::uint64_t title_id, const char* const path) {
-    mkdir("sdmc:/switch/lsfg-switch", 0777);
+    mkdir("sdmc:/switch/leaven_nx", 0777);
     FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
         return false;
@@ -1403,4 +1403,4 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
     return std::fclose(file) == 0 && written;
 }
 
-} // namespace lsfg_switch
+} // namespace leaven_nx

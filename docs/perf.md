@@ -1,7 +1,7 @@
 # Rendimiento
 
-**Ninguna cifra de este archivo está medida en lsfg switch.** No había consola en el entorno donde se escribió el
-código. Las columnas «renut» son las que publica renut (en su port, no dentro de un juego NVN); las de lsfg switch
+**Ninguna cifra de este archivo está medida en leaven_nx.** No había consola en el entorno donde se escribió el
+código. Las columnas «renut» son las que publica renut (en su port, no dentro de un juego NVN); las de leaven_nx
 están vacías hasta medirlas con el método de abajo.
 
 ## Método
@@ -16,7 +16,7 @@ están vacías hasta medirlas con el método de abajo.
 
 ## Resultados
 
-| Optimización | A/B | renut | lsfg switch: ms de GPU sin → con | A/B byte a byte |
+| Optimización | A/B | renut | leaven_nx: ms de GPU sin → con | A/B byte a byte |
 |---|---|---|---|---|
 | Ondas (`waves`) | 640 | 84 → 41 barreras | — | igualdad de orden verificada en PC; en GPU sin medir |
 | Escritura directa | 641 | — | inherente (puente NVN) | — |

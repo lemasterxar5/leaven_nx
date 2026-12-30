@@ -1,8 +1,8 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// lsfg switch.ovl: frame generation, Mako and the docked refresh unlock, on
-// its own. It needs SaltyNX and lsfg switch's plugin, not FPSLocker, which
+// leaven_nx.ovl: frame generation, Mako and the docked refresh unlock, on
+// its own. It needs SaltyNX and leaven_nx's plugin, not FPSLocker, which
 // can be installed beside it.
 
 #define TESLA_INIT_IMPL
@@ -13,10 +13,10 @@
 #include <cstdint>
 
 // SaltyNX's shared memory, mapped once at start: the runtime's link block is
-// in it. lsfg_switch_menu.hpp reads it through this name.
+// in it. leaven_nx_menu.hpp reads it through this name.
 inline SharedMemory _sharedmemory{};
 
-#include "lsfg_switch_menu.hpp"
+#include "leaven_nx_menu.hpp"
 #include "refresh_page.hpp"
 #include "start_notice.hpp"
 
@@ -35,7 +35,7 @@ std::uint64_t g_title_id = 0;
 
 bool map_shared_memory() {
     Handle handle = INVALID_HANDLE;
-    if (R_FAILED(lsfg_switch::saltynx::shared_memory(handle))) {
+    if (R_FAILED(leaven_nx::saltynx::shared_memory(handle))) {
         return false;
     }
     shmemLoadRemote(&_sharedmemory, handle, 0x1000, Perm_Rw);
@@ -44,7 +44,7 @@ bool map_shared_memory() {
 
 // With sm at hand.
 void find_game() {
-    g_process = lsfg_switch::game_process();
+    g_process = leaven_nx::game_process();
     g_game_running = g_process != 0;
     g_title_id = 0;
     if (g_game_running && R_SUCCEEDED(pminfoInitialize())) {
@@ -54,19 +54,19 @@ void find_game() {
 }
 
 bool runtime_answers() {
-    return g_mapped && lsfg_switch::link() != nullptr;
+    return g_mapped && leaven_nx::link() != nullptr;
 }
 
 } // namespace
 
-inline void lsfg_switch::add_console_items(tsl::elm::List* const list) {
+inline void leaven_nx::add_console_items(tsl::elm::List* const list) {
     list->addItem(new tsl::elm::CategoryHeader("Any game"));
     auto* const refresh = new tsl::elm::ListItem("Docked refresh (up to 120 Hz)");
     refresh->setClickListener([](const u64 keys) {
         if ((keys & HidNpadButton_A) == 0) {
             return false;
         }
-        tsl::changeTo<lsfg_switch::refresh::RefreshGui>(g_game_running);
+        tsl::changeTo<leaven_nx::refresh::RefreshGui>(g_game_running);
         return true;
     });
     list->addItem(refresh);
@@ -75,7 +75,7 @@ inline void lsfg_switch::add_console_items(tsl::elm::List* const list) {
         if ((keys & HidNpadButton_A) == 0) {
             return false;
         }
-        tsl::changeTo<lsfg_switch::ReservesGui>();
+        tsl::changeTo<leaven_nx::ReservesGui>();
         return true;
     });
     list->addItem(reserves);
@@ -87,9 +87,9 @@ namespace {
 class ConsoleGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", "Avanzado");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Avanzado");
         auto* const list = new tsl::elm::List();
-        lsfg_switch::add_console_items(list);
+        leaven_nx::add_console_items(list);
         frame->setContent(list);
         return frame;
     }
@@ -100,7 +100,7 @@ public:
 class HomeGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("lsfg switch", APP_VERSION);
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", APP_VERSION);
         auto* const list = new tsl::elm::List();
 
         g_runtime = runtime_answers();
@@ -111,17 +111,17 @@ public:
             // After a crash: the plugin's block stays in SaltyNX's shared
             // memory until the next game, and is what the crash left.
             if (g_runtime) {
-                lsfg_switch::write_dump(false, 0, "sdmc:/switch/lsfg-switch/last-game-dump.txt");
+                leaven_nx::write_dump(false, 0, "sdmc:/switch/leaven_nx/last-game-dump.txt");
             }
             list->addItem(new tsl::elm::ListItem("Abre un juego primero"));
         } else if (!g_runtime) {
             list->addItem(new tsl::elm::ListItem("El plugin no está en este juego"));
         } else {
-            lsfg_switch::load_control();
-            lsfg_switch::write_dump(true, g_title_id);
-            auto* const lsfg = new tsl::elm::ToggleListItem("LSFG", lsfg_switch::g_control.enabled != 0);
+            leaven_nx::load_control();
+            leaven_nx::write_dump(true, g_title_id);
+            auto* const lsfg = new tsl::elm::ToggleListItem("LSFG", leaven_nx::g_control.enabled != 0);
             lsfg->setStateChangedListener([this](const bool state) {
-                unsaved_ = !lsfg_switch::turn_generation(g_title_id, state);
+                unsaved_ = !leaven_nx::turn_generation(g_title_id, state);
             });
             list->addItem(lsfg);
             // Empty while there is nothing to do about it.
@@ -133,7 +133,7 @@ public:
                 if ((keys & HidNpadButton_A) == 0) {
                     return false;
                 }
-                tsl::changeTo<lsfg_switch::UpscaleGui>(g_title_id);
+                tsl::changeTo<leaven_nx::UpscaleGui>(g_title_id);
                 return true;
             });
             list->addItem(upscaler);
@@ -145,7 +145,7 @@ public:
                 return false;
             }
             if (settable_) {
-                tsl::changeTo<lsfg_switch::MainGui>(g_title_id);
+                tsl::changeTo<leaven_nx::MainGui>(g_title_id);
             } else {
                 tsl::changeTo<ConsoleGui>();
             }
@@ -162,19 +162,19 @@ public:
             return;
         }
         ++tick_;
-        lsfg_switch::clocks::sample();
+        leaven_nx::clocks::sample();
         if (tick_ % 15 != 0) {
             return;
         }
         protocol::StatusBlock status;
         // Not once the game is gone: the last dump is what tells why.
-        if (!lsfg_switch::read_status(status)) {
+        if (!leaven_nx::read_status(status)) {
             return;
         }
         if (tick_ % 120 == 0) {
-            lsfg_switch::write_dump(true, g_title_id);
+            leaven_nx::write_dump(true, g_title_id);
         }
-        const bool on = lsfg_switch::g_control.enabled != 0;
+        const bool on = leaven_nx::g_control.enabled != 0;
         notice_ = unsaved_                                                      ? "Aplicado, pero no se pudo guardar"
             : on && (status.flags & protocol::status_off_at_start) != 0         ? "Reinicia el juego para que empiece"
             : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
@@ -189,24 +189,24 @@ private:
     const char* notice_{""};
 };
 
-class LsfgSwitchOverlay : public tsl::Overlay {
+class LeavenNxOverlay : public tsl::Overlay {
 public:
     void initServices() override {
-        g_salty = lsfg_switch::saltynx::available();
+        g_salty = leaven_nx::saltynx::available();
         if (g_salty) {
             g_mapped = map_shared_memory();
         }
         find_game();
-        lsfg_switch::clocks::open();
+        leaven_nx::clocks::open();
         if (g_mapped) {
-            lsfg_switch::start_notice::start();
+            leaven_nx::start_notice::start();
         }
     }
 
     void exitServices() override {
-        lsfg_switch::start_notice::stop();
-        lsfg_switch::clocks::close();
-        lsfg_switch::refresh::abort_test();
+        leaven_nx::start_notice::stop();
+        leaven_nx::clocks::close();
+        leaven_nx::refresh::abort_test();
         if (g_mapped) {
             shmemClose(&_sharedmemory);
         }
@@ -218,7 +218,7 @@ public:
     // frame once", and with it the memory to generate. Every page made
     // again, from the game that is open now.
     void onShow() override {
-        if (lsfg_switch::game_process() == g_process && runtime_answers() == g_runtime) {
+        if (leaven_nx::game_process() == g_process && runtime_answers() == g_runtime) {
             return;
         }
         tsl::hlp::doWithSmSession([] { find_game(); });
@@ -228,8 +228,8 @@ public:
 
     // A refresh under test goes back as soon as the overlay is out of sight.
     void onHide() override {
-        lsfg_switch::push_waiting();
-        lsfg_switch::refresh::abort_test();
+        leaven_nx::push_waiting();
+        leaven_nx::refresh::abort_test();
     }
 
     std::unique_ptr<tsl::Gui> loadInitialGui() override {
@@ -240,5 +240,5 @@ public:
 } // namespace
 
 int main(int argc, char** argv) {
-    return tsl::loop<LsfgSwitchOverlay>(argc, argv);
+    return tsl::loop<LeavenNxOverlay>(argc, argv);
 }

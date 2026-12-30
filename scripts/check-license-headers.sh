@@ -17,7 +17,7 @@ while IFS= read -r file; do
         missing=1
     fi
 
-    if ! head -n 5 "$file" | grep -qE "Copyright 2026 (PalindromicBreadLoaf|.*lsfg switch contributors)"; then
+    if ! head -n 5 "$file" | grep -qE "Copyright 2026 (PalindromicBreadLoaf|.*leaven_nx contributors)"; then
         echo "missing copyright line: $file"
         missing=1
     fi
@@ -36,8 +36,8 @@ if [ "$missing" -ne 0 ]; then
     echo
     echo "Add"
     echo " // Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)"
-    echo "or, for code new to lsfg switch,"
-    echo " // Copyright 2026 lsfg switch contributors"
+    echo "or, for code new to leaven_nx,"
+    echo " // Copyright 2026 leaven_nx contributors"
     echo " // SPDX-License-Identifier: GPL-3.0-or-later"
     exit 1
 fi

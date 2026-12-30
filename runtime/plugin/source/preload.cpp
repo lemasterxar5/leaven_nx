@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "preload.hpp"
@@ -91,7 +91,7 @@ bool read_file(const char* const directory, const char* const name) noexcept {
     file.offset = static_cast<std::uint32_t>(g_used);
     file.size = static_cast<std::uint32_t>(size);
     // The caches share most modules (one network at every flow and in both
-    // the shared and lsfg switch's folders: 51 different files of 200, 510
+    // the shared and leaven_nx's folders: 51 different files of 200, 510
     // KiB of 1.9 MiB): a file read before with the same bytes is served from
     // there, and what it took goes back to the pool.
     for (std::size_t index = 0; index < g_file_count; ++index) {
@@ -267,7 +267,7 @@ unsigned load(const std::size_t room) noexcept {
         g_data = reinterpret_cast<std::uint8_t*>(SaltySDCore_GetReservedMemory(&size));
         g_capacity = g_data != nullptr ? std::min(size, room) : 0;
         g_reserved = g_data != nullptr ? size : 0;
-        SaltySDCore_printf("lsfg switch: reserved %lu KiB (%lu KiB asked for the plugin's pool)\n",
+        SaltySDCore_printf("leaven_nx: reserved %lu KiB (%lu KiB asked for the plugin's pool)\n",
             static_cast<unsigned long>(size >> 10), static_cast<unsigned long>(both ? g_extra_wanted >> 10 : 0U));
     }
     if (g_data == nullptr) {
@@ -282,7 +282,7 @@ unsigned load(const std::size_t room) noexcept {
             read_directory(path);
         }
     }
-    read_root("sdmc:/switch/lsfg-switch/cache");
+    read_root("sdmc:/switch/leaven_nx/cache");
     read_root("sdmc:/switch/lsfg-nx/cache");
     // What the caches left of their room (most of it, with one network
     // prepared) and the profile's part go to the plugin's pool together.

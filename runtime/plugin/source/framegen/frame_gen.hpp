@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), lemasterxar5 (blacklight_reswitch)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -148,7 +148,7 @@ public:
     FrameGen(const FrameGen&) = delete;
     FrameGen& operator=(const FrameGen&) = delete;
 
-    // Reads the shader cache (the shared folder first, then lsfg switch's
+    // Reads the shader cache (the shared folder first, then leaven_nx's
     // own) and builds everything the chain needs at this size.
     [[nodiscard]] ErrorCode create(DkDevice device, const GenConfig& config);
 

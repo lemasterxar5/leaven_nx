@@ -1,4 +1,4 @@
-// Copyright 2026 lsfg switch contributors
+// Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace lsfg_switch::gpu_services {
+namespace leaven_nx::gpu_services {
 
 inline constexpr const char* names[] = {"nvdrv", "nvdrv:a", "nvdrv:s", "nvdrv:t"};
 inline constexpr std::uint32_t register_client = 0;
@@ -55,4 +55,4 @@ inline void write(std::FILE* const file) {
     tipcClose(&sm);
 }
 
-} // namespace lsfg_switch::gpu_services
+} // namespace leaven_nx::gpu_services

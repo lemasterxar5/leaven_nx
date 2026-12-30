@@ -1,5 +1,8 @@
 # Progreso
 
+El proyecto se llamaba «lsfg switch» hasta el 2026-12-29. Las entradas anteriores conservan las rutas y los nombres que tenía
+entonces.
+
 Leyenda: [x] hecho y verificado en PC · [~] código escrito, falta verificar en consola · [ ] pendiente
 
 ## Entorno
@@ -245,3 +248,5 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Overlay: la página principal tiene LSFG (se guarda solo en el perfil), «Escalador», una página para dock y portátil que también se guarda sola, y «Avanzado» con todo lo demás, memoria incluida. Al tocar el Escalador, las dos salidas quedan con lo mismo. Los textos de «Avanzado» siguen en inglés. El escalador sigue apagado de fábrica.
   - Corregido el fallo visto el 2026-12-26: con el canal de la GPU prestado a un vídeo del juego, cambiar un ajuste que rehace el generador dejaba al juego sin generación hasta reiniciarlo (`lend_channel`).
   - Comprobado en PC con `presenter.cpp` entero: 12 pruebas; sin avisos al compilar. 120 partidas al azar (40 por cada tipo de ventana) sin tocar las opciones nuevas: fallan las mismas que con el plugin instalado, con los mismos tipos de error, los del propio simulador. Encendiendo y apagando las dos en marcha, 160 partidas y la generación vuelve en todas; con el plugin instalado no volvía en 2 de 60. El simulador no ejecuta la GPU: ni el dibujo ni las listas grabadas se han probado en la consola.
+- 2026-12-29 18:45: el proyecto pasa a llamarse `leaven_nx`, a petición del usuario: carpetas, archivos, textos del overlay, plugin, registro (`/SaltySD/leaven_nx.log`) y paquete. Lo que se llama `lsfg` a secas (espacio de nombres, objetivos de CMake) nombra la técnica y no cambia. 12 pruebas; sin avisos al compilar.
+  - En la consola, por FTP: `SaltySD/plugins/lsfg-switch`, `switch/lsfg-switch`, el plugin y el overlay renombrados, no copiados; los 12 perfiles y la caché de shaders, iguales que antes de moverlos. Instalados el plugin (731.376 bytes), el overlay (860.216) y `prepare.nro` (3.221.701), leídos de vuelta e iguales. Son los primeros en la consola con la forma ligera, las listas grabadas y el overlay simplificado. Sin probar aún.

@@ -1,4 +1,4 @@
-# Prompt: lsfg switch
+# Prompt: leaven_nx
 
 > Copia todo lo que sigue debajo de la línea y pégalo como prompt a un agente de programación (Claude Code u otro) que trabaje en una carpeta vacía con devkitPro instalado.
 
@@ -6,7 +6,7 @@
 
 ## Rol y objetivo
 
-Eres un desarrollador de homebrew para Nintendo Switch con experiencia en libnx, NVN, deko3d, SaltyNX y overlays de Tesla/Ultrahand. Construye **"lsfg switch"**: un plugin de SaltyNX más un overlay de **Ultrahand** que reúnan en una sola herramienta:
+Eres un desarrollador de homebrew para Nintendo Switch con experiencia en libnx, NVN, deko3d, SaltyNX y overlays de Tesla/Ultrahand. Construye **"leaven_nx"**: un plugin de SaltyNX más un overlay de **Ultrahand** que reúnan en una sola herramienta:
 
 1. **Generación de frames LSFG en juegos comerciales (NVN)**. Parte de **lsfg-nx** y aplica **todas las optimizaciones de LSFG de renut**.
    - Modos: **x2, x3 y x4 con base de 30 FPS** (salida de 60, 90 y 120 Hz) y **x2 con base de 60 FPS** (salida de 120 Hz).
@@ -156,13 +156,13 @@ Mako debe entrar en los juegos **por el mismo camino que LSFG en lsfg-nx**, y fu
 
 ## Requisitos técnicos
 - Toolchain del sistema de compilación de lsfg-nx: CMake, devkitA64, libnx, deko3d con el parche de nvmap prestado, uam y SPIRV-Cross.
-- Para la interfaz, libultrahand/libtesla. Fusiona el overlay de FPSLocker con `overlay/lsfg-overlay` en un solo `lsfg switch.ovl`.
+- Para la interfaz, libultrahand/libtesla. Fusiona el overlay de FPSLocker con `overlay/lsfg-overlay` en un solo `leaven_nx.ovl`.
 - Fusiona el limitador y la lógica de refresco de NX-FPS/FPSLocker en el plugin, o coordínalos a través de la memoria compartida de SaltyNX. Sube `protocol::abi_version`.
 - Estructura:
   ```
-  lsfg-switch/
+  leaven_nx/
     runtime/        # plugin SaltyNX (base lsfg-nx) + optimizaciones de renut + Mako
-    overlay/        # lsfg switch.ovl (FPSLocker + lsfg-overlay)
+    overlay/        # leaven_nx.ovl (FPSLocker + lsfg-overlay)
     common/         # de lsfg-nx (protocol ampliado)
     shaders/        # mako / fsr (uam)
     apps/prepare/   # caché de shaders desde el Lossless.dll del usuario

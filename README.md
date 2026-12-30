@@ -1,7 +1,7 @@
-# lsfg switch
+# leaven_nx
 
 Generación de frames de Lossless Scaling (LSFG) para juegos NVN de Nintendo Switch, el escalador Mako y el desbloqueo de
-120 Hz en dock, en un plugin de SaltyNX y un overlay propio, `lsfg switch.ovl`. No incluye FPSLocker ni depende de él: si
+120 Hz en dock, en un plugin de SaltyNX y un overlay propio, `leaven_nx.ovl`. No incluye FPSLocker ni depende de él: si
 quieres su limitador de FPS, instálalo aparte.
 
 > **Estado: experimental.** Ya genera frames en consola en Batman: Arkham City y Pokémon Legends: Arceus, pero los dos
@@ -25,7 +25,7 @@ quieres su limitador de FPS, instálalo aparte.
   un poco. Se apaga en **Avanzado** → **Optimizations** → **LSFG: Light form**. Sin probar aún en consola.
 - **Optimizaciones de renut**, cada una con su opción (ver `docs/optimizations.md`), y su comprobación A/B byte a byte
   desde el overlay.
-- **Perfiles por juego** en `SaltySD/plugins/lsfg-switch/profiles/<TID>/profile.ini`; el overlay los guarda.
+- **Perfiles por juego** en `SaltySD/plugins/leaven_nx/profiles/<TID>/profile.ini`; el overlay los guarda.
 
 ## Instalación
 
@@ -35,24 +35,29 @@ Necesitas Atmosphère, Ultrahand (o Tesla) y una copia propia de Lossless Scalin
    que tengas, también `SaltySD/exceptions.txt`.
 2. Compila el paquete (ver «Compilar») y copia el contenido de `build/switch-release/sd-package/` en la raíz de la
    microSD:
-   - `SaltySD/plugins/lsfg-switch.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas:
+   - `SaltySD/plugins/leaven_nx.elf`: el plugin. Se carga en todos los juegos y no genera nada hasta que lo activas:
      en los que no tienen un perfil activado solo mira la ventana del juego, para el overlay.
-   - `SaltySD/plugins/lsfg-switch/profiles/`: perfiles.
-   - `switch/.overlays/lsfg switch.ovl`: el overlay. Puede convivir con `FPSLocker.ovl`.
-   - `switch/lsfg-switch/prepare.nro`: prepara los shaders.
-   - `switch/lsfg-switch/test-pattern.nro`: app de prueba; no hace falta para jugar.
+   - `SaltySD/plugins/leaven_nx/profiles/`: perfiles.
+   - `switch/.overlays/leaven_nx.ovl`: el overlay. Puede convivir con `FPSLocker.ovl`.
+   - `switch/leaven_nx/prepare.nro`: prepara los shaders.
+   - `switch/leaven_nx/test-pattern.nro`: app de prueba; no hace falta para jugar.
    - Con `-DLSFG_BUILD_SALTYNX=ON`, también `atmosphere/` y el SaltyNX del proyecto, sin el tope de refresco en dock.
      Sin esa opción se usa el SaltyNX que ya tengas.
-3. Copia **tu** `Lossless.dll` a `/switch/lsfg-switch/Lossless.dll`. Este repositorio no la incluye.
+3. Copia **tu** `Lossless.dll` a `/switch/leaven_nx/Lossless.dll`. Este repositorio no la incluye.
 4. Reinicia la consola.
 5. **Prepara los shaders** (obligatorio, una sola vez): abre el menú de homebrew, mejor con memoria completa (mantén R
    al abrir un juego), y ejecuta **Preparar shaders LSFG**. Espera a que ponga `8 of 8 configurations prepared` y pulsa
-   +. Quedan en `/switch/lsfg-switch/cache/`.
+   +. Quedan en `/switch/leaven_nx/cache/`.
+
+**Si tenías la versión anterior, que se llamaba «lsfg switch»**: antes de copiar nada, borra
+`SaltySD/plugins/lsfg-switch.elf` y `switch/.overlays/lsfg switch.ovl` (con los dos plugins, los juegos cargarían ambos) y
+cambia el nombre de las carpetas `SaltySD/plugins/lsfg-switch` y `switch/lsfg-switch` a `leaven_nx`. Así conservas los
+perfiles, `Lossless.dll` y los shaders ya preparados.
 
 ## Uso
 
 1. Abre el juego. Si estaba abierto mientras preparabas los shaders, ciérralo antes: se leen al arrancar.
-2. En el overlay entra en **lsfg switch** y activa **LSFG**. Se guarda solo en el perfil del juego.
+2. En el overlay entra en **leaven_nx** y activa **LSFG**. Se guarda solo en el perfil del juego.
 3. La primera vez, reinicia el juego.
 
 La página principal solo tiene **LSFG**, **Escalador** y **Avanzado**, donde está todo lo demás. Lo que cambies en
@@ -65,21 +70,21 @@ perfil y reiniciar. Sube poco a poco: si se le quita demasiado, el juego puede c
 El escalador viene apagado. Para probarlo, pon **Modo** en **Automático** en **Escalador**: vale para dock y portátil, y
 se guarda solo.
 
-Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **lsfg switch** → **Avanzado** →
+Para más de 60 Hz: con la consola en el dock y **sin ningún juego abierto**, entra en **leaven_nx** → **Avanzado** →
 **Docked refresh (up to 120 Hz)** → **Try 120 Hz**. Si se ve bien, pulsa ZL + ZR antes de 10 s. Después se elige en **Unlocked: set now**.
 
 Por defecto: red Performance, forma ligera, flow 1/4, baja latencia y generador a un máximo de 720 líneas.
 
 | Problema | Qué hacer |
 |---|---|
-| `Runtime: not answering` | SaltyNX o el plugin no se cargaron: comprueba `/SaltySD/plugins/lsfg-switch.elf` y reinicia la consola |
+| `Runtime: not answering` | SaltyNX o el plugin no se cargaron: comprueba `/SaltySD/plugins/leaven_nx.elf` y reinicia la consola |
 | `no shader cache` | Prepara los shaders y reinicia el juego |
 | `too few window textures` | Guarda el perfil activado y reinicia el juego; comprueba que el perfil no tenga `window_textures = off`. Si `overlay-dump.txt` dice `failure not enough memory`, dale memoria en el overlay, en **Avanzado**, **Memory at the next start**: **Set aside for this game** (`reserve_mb` en `[presentation]` del perfil, 0-128) la aparta antes de arrancar el juego para las texturas, deko3d y las imágenes del generador; **Plugin asks for** dice cuánta. Si entonces el juego se cierra al abrirlo porque reparte toda su memoria en ese momento (Tears of the Kingdom), activa **Take it from the running game** (`reserve_when = running`): antes de arrancar no se aparta nada y el plugin toma hasta esos MB con el juego en marcha, de los que le quedan por mapear. Solo se puede en juegos que mapean memoria mientras se juega; en los demás pone «Not in this game». Con el juego cerrado, las dos se cambian en **Memory set aside per game**. Si el volcado dice `not enough memory for generation` o `not enough memory left after the build`, súbelo o baja `height_docked`/`height_handheld` en `[lsfg]` (resolución del generador, menos memoria); si cae el vídeo del juego (`NvMMLiteOpenBlock`, "Could not get NVDEC Channel handle") con la generación activa, no es memoria: era el `/dev/nvmap` propio de deko3d en la sesión nvdrv del juego, que dejaba sin validez el del juego para canales nuevos. deko3d usa ahora el del juego (`nv_service.c`). `nv_memory_mb` sigue disponible pero no hace falta |
 | Tirones | Baja **Generator height** (720 → 540 → 480) |
 | Imagen rara | Apaga **LSFG: Light form** y pon el **Escalador** en **Apagado**; **Emergency bypass** lo apaga todo al momento |
-| El juego no arranca | Borra `/SaltySD/plugins/lsfg-switch.elf` |
+| El juego no arranca | Borra `/SaltySD/plugins/leaven_nx.elf` |
 
-El registro está en `/SaltySD/lsfg-switch.log` (solo de juegos con el perfil activado). Para 120 Hz en dock con una OLED hace falta
+El registro está en `/SaltySD/leaven_nx.log` (solo de juegos con el perfil activado). Para 120 Hz en dock con una OLED hace falta
 [sys-dock](https://github.com/masagrator/sys-dock).
 
 ## Compatibilidad
@@ -144,4 +149,4 @@ GPL-2.0-or-later.
   y el desbloqueo de 120 Hz en este proyecto.**
 - **ppkantorski**: [libultrahand](https://github.com/ppkantorski/libultrahand), la interfaz del overlay.
 
-Lossless Scaling es de sus autores; lsfg switch no incluye `Lossless.dll` ni su caché de shaders.
+Lossless Scaling es de sus autores; leaven_nx no incluye `Lossless.dll` ni su caché de shaders.
