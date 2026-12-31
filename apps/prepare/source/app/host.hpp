@@ -10,7 +10,7 @@
 #include "maths.hpp"
 #include "options.hpp"
 #include "release.hpp"
-#include "windmill.hpp"
+#include "scene.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -87,7 +87,7 @@ struct PreviewAsk {
     Example example{Example::motion};
     bool docked{};
     protocol::ControlBlock settings{};
-    windmill::View view{};
+    scene::View view{};
     bool frozen{};  // on a generated frame
 };
 

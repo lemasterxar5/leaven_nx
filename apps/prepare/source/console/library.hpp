@@ -43,6 +43,10 @@ public:
     [[nodiscard]] std::optional<FoundGame> game();
 
     std::uint32_t icon_side{256};
+    // Homebrew among the installed titles, which the list leaves out.
+    [[nodiscard]] unsigned homebrew() const noexcept {
+        return homebrew_;
+    }
 
     // Shader configurations on the card.
     [[nodiscard]] static unsigned prepared();
@@ -54,6 +58,7 @@ private:
     std::string root_;
     Worker worker_{512U << 10U};
     std::atomic<bool> stop_{};
+    std::atomic<unsigned> homebrew_{};
     std::mutex mutex_;
     std::optional<app::Health> health_;
     std::vector<FoundGame> found_;

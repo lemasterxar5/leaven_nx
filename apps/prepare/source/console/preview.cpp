@@ -5,6 +5,7 @@
 
 #include <lsfg/common/policy.hpp>
 
+#include <depth_frag_dksh.h>
 #include <scene_frag_dksh.h>
 #include <scene_vert_dksh.h>
 
@@ -17,14 +18,14 @@ namespace leaven::console {
 namespace {
 
 namespace protocol = lsfg::protocol;
-namespace windmill = app::windmill;
+namespace scene = app::scene;
 using lsfg::plugin::framegen::Before;
 using lsfg::plugin::framegen::RecordOptions;
 using lsfg::plugin::framegen::Rect;
 
 constexpr double game_frame = 1.0 / 30.0;
 constexpr std::uint32_t region = 0x100;
-static_assert(sizeof(windmill::Uniforms) <= region);
+static_assert(sizeof(scene::Uniforms) <= region);
 
 [[nodiscard]] constexpr DkVtxAttribState attribute(const std::size_t offset, const DkVtxAttribSize size,
     const DkVtxAttribType type) noexcept {
@@ -36,11 +37,11 @@ static_assert(sizeof(windmill::Uniforms) <= region);
 }
 
 constexpr std::array<DkVtxAttribState, 5> attributes{
-    attribute(offsetof(windmill::Vertex, position), DkVtxAttribSize_3x32, DkVtxAttribType_Float),
-    attribute(offsetof(windmill::Vertex, normal), DkVtxAttribSize_3x32, DkVtxAttribType_Float),
-    attribute(offsetof(windmill::Vertex, uv), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
-    attribute(offsetof(windmill::Vertex, material), DkVtxAttribSize_1x32, DkVtxAttribType_Float),
-    attribute(offsetof(windmill::Vertex, colour), DkVtxAttribSize_4x8, DkVtxAttribType_Unorm),
+    attribute(offsetof(scene::Vertex, position), DkVtxAttribSize_3x32, DkVtxAttribType_Float),
+    attribute(offsetof(scene::Vertex, normal), DkVtxAttribSize_3x32, DkVtxAttribType_Float),
+    attribute(offsetof(scene::Vertex, uv), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
+    attribute(offsetof(scene::Vertex, material), DkVtxAttribSize_1x32, DkVtxAttribType_Float),
+    attribute(offsetof(scene::Vertex, colour), DkVtxAttribSize_4x8, DkVtxAttribType_Unorm),
 };
 
 [[nodiscard]] bool has(const protocol::ControlBlock& settings, const std::uint32_t option) noexcept {
@@ -66,16 +67,17 @@ Preview::~Preview() {
 }
 
 bool Preview::create() {
-    mesh_ = windmill::build();
-    const auto size = static_cast<std::uint32_t>(mesh_.vertices.size() * sizeof(windmill::Vertex));
+    mesh_ = scene::build();
+    const auto size = static_cast<std::uint32_t>(mesh_.vertices.size() * sizeof(scene::Vertex));
     if (!program_.create(gpu_.device(), {scene_vert_dksh, scene_vert_dksh_size}, {scene_frag_dksh, scene_frag_dksh_size})
+        || !depth_only_.create(gpu_.device(), {scene_vert_dksh, scene_vert_dksh_size}, {depth_frag_dksh, depth_frag_dksh_size})
         || !vertices_.create(gpu_.device(), size, shared_memory)
-        || !uniforms_.create(gpu_.device(), region * windmill::part_count, shared_memory)) {
+        || !uniforms_.create(gpu_.device(), region * scene::draws, shared_memory)) {
         return false;
     }
     std::memcpy(vertices_.cpu(), mesh_.vertices.data(), size);
     // Only where each part is was still needed.
-    std::vector<windmill::Vertex>{}.swap(mesh_.vertices);
+    std::vector<scene::Vertex>{}.swap(mesh_.vertices);
     return true;
 }
 
@@ -263,7 +265,7 @@ void Preview::draw_scene(const DkCmdBuf commands, const OwnImage& target, const 
     app::Mat4& clip) noexcept {
     const auto width = static_cast<float>(target.width());
     const auto height = static_cast<float>(target.height());
-    const windmill::Frame frame = windmill::at(time, width / height, running_.view);
+    const scene::Frame frame = scene::at(time, width / height, running_.view);
     clip = frame.to_clip;
 
     DkImageView colour_view;
@@ -292,21 +294,26 @@ void Preview::draw_scene(const DkCmdBuf commands, const OwnImage& target, const 
     test.depthCompareOp = DkCompareOp_Lequal;
     dkCmdBufBindRasterizerState(commands, &rasterizer);
     dkCmdBufBindColorState(commands, &colour);
-    dkCmdBufBindColorWriteState(commands, &write);
     dkCmdBufBindDepthStencilState(commands, &test);
 
-    const DkShader* const shaders[] = {&program_.vertex, &program_.fragment};
-    dkCmdBufBindShaders(commands, DkStageFlag_GraphicsMask, shaders, 2);
     dkCmdBufBindVtxAttribState(commands, attributes.data(), attributes.size());
-    const DkVtxBufferState stride{sizeof(windmill::Vertex), 0};
+    const DkVtxBufferState stride{sizeof(scene::Vertex), 0};
     dkCmdBufBindVtxBufferState(commands, &stride, 1);
     dkCmdBufBindVtxBuffer(commands, 0, vertices_.gpu(), dkMemBlockGetSize(vertices_.handle()));
-    for (std::uint32_t part = 0; part < windmill::part_count; ++part) {
-        const DkGpuAddr address = uniforms_.gpu() + part * region;
-        dkCmdBufBindUniformBuffer(commands, DkStage_Vertex, 0, address, region);
-        dkCmdBufBindUniformBuffer(commands, DkStage_Fragment, 0, address, region);
-        dkCmdBufPushConstants(commands, address, region, 0, sizeof(windmill::Uniforms), &frame.parts[part]);
-        dkCmdBufDraw(commands, DkPrimitive_Triangles, mesh_.parts[part].count, 1, mesh_.parts[part].first, 0);
+    // Twice: how far everything is, and then the colour of what is seen.
+    for (const bool only_depth : {true, false}) {
+        const Program& program = only_depth ? depth_only_ : program_;
+        const DkShader* const shaders[] = {&program.vertex, &program.fragment};
+        dkCmdBufBindShaders(commands, DkStageFlag_GraphicsMask, shaders, 2);
+        dkColorWriteStateSetMask(&write, 0, only_depth ? 0U : static_cast<std::uint32_t>(DkColorMask_RGBA));
+        dkCmdBufBindColorWriteState(commands, &write);
+        for (std::uint32_t part = 0; part < scene::draws; ++part) {
+            const DkGpuAddr address = uniforms_.gpu() + part * region;
+            dkCmdBufBindUniformBuffer(commands, DkStage_Vertex, 0, address, region);
+            dkCmdBufBindUniformBuffer(commands, DkStage_Fragment, 0, address, region);
+            dkCmdBufPushConstants(commands, address, region, 0, sizeof(scene::Uniforms), &frame.parts[part]);
+            dkCmdBufDraw(commands, DkPrimitive_Triangles, mesh_.parts[part].count, 1, mesh_.parts[part].first, 0);
+        }
     }
     dkCmdBufBarrier(commands, DkBarrier_Fragments, 0);
     dkCmdBufDiscardDepthStencil(commands);
@@ -394,7 +401,7 @@ void Preview::start_job() {
     if (!own && running_.example == app::Example::generated) {
         draw_scene(commands, now.other, depth_->image, now.time + 0.5 * game_frame, now.made_clip);
     } else if (!own) {
-        now.made_clip = windmill::at(now.time + 0.5 * game_frame, static_cast<float>(width_) / static_cast<float>(height_),
+        now.made_clip = scene::at(now.time + 0.5 * game_frame, static_cast<float>(width_) / static_cast<float>(height_),
             running_.view).to_clip;
     }
     draw_scene(commands, fed.real, depth_->image, time, fed.real_clip);
@@ -535,6 +542,8 @@ void Preview::update(const unsigned ticks) {
         for (unsigned tick = 0; tick < std::min(ticks, 4U); ++tick) {
             if (half_ == 0) {
                 half_ = 1;
+                ++seen_;
+                generated_ += moment(shown_).generated ? 1U : 0U;
             } else {
                 next();
             }

@@ -61,6 +61,21 @@ template <std::size_t N>
     return {text, std::find(text, text + N, '\0')};
 }
 
+// SaltyNX's own rule (saltysd_proc/source/hijack.c): it loads no plugin in a
+// title with one of these numbers, so nothing here would change it. A
+// homebrew's shortcut has one on every console.
+[[nodiscard]] constexpr bool is_homebrew(const std::uint64_t id) noexcept {
+    return id <= 0x010000000000FFFFULL || id > 0x01FFFFFFFFFFFFFFULL || (id & 0x1F00U) != 0;
+}
+static_assert(is_homebrew(0x0525E6AC48A2A000ULL) && is_homebrew(0x010000000000100DULL) && is_homebrew(0x0100F2C0115B7001ULL));
+static_assert(!is_homebrew(0x0100000000010000ULL) && !is_homebrew(0x0100F2C0115B6000ULL) && !is_homebrew(0x01003F00163CE000ULL));
+
+// The same for a shortcut with a game's kind of number: a published game
+// always says whose its saves, its add-ons and its friends' status are.
+[[nodiscard]] bool made_at_home(const NacpStruct& about) noexcept {
+    return about.presence_group_id == 0 && about.add_on_content_base_id == 0 && about.save_data_owner_id == 0;
+}
+
 // The first of a game's names that is one, in the console's language if it
 // has it. Newer firmware can hand them over compressed.
 [[nodiscard]] std::string name_of(NacpStruct& about) {
@@ -136,6 +151,10 @@ void Library::look_for_games() {
         if (stop_) {
             break;
         }
+        if (is_homebrew(record.application_id)) {
+            ++homebrew_;
+            continue;
+        }
         FoundGame found;
         found.game.id = record.application_id;
         found.game.open = record.application_id == open;
@@ -151,6 +170,10 @@ void Library::look_for_games() {
                 sizeof(NsApplicationControlData), &size);
         }
         if (R_SUCCEEDED(read) && size > sizeof(NacpStruct)) {
+            if (made_at_home(control->nacp)) {
+                ++homebrew_;
+                continue;
+            }
             found.game.name = name_of(control->nacp);
             found.icon = app::read_icon({control->icon, std::min<std::size_t>(size - sizeof(NacpStruct), sizeof(control->icon))},
                 static_cast<int>(icon_side));

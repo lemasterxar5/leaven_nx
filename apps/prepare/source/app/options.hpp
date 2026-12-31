@@ -38,7 +38,7 @@ enum class Example : std::uint8_t {
 };
 
 // The part of the model it is best seen in.
-enum class Focus : std::uint8_t { middle, sails, sign };
+enum class Focus : std::uint8_t { middle, tail, letters, street };
 
 // Which screen the option is for: both, or one of them.
 enum class Screen : std::uint8_t { any, docked, handheld };

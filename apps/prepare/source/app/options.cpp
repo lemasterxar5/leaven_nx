@@ -132,14 +132,14 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     main.options.push_back({"Docked height",
         "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. "
         "The game's own frames never change. If the game stutters with Frame Generation on, lower this first.",
-        Example::generated, Focus::sails, Screen::docked, {{"Sharper", true}, {"More GPU", false}, {"More memory", false}},
+        Example::generated, Focus::street, Screen::docked, {{"Sharper", true}, {"More GPU", false}, {"More memory", false}},
         [](const Values& v) { return numbers(docked_stops(v), "", " lines"); },
         [](const Values& v) { return place(docked_stops(v), height_of(v, true)); },
         [](Values& v, const std::size_t at) { v.control.height_docked = static_cast<std::uint16_t>(docked_stops(v)[at]); }, nullptr, true});
     main.options.push_back({"Handheld height",
         "The same for the console's own screen, which has 720 lines. In handheld mode the GPU runs slower, so the usual "
         "value is lower; on a screen this small it is hard to tell.",
-        Example::generated, Focus::sails, Screen::handheld, {{"Sharper", true}, {"More GPU", false}, {"More battery", false}},
+        Example::generated, Focus::street, Screen::handheld, {{"Sharper", true}, {"More GPU", false}, {"More battery", false}},
         [](const Values& v) { return numbers(handheld_stops(v), "", " lines"); },
         [](const Values& v) { return place(handheld_stops(v), height_of(v, false)); },
         [](Values& v, const std::size_t at) { v.control.height_handheld = static_cast<std::uint16_t>(handheld_stops(v)[at]); }, nullptr, true});
@@ -150,7 +150,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     upscaler.options.push_back({"Mode",
         "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. "
         "It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen.",
-        Example::upscaler, Focus::sign, Screen::any, {{"Sharper", true}, {"More GPU", false}},
+        Example::upscaler, Focus::letters, Screen::any, {{"Sharper", true}, {"More GPU", false}},
         [](const Values&) { return Names{"Off", "Auto", "Always"}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).mode); },
         [](Values& v, const std::size_t at) {
@@ -162,7 +162,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     upscaler.options.push_back({"Filter",
         "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes "
         "about a fifth longer. Bilinear is a plain stretch, the cheapest of the three.",
-        Example::upscaler, Focus::sign, Screen::any, {},
+        Example::upscaler, Focus::letters, Screen::any, {},
         [](const Values&) { return Names{"Mako", "FSR 1", "Bilinear"}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).filter); },
         [](Values& v, const std::size_t at) {
@@ -171,7 +171,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     upscaler.options.push_back({"Sharpness",
         "How much the edges stand out. Too much draws a halo around them and brings out noise. It costs nothing, so choose "
         "what looks best to you.",
-        Example::upscaler, Focus::sign, Screen::any, {},
+        Example::upscaler, Focus::letters, Screen::any, {},
         [](const Values& v) { return numbers(sharp_stops(v), "0%", "%", 10); },
         [](const Values& v) { return place(sharp_stops(v), upscale(v).sharpness_milli); },
         [](Values& v, const std::size_t at) {
@@ -181,7 +181,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     upscaler.options.push_back({"Smooth edges",
         "Straightens the staircase on slanted edges before upscaling. For games that draw without antialiasing; in one that "
         "already smooths its edges it only takes GPU time. With Mako and FSR 1.",
-        Example::upscaler, Focus::sails, Screen::any, {{"Fewer jagged edges", true}, {"More GPU", false}}, off_on,
+        Example::upscaler, Focus::tail, Screen::any, {{"Fewer jagged edges", true}, {"More GPU", false}}, off_on,
         [](const Values& v) -> std::size_t { return upscale(v).smooth_edges != 0 ? 1U : 0U; },
         [](Values& v, const std::size_t on) {
             change_upscale(v, [on](protocol::UpscaleSettings& s) { s.smooth_edges = on != 0 ? 1 : 0; });
@@ -202,7 +202,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     upscaler.options.push_back({"FP16",
         "Mako with numbers of half the size, which this GPU works out faster, where the package brings that form. Leave it on. "
         "Smooth edges always uses full size numbers.",
-        Example::upscaler, Focus::sign, Screen::any, {{"Less GPU", true}}, off_on,
+        Example::upscaler, Focus::letters, Screen::any, {{"Less GPU", true}}, off_on,
         [](const Values& v) -> std::size_t { return upscale(v).fp16 != 0 ? 1U : 0U; },
         [](Values& v, const std::size_t on) { change_upscale(v, [on](protocol::UpscaleSettings& s) { s.fp16 = on != 0 ? 1 : 0; }); }});
     out.push_back(std::move(upscaler));
@@ -212,25 +212,25 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     image.options.push_back(optimization<protocol::opt_light>("Light form",
         "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the "
         "same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off.",
-        {{"Half the GPU time", true}, {"Less memory", true}}, Example::generated, Focus::sails));
+        {{"Half the GPU time", true}, {"Less memory", true}}, Example::generated, Focus::street));
     image.options.push_back({"Preset",
         "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, "
         "which costs about twice the GPU time and rarely looks better.",
-        Example::generated, Focus::sails, Screen::any, {},
+        Example::generated, Focus::street, Screen::any, {},
         [](const Values&) { return Names{"Performance", "Balanced", "Conservative"}; },
         [](const Values& v) { return std::size_t{2} - std::min<std::size_t>(static_cast<std::size_t>(v.control.preset), 2U); },
         [](Values& v, const std::size_t at) { v.control.preset = static_cast<protocol::QualityPreset>(2U - at); }});
     image.options.push_back({"Flow scale",
         "The size at which movement is looked for. 1/4 is the fastest and follows fast movement best. 1/1 looks at every "
         "detail and can cost more than twice as much.",
-        Example::generated, Focus::sails, Screen::any, {},
+        Example::generated, Focus::street, Screen::any, {},
         [](const Values&) { return Names{"1/4", "1/2", "1/1"}; },
         [](const Values& v) -> std::size_t { return v.control.flow_denominator >= 4 ? 0U : v.control.flow_denominator >= 2 ? 1U : 2U; },
         [](Values& v, const std::size_t at) { v.control.flow_denominator = static_cast<std::uint8_t>(at == 0 ? 4 : at == 1 ? 2 : 1); }});
     image.options.push_back(optimization<protocol::opt_scale_once>("Scale generated frame once",
         "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the "
         "height is lower than the screen. The filter is another, so the frame is not the same to the last pixel.",
-        {{"Less GPU", true}, {"Less memory", true}}, Example::generated, Focus::sign));
+        {{"Less GPU", true}, {"Less memory", true}}, Example::generated, Focus::street));
     out.push_back(std::move(image));
 
     // ---- Pacing -------------------------------------------------------------

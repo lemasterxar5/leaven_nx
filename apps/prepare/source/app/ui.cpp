@@ -11,18 +11,19 @@
 namespace leaven::app {
 namespace {
 
-constexpr Colour night{0x17, 0x13, 0x10};
-constexpr Colour deep{0x0E, 0x0B, 0x09};
-constexpr Colour panel{0x26, 0x20, 0x1A};
-constexpr Colour raised{0x33, 0x2B, 0x23};
-constexpr Colour line{0x45, 0x3A, 0x2F};
-constexpr Colour ink{0xF7, 0xF0, 0xE5};
-constexpr Colour soft{0xC3, 0xB6, 0xA5};
-constexpr Colour faint{0x92, 0x85, 0x75};
-constexpr Colour gold{0xF2, 0xB5, 0x48};
-constexpr Colour on_gold{0x24, 0x18, 0x04};
-constexpr Colour good{0x86, 0xCB, 0x8C};
-constexpr Colour bad{0xF0, 0x8A, 0x66};
+constexpr Colour night{0x0B, 0x0C, 0x0F};
+constexpr Colour deep{0x05, 0x06, 0x08};
+constexpr Colour panel{0x14, 0x16, 0x1A};
+constexpr Colour raised{0x1F, 0x22, 0x29};
+constexpr Colour line{0x2C, 0x30, 0x38};
+constexpr Colour ink{0xF1, 0xF2, 0xF5};
+constexpr Colour soft{0xA8, 0xAE, 0xBA};
+constexpr Colour faint{0x76, 0x7D, 0x8A};
+constexpr Colour accent{0x8C, 0xC8, 0xFF};
+constexpr Colour on_accent{0x06, 0x12, 0x1E};
+constexpr Colour warn{0xE9, 0xC1, 0x7B};
+constexpr Colour good{0x7F, 0xD1, 0xA0};
+constexpr Colour bad{0xFF, 0x91, 0x7C};
 
 constexpr float edge = 56.0F;
 constexpr float foot = 664.0F;
@@ -78,7 +79,7 @@ constexpr std::array<Topic, 8> topics{{
         "leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by "
         "ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and "
         "FPSLocker by masagrator, deko3d by fincs and libultrahand by ppkantorski.\n\n"
-        "Lossless Scaling belongs to its authors. The windmill was made for this app."},
+        "Lossless Scaling belongs to its authors. The street in the examples was made for this app."},
 }};
 
 } // namespace
@@ -240,18 +241,18 @@ void App::focus_box(const Rect box, const float radius) {
     focus_.h += (box.h - focus_.h) * step;
     focus_drawn_ = true;
     const float pulse = 0.82F + 0.18F * static_cast<float>(std::sin(time_ * 4.2));
-    canvas_->stroke(focus_.inset(-3.0F), radius + 3.0F, 3.0F, gold.alpha(pulse));
+    canvas_->stroke(focus_.inset(-3.0F), radius + 3.0F, 3.0F, accent.alpha(pulse));
 }
 
 void App::switch_mark(const float right, const float middle, const bool on, const bool focused) {
     const Rect box{right - 58.0F, middle - 15.0F, 58.0F, 30.0F};
-    canvas_->fill(box, 15.0F, on ? gold : Colour{0x54, 0x49, 0x3D});
-    canvas_->fill({on ? box.x + 31.0F : box.x + 3.0F, box.y + 3.0F, 24.0F, 24.0F}, 12.0F, on ? on_gold : soft);
-    canvas_->text(box.x - 12.0F, middle - 13.0F, 19.0F, on ? "On" : "Off", on ? gold : focused ? soft : faint, Align::right);
+    canvas_->fill(box, 15.0F, on ? accent : Colour{0x3A, 0x3F, 0x49});
+    canvas_->fill({on ? box.x + 31.0F : box.x + 3.0F, box.y + 3.0F, 24.0F, 24.0F}, 12.0F, on ? on_accent : soft);
+    canvas_->text(box.x - 12.0F, middle - 13.0F, 19.0F, on ? "On" : "Off", on ? accent : focused ? soft : faint, Align::right);
 }
 
 void App::check_mark(const float x, const float y, const bool fine, const bool pending) {
-    const Colour colour = fine ? good : pending ? gold : bad;
+    const Colour colour = fine ? good : pending ? warn : bad;
     canvas_->fill({x, y, 18.0F, 18.0F}, 9.0F, colour);
     if (fine) {
         const auto stroke = [&](const float x0, const float y0, const float x1, const float y1) {
@@ -272,8 +273,8 @@ void App::check_mark(const float x, const float y, const bool fine, const bool p
 }
 
 void App::big_button(const Rect box, const std::string_view text, const bool focused, const bool enabled) {
-    canvas_->fill(box, 12.0F, enabled ? gold : raised);
-    canvas_->text(box.x + box.w * 0.5F, box.y + box.h * 0.5F - 15.0F, 21.0F, text, enabled ? on_gold : faint, Align::centre, true);
+    canvas_->fill(box, 12.0F, enabled ? accent : raised);
+    canvas_->text(box.x + box.w * 0.5F, box.y + box.h * 0.5F - 15.0F, 21.0F, text, enabled ? on_accent : faint, Align::centre, true);
     if (focused) {
         focus_box(box, 12.0F);
     }
@@ -352,8 +353,8 @@ void App::question() {
     const Rect no{box.x + 36.0F, box.y + height - 78.0F, 292.0F, 50.0F};
     const Rect yes{box.x + width - 328.0F, box.y + height - 78.0F, 292.0F, 50.0F};
     const auto draw = [this](const Rect where, const std::string_view text, const bool chosen) {
-        canvas_->fill(where, 12.0F, chosen ? gold : raised);
-        canvas_->text(where.x + where.w * 0.5F, where.y + 11.0F, 20.0F, text, chosen ? on_gold : ink, Align::centre, true);
+        canvas_->fill(where, 12.0F, chosen ? accent : raised);
+        canvas_->text(where.x + where.w * 0.5F, where.y + 11.0F, 20.0F, text, chosen ? on_accent : ink, Align::centre, true);
     };
     draw(no, "Cancel", !now.chosen);
     draw(yes, now.yes, now.chosen);
@@ -433,10 +434,24 @@ void App::home() {
     host_.preview(wanted);
 
     background(shown.ready);
+    // One picture in two halves: what crosses it goes from one to the other.
+    constexpr float split = 900.0F;
+    if (shown.ready && shown.generated) {
+        canvas_->image(textures::without, {0, 0, split, screen_height}, {0, 0, split / screen_width, 1}, 0);
+        canvas_->fill({split - 1.0F, 0, 2.0F, screen_height}, 0, ink.alpha(0.55F));
+        const auto label = [this](const float centre, const std::string_view text, const bool mine) {
+            const float wide = canvas_->font().width(18.0F, text) + 32.0F;
+            canvas_->fill({centre - wide * 0.5F, 44.0F, wide, 34.0F}, 17.0F, mine ? accent : night.alpha(0.86F));
+            canvas_->text(centre, 49.5F, 18.0F, text, mine ? on_accent : ink, Align::centre);
+        };
+        label(split - 110.0F, "30 fps", false);
+        label(split + 150.0F, "30 + 30 generated", true);
+    }
     if (shown.ready) {
         canvas_->fill_across({0, 0, 470, screen_height}, night.alpha(0.96F), night.alpha(0.88F));
         canvas_->fill_across({470, 0, 330, screen_height}, night.alpha(0.88F), night.alpha(0.0F));
-        canvas_->fill({0, 600, screen_width, 120}, 0, night.alpha(0.0F), night.alpha(0.92F));
+        canvas_->fill({0, 540, screen_width, 100}, 0, night.alpha(0.0F), night.alpha(0.94F));
+        canvas_->fill({0, 640, screen_width, 80}, 0, night.alpha(0.94F));
     }
     canvas_->text(edge, 40.0F, 46.0F, "leaven_nx", ink, Align::left, true);
     canvas_->text(edge, 102.0F, 18.0F, "Smoother and sharper games on your Switch", soft);
@@ -479,9 +494,9 @@ void App::home() {
     float y = 148.0F;
     if (!next.empty()) {
         const Rect box{edge, y, 520.0F, 42.0F};
-        canvas_->fill(box, 10.0F, gold.alpha(0.16F));
-        canvas_->fill({box.x, box.y, 4.0F, box.h}, 2.0F, gold);
-        canvas_->text_in(box.x + 18.0F, box.y + 9.0F, 18.0F, box.w - 30.0F, next, gold);
+        canvas_->fill(box, 10.0F, warn.alpha(0.16F));
+        canvas_->fill({box.x, box.y, 4.0F, box.h}, 2.0F, warn);
+        canvas_->text_in(box.x + 18.0F, box.y + 9.0F, 18.0F, box.w - 30.0F, next, warn);
     }
     y = 204.0F;
     move(home_cursor_, static_cast<int>(entries.size()), in_.up, in_.down);
@@ -495,7 +510,7 @@ void App::home() {
             chosen = index;
         }
         canvas_->fill(box, 14.0F, focused ? raised : panel.alpha(0.86F));
-        icon(entry.icon, box.x + 22.0F, box.y + 23.0F, 32.0F, focused ? gold : soft);
+        icon(entry.icon, box.x + 22.0F, box.y + 23.0F, 32.0F, focused ? accent : soft);
         canvas_->text(box.x + 76.0F, box.y + 12.0F, 22.0F, entry.title, ink, Align::left, true);
         const float room = index == 3 && health.plugin ? 300.0F : 420.0F;
         canvas_->text_in(box.x + 76.0F, box.y + 43.0F, 16.5F, room, entry.text, soft);
@@ -516,19 +531,20 @@ void App::home() {
         {"Lossless.dll", health.dll ? 1 : health.prepared != 0 ? 2 : 0},
         {"Shaders", health.prepared >= Health::configurations ? 1 : health.prepared != 0 ? 2 : 0},
     }};
-    const Rect card{980.0F, 452.0F, 244.0F, 190.0F};
-    canvas_->fill(card, 16.0F, night.alpha(0.86F));
-    float at = card.y + 18.0F;
-    for (const auto& [name, state] : parts) {
-        check_mark(card.x + 20.0F, at + 3.0F, state == 1, state == 2);
-        canvas_->text(card.x + 50.0F, at, 18.0F, name, state == 1 ? ink : soft);
-        at += 32.0F;
+    float at = screen_width - edge;
+    for (auto each = parts.rbegin(); each != parts.rend(); ++each) {
+        const auto& [name, state] = *each;
+        at -= canvas_->font().width(16.5F, name);
+        canvas_->text(at, 610.0F, 16.5F, name, state == 1 ? soft : ink);
+        at -= 28.0F;
+        check_mark(at, 611.0F, state == 1, state == 2);
+        at -= 22.0F;
     }
-    std::string caption = "The picture is live";
-    if (shown.generated) {
-        caption = "This windmill: 30 fps, and 30 more generated here";
+    std::string caption;
+    if (shown.ready && shown.generated) {
+        caption = "Live: a 30 fps game on the left, the same with Frame Generation on the right";
     } else if (shown.ready) {
-        caption = "This windmill runs at 30 fps";
+        caption = "A game at 30 fps";
     }
     hints({{"A", home_cursor_ == 3 ? "On or off" : "Open"}, {"+", "Exit"}}, caption);
 
@@ -580,7 +596,7 @@ void App::games() {
         const Rect box{x, 38.0F, 118.0F, 38.0F};
         const bool now = games_on_only_ == (index == 1);
         canvas_->fill(box, 19.0F, now ? raised : panel.alpha(0.5F));
-        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 18.0F, tabs[index], now ? gold : soft, Align::centre);
+        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 18.0F, tabs[index], now ? accent : soft, Align::centre);
         if (pressed(box) || (index == 0 ? in_.l : in_.r)) {
             games_on_only_ = index == 1;
             games_cursor_ = 0;
@@ -643,9 +659,9 @@ void App::games() {
             : game.generating                                       ? "On"
             : game.upscaling                                        ? "Upscaler on"
                                                                     : "Off";
-        canvas_->fill({box.x + 12.0F, box.y + width + 31.0F, 9.0F, 9.0F}, 4.5F, game.generating || game.upscaling ? gold : line);
+        canvas_->fill({box.x + 12.0F, box.y + width + 31.0F, 9.0F, 9.0F}, 4.5F, game.generating || game.upscaling ? accent : line);
         canvas_->text_in(box.x + 28.0F, box.y + width + 24.0F, 15.0F, width - 38.0F, state,
-            game.generating || game.upscaling ? gold : faint);
+            game.generating || game.upscaling ? accent : faint);
         if (focused) {
             focus_box(box, 14.0F);
         }
@@ -691,17 +707,17 @@ void App::option_row(const Option& option, const Rect box, const bool focused) {
     canvas_->text_in(box.x + 20.0F, middle - 14.5F, 20.0F, box.w - room - 56.0F, option.name, ink);
     const float centre = right - room * 0.5F;
     const float up = option.slider ? 4.0F : 0.0F;
-    canvas_->text(centre, middle - 14.0F - up, 19.0F, names[now], focused ? gold : soft, Align::centre);
+    canvas_->text(centre, middle - 14.0F - up, 19.0F, names[now], focused ? accent : soft, Align::centre);
     if (focused) {
         const auto arrow = [&](const float x, const float way, const bool more) {
-            canvas_->triangle(x, middle - 7.0F - up, x, middle + 7.0F - up, x + way * 8.0F, middle - up, more ? gold : line);
+            canvas_->triangle(x, middle - 7.0F - up, x, middle + 7.0F - up, x + way * 8.0F, middle - up, more ? accent : line);
         };
         arrow(right - room + 10.0F, -1.0F, now > 0 || !option.slider);
         arrow(right - 10.0F, 1.0F, now + 1U < names.size() || !option.slider);
     }
     if (option.slider) {
         bar({right - room + 16.0F, box.y + box.h - 13.0F, room - 32.0F, 4.0F},
-            static_cast<float>(now) / static_cast<float>(names.size() - 1U), focused ? gold : faint);
+            static_cast<float>(now) / static_cast<float>(names.size() - 1U), focused ? accent : faint);
     }
 }
 
@@ -718,7 +734,7 @@ void App::preview_pane(const Rect box, const Option* const option) {
 
     const int zoom = zoom_[static_cast<std::size_t>(example)];
     const Focus focus = option != nullptr ? option->focus : Focus::middle;
-    const Vec3 point = zoom == 0 ? windmill::middle : focus == Focus::sails ? windmill::hub : focus == Focus::sign ? windmill::sign : windmill::middle;
+    const Vec3 point = zoom == 0 ? scene::middle : focus == Focus::tail ? scene::tail : focus == Focus::letters ? scene::letters : focus == Focus::street ? scene::passing : scene::middle;
     const Spot spot = zoom == 0 ? Spot{project(shown.to_clip, point).x, 0.5F} : project(shown.to_clip, point);
     const auto width = static_cast<float>(shown.width);
     const auto height = static_cast<float>(shown.height);
@@ -744,8 +760,8 @@ void App::preview_pane(const Rect box, const Option* const option) {
     };
     const auto label = [this](const Rect at, const std::string_view text, const bool mine) {
         const float wide = std::min(canvas_->font().width(16.0F, text) + 24.0F, at.w - 20.0F);
-        canvas_->fill({at.x + 10.0F, at.y + 10.0F, wide, 28.0F}, 14.0F, mine ? gold : night.alpha(0.86F));
-        canvas_->text_in(at.x + 22.0F, at.y + 13.0F, 16.0F, wide - 20.0F, text, mine ? on_gold : ink);
+        canvas_->fill({at.x + 10.0F, at.y + 10.0F, wide, 28.0F}, 14.0F, mine ? accent : night.alpha(0.86F));
+        canvas_->text_in(at.x + 22.0F, at.y + 13.0F, 16.0F, wide - 20.0F, text, mine ? on_accent : ink);
     };
     if (!compare) {
         canvas_->image(textures::with, box, part(box), 14.0F);
@@ -756,9 +772,18 @@ void App::preview_pane(const Rect box, const Option* const option) {
     const float half = box.w * 0.5F - 1.5F;
     const Rect left{box.x, box.y, half, box.h};
     const Rect right{box.x + box.w - half, box.y, half, box.h};
-    canvas_->image(textures::without, left, part(left), 14.0F, {}, zoom != 0);
+    Rect left_part = part(left);
+    Rect right_part = part(right);
+    if (example == Example::motion) {
+        // One picture in two halves: what crosses it goes from one to the
+        // other. A picture on each side for what is compared standing still.
+        const Rect all = part(box);
+        left_part = {all.x, all.y, all.w * half / box.w, all.h};
+        right_part = {all.x + all.w * (right.x - box.x) / box.w, all.y, all.w * half / box.w, all.h};
+    }
+    canvas_->image(textures::without, left, left_part, 14.0F, {}, zoom != 0);
     const bool made = example == Example::upscaler || shown.generated;
-    canvas_->image(textures::with, right, part(right), 14.0F, made ? Colour{} : Colour{64, 64, 64, 255}, zoom != 0);
+    canvas_->image(textures::with, right, right_part, 14.0F, made ? Colour{} : Colour{64, 64, 64, 255}, zoom != 0);
     const char* filter = "Upscaled";
     switch (values_.control.upscale_docked.filter) {
     case protocol::UpscaleFilter::mako: filter = "Mako"; break;
@@ -787,7 +812,7 @@ void App::option_text(const Rect box, const Option& option) {
     float y = canvas_->paragraph(box.x, box.y + 34.0F, 17.5F, box.w, option.text, soft, 1.36F);
     if (option.note != nullptr) {
         if (const std::string note = option.note(values_); !note.empty()) {
-            y = canvas_->paragraph(box.x, y + 3.0F, 17.0F, box.w, note, gold, 1.36F);
+            y = canvas_->paragraph(box.x, y + 3.0F, 17.0F, box.w, note, accent, 1.36F);
         }
     }
     if (!option.effects.empty()) {
@@ -824,7 +849,7 @@ void App::game() {
     canvas_->text_in(edge + 78.0F, 55.0F, 17.0F, 1000.0F,
         open ? "This game is open: changes start the next time you open it. The overlay changes them right now."
              : "Changes are saved by themselves and start with the game",
-        open ? gold : soft);
+        open ? warn : soft);
 
     if (!readable_) {
         host_.preview({});
@@ -868,7 +893,7 @@ void App::game() {
         if (now) {
             canvas_->fill(box, 18.0F, raised);
         }
-        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 16.5F, all[static_cast<std::size_t>(index)].name, now ? gold : soft, Align::centre);
+        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 16.5F, all[static_cast<std::size_t>(index)].name, now ? accent : soft, Align::centre);
         if (pressed(box)) {
             group = index;
         }
@@ -1059,7 +1084,7 @@ void App::shaders() {
                 : other ? "Version " + health.dll_version + ". Only 3.2.2 is tested, and 3.3 and later cannot be read."
                         : "Version " + health.dll_version + ", the one that is tested"
                    : std::string("From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."),
-        health.dll, other ? gold : soft);
+        health.dll, other ? warn : soft);
     const bool ready = health.prepared >= Health::configurations;
     step("2", ready ? "The shaders are ready" : "Prepare the shaders",
         ready ? "You only need to do it again if you change your Lossless.dll."
@@ -1084,7 +1109,7 @@ void App::shaders() {
         const float part = index < done ? 1.0F
             : running && index == done  ? static_cast<float>(work.modules) / static_cast<float>(std::max(1U, work.modules_each))
                                         : 0.0F;
-        bar(box, part, index < done ? good : gold);
+        bar(box, part, index < done ? good : accent);
     }
     const Rect button{x, right.y + right.h - 84.0F, wide, 54.0F};
     if (running) {
@@ -1103,13 +1128,13 @@ void App::shaders() {
         canvas_->text(x, right.y + 172.0F, 20.0F, "It could not finish", bad, Align::left, true);
         canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide, work.problem, soft);
     } else if (work.state == ShaderWork::State::done || ready) {
-        canvas_->text(x, right.y + 172.0F, 20.0F, ready ? "Everything is ready" : "Stopped", ready ? good : gold, Align::left, true);
+        canvas_->text(x, right.y + 172.0F, 20.0F, ready ? "Everything is ready" : "Stopped", ready ? good : warn, Align::left, true);
         canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide,
             ready ? "Now choose a game in Games and turn on Frame Generation. The examples there show the real thing, made by this console."
                   : "Go on when you want: what is prepared stays.",
             soft);
     } else if (!health.full_memory) {
-        canvas_->text(x, right.y + 172.0F, 20.0F, "There may not be enough memory", gold, Align::left, true);
+        canvas_->text(x, right.y + 172.0F, 20.0F, "There may not be enough memory", warn, Align::left, true);
         canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide,
             "You opened the homebrew menu from the album, which gives apps little memory. If it fails, open the menu by holding R while you "
             "open any game, and try again.",
@@ -1151,7 +1176,7 @@ void App::update() {
     const bool newer = work.release && compare_versions(work.release->version, host_.version()) > 0;
     if (work.release) {
         canvas_->text(x + wide * 0.5F, left.y + 26.0F, 17.0F, "Published", soft);
-        canvas_->text(x + wide * 0.5F, left.y + 48.0F, 34.0F, work.release->version, newer ? gold : ink, Align::left, true);
+        canvas_->text(x + wide * 0.5F, left.y + 48.0F, 34.0F, work.release->version, newer ? accent : ink, Align::left, true);
     }
     canvas_->fill({x, left.y + 112.0F, wide, 1.0F}, 0, line);
 
@@ -1168,7 +1193,7 @@ void App::update() {
         break;
     case State::available:
         title = "There is a new version";
-        tone = gold;
+        tone = accent;
         text = "It installs over this one. Your games' profiles, your Lossless.dll and the prepared shaders stay as they are.";
         break;
     case State::downloading: title = "Downloading..."; break;
@@ -1185,7 +1210,7 @@ void App::update() {
     canvas_->text(x, left.y + 134.0F, 21.0F, title, tone, Align::left, true);
     canvas_->paragraph(x, left.y + 168.0F, 17.5F, wide, text, soft);
     if (work.state == State::downloading && work.total != 0) {
-        bar({x, left.y + 176.0F, wide, 12.0F}, static_cast<float>(work.received) / static_cast<float>(work.total), gold);
+        bar({x, left.y + 176.0F, wide, 12.0F}, static_cast<float>(work.received) / static_cast<float>(work.total), accent);
         canvas_->text(x, left.y + 198.0F, 17.0F, format("%.1f of %.1f MB", static_cast<double>(work.received) / 1048576.0,
             static_cast<double>(work.total) / 1048576.0), soft);
     }
@@ -1234,13 +1259,13 @@ void App::update() {
             if (note.kind == Note::Kind::heading) {
                 y += 6.0F;
                 for (const std::string& words : canvas_->wrap(19.0F, note.text, area.w - 20.0F)) {
-                    canvas_->text(area.x, y, 19.0F, words, gold, Align::left, true);
+                    canvas_->text(area.x, y, 19.0F, words, accent, Align::left, true);
                     y += 27.0F;
                 }
             } else {
                 const float in = note.kind == Note::Kind::point ? 20.0F : 0.0F;
                 if (in != 0.0F) {
-                    canvas_->fill({area.x + 4.0F, y + 9.0F, 6.0F, 6.0F}, 3.0F, gold);
+                    canvas_->fill({area.x + 4.0F, y + 9.0F, 6.0F, 6.0F}, 3.0F, accent);
                 }
                 y = canvas_->paragraph(area.x + in, y, 17.5F, area.w - in - 20.0F, note.text, soft) + 7.0F;
             }

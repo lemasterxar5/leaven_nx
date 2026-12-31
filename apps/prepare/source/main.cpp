@@ -101,7 +101,7 @@ public:
         }
         if (loading_ && !more && !library_.looking()) {
             loading_ = false;
-            note("%zu games", games_.size());
+            note("%zu games, %u homebrew left out", games_.size(), library_.homebrew());
         }
         if (look_ && !library_.looking()) {
             look_ = false;
@@ -384,6 +384,9 @@ private:
     note("started, %u lines", screen.height());
 
     std::string told;
+    double shown_for = 0.0;
+    unsigned shown_frames = 0;
+    bool measured = false;
     std::uint64_t before = armGetSystemTick();
     while (appletMainLoop() && !pages.wants_exit() && !console.restarting()) {
         if (docked != on_tv()) {
@@ -409,6 +412,18 @@ private:
         if (const app::PreviewState& state = preview->state(); state.problem != told) {
             told = state.problem;
             note("example: %s", told.empty() ? "working" : told.c_str());
+        }
+        // Once, after ten seconds of it: how it really goes here.
+        if (preview->state().ready) {
+            shown_for += seconds;
+            ++shown_frames;
+        }
+        if (!measured && shown_for > 10.0) {
+            measured = true;
+            const app::PreviewState& state = preview->state();
+            note("example: %u of %u frames generated at %ux%u in %.2f ms, the screen at %.1f fps", preview->generated(),
+                preview->seen(), state.made_width, state.made_height, static_cast<double>(state.generate_ms),
+                static_cast<double>(shown_frames) / shown_for);
         }
     }
     pages.leave();

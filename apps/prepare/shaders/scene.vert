@@ -1,7 +1,7 @@
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The preview's windmill (source/app/windmill.cpp).
+// The preview's street at night (source/app/scene.cpp).
 
 #version 460
 
@@ -20,7 +20,7 @@ layout(location = 4) out vec3 out_colour;
 layout(std140, binding = 0) uniform Scene {
     mat4 to_clip;
     mat4 model;
-    vec4 sun;
+    vec4 road;
     vec4 eye;
 } s;
 

@@ -3,7 +3,7 @@
 
 #pragma once
 
-// The live example: the windmill drawn as a game would at 30 fps, with the
+// The live example: the street drawn as a game would at 30 fps, with the
 // plugin's own generator and upscalers run on it (runtime/plugin/source/
 // framegen), so what is seen is what a game gets.
 
@@ -13,7 +13,7 @@
 
 #include "../../../../runtime/plugin/source/framegen/gpu.hpp"
 #include "../app/host.hpp"
-#include "../app/windmill.hpp"
+#include "../app/scene.hpp"
 
 #include <array>
 #include <cstdint>
@@ -38,6 +38,13 @@ public:
     void update(unsigned ticks);
     [[nodiscard]] const app::PreviewState& state() const noexcept {
         return state_;
+    }
+    // The game's frames shown so far, and how many had their generated one.
+    [[nodiscard]] unsigned seen() const noexcept {
+        return seen_;
+    }
+    [[nodiscard]] unsigned generated() const noexcept {
+        return generated_;
     }
     // Gives back the memory it can do without: before the shaders are made.
     void release();
@@ -90,8 +97,9 @@ private:
     app::PreviewAsk running_{};
     app::PreviewState state_{};
 
-    app::windmill::Mesh mesh_;
+    app::scene::Mesh mesh_;
     Program program_;
+    Program depth_only_;
     Block vertices_;
     Block uniforms_;
 
@@ -133,6 +141,8 @@ private:
     bool job_finishes_{};
     std::uint32_t job_{};
     std::vector<float> times_;
+    unsigned seen_{};
+    unsigned generated_{};
 };
 
 } // namespace leaven::console

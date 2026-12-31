@@ -3,6 +3,7 @@
 # plugin's own generator and upscalers.
 lsfg_runtime_shader(scene_vert vert "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene.vert")
 lsfg_runtime_shader(scene_frag frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene.frag")
+lsfg_runtime_shader(depth_frag frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/depth.frag")
 lsfg_runtime_shader(ui_vert vert "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.vert")
 lsfg_runtime_shader(ui_frag frag "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.frag")
 
@@ -20,7 +21,7 @@ add_executable(
     source/app/packed.cpp
     source/app/release.cpp
     source/app/ui.cpp
-    source/app/windmill.cpp
+    source/app/scene.cpp
     source/console/library.cpp
     source/console/preview.cpp
     source/console/profiles.cpp
@@ -61,7 +62,7 @@ target_link_libraries(
 nx_generate_nacp(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/lsfg-prepare.nacp"
     NAME "leaven_nx"
-    AUTHOR "leaven_nx contributors"
+    AUTHOR "lemasterxar5"
     VERSION "${PROJECT_VERSION}"
 )
 
