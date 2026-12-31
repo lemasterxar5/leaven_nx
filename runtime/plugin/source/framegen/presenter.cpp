@@ -2940,8 +2940,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     const protocol::UpscaleSettings& upscaler = g_docked ? g_control.upscale_docked : g_control.upscale_handheld;
     status.upscale_filter = upscaler.filter;
     const bool smooth_edges = upscale && upscaler.smooth_edges != 0
-        && Gpu::smooths_edges(upscaler.filter, static_cast<std::uint32_t>(g_game_crop.width),
-            static_cast<std::uint32_t>(g_game_crop.height), g_bridge.width(), g_bridge.height());
+        && g_gpu.smooths_edges(upscaler.filter);
     // The way Mako's store takes with this window, and how its check went.
     const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
     const DirectCheck checked

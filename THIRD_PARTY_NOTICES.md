@@ -32,7 +32,7 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 | Cemu-nx | NaGaa95 | GPL | Trabajo de origen del que parte el port de renut. |
 | blacklight_reswitch | lemasterxar5 | GPL | El modo de baja latencia (el limitador retiene los reales a la base). |
 | [MAKO](https://github.com/eugeniosegala/MAKO) | eugeniosegala | GPL-3.0-or-later | El escalador espacial (`shaders/mako/`). |
-| [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (`ffx_fsr1.h`) | Advanced Micro Devices | MIT (aviso abajo) | EASU y RCAS, portados a una sola pasada (`shaders/fsr/fsr1.comp`). |
+| [FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (`ffx_fsr1.h`) | Advanced Micro Devices | MIT (aviso abajo) | EASU y RCAS, portados a una sola pasada (`shaders/fsr/fsr1.comp` y `shaders/fsr/fsr1_at.glsl`). |
 | [FPSLocker](https://github.com/masagrator/FPSLocker) | masagrator | GPL-2.0, con permiso | El método del desbloqueo de refresco en dock (ya no se incluye su código). |
 | [SaltyNX](https://github.com/masagrator/SaltyNX) (`eb78f4b`) | masagrator (fork de SaltySD, shinyquagsire23) | sin archivo de licencia, con permiso | El cargador de plugins y NX-FPS. |
 | [libultrahand](https://github.com/ppkantorski/libultrahand) (`v2.5.3`), con libtesla | ppkantorski; WerWolv | GPL-2.0 | La interfaz del overlay. |
@@ -43,7 +43,7 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 
 ## AMD FidelityFX Super Resolution 1.0 (MIT)
 
-El plugin incluye compilado `shaders/fsr/fsr1.comp`, que lleva código de `ffx_fsr1.h`:
+El plugin incluye compilados `shaders/fsr/fsr1.comp` y `shaders/fsr/fsr1_at.glsl`, que llevan código de `ffx_fsr1.h`:
 
 > Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
 >

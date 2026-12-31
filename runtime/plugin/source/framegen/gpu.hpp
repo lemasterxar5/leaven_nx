@@ -16,7 +16,9 @@
 #include <deko3d.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 
 namespace lsfg::plugin::framegen {
 
@@ -120,16 +122,18 @@ public:
     // dst (an RGBA8 load/store image), and into also as well when given
     // (another RGBA8 image of dst's size: the real frame's output), its
     // channels in B, G, R order with also_bgr (the RGBA8 view of a BGRX8 or
-    // BGRA8 one). edges: straightened first, where smooths_edges says so.
+    // BGRA8 one). edges: "Smooth edges" (Mako and FSR 1; FP32: it goes
+    // before fp16).
     void upscale(DkCmdBuf commands, protocol::UpscaleFilter filter, bool fp16, bool edges, const DkImage& src,
         Rect crop, std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
         std::uint32_t dst_height, float sharpness, float flat, const DkImage* also = nullptr,
         bool also_bgr = false) noexcept;
-    // Whether a pass asked to straighten edges does: Mako and FSR 1 have a
-    // form for it, and the sizes have to fit its tile (they do up to 2048 a
-    // side). It is FP32: it goes before fp16.
-    [[nodiscard]] static bool smooths_edges(protocol::UpscaleFilter filter, std::uint32_t crop_width,
-        std::uint32_t crop_height, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
+    // Whether a pass asked to smooth edges does: not bilinear's, and not when
+    // there was no memory for the marks.
+    [[nodiscard]] bool smooths_edges(const protocol::UpscaleFilter filter) const noexcept {
+        return filter != protocol::UpscaleFilter::bilinear
+            && marks_refused_.load(std::memory_order_relaxed) == ~0U;
+    }
 
     // A GPU timestamp into report slot index (renut_lsfg_profile).
     void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;
@@ -155,8 +159,7 @@ private:
     Tables tables_{};
     // Mako's parameters in its own uniform region: as the submitted lists
     // left them, and as the list being recorded pushed them. The same ones
-    // again are not pushed (they stay in the buffer, with the group table
-    // that follows from them).
+    // again are not pushed (they stay in the buffer).
     struct Pushed {
         std::array<std::uint8_t, 256> bytes{};
         std::uint32_t size{};
@@ -180,9 +183,13 @@ private:
     DkShader present_fragment_{};
     DkShader light_fragment_{};
     DkShader mako_{};
+    DkShader mako_flat_{};
+    DkShader mako_marks_{};
+    DkShader mako_flat_marks_{};
     DkShader mako_edges_{};
     DkShader mako_fp16_{};
     DkShader fsr1_{};
+    DkShader fsr1_marks_{};
     DkShader fsr1_edges_{};
     DkShader bilinear_{};
     bool fp16_valid_{};
@@ -192,6 +199,11 @@ private:
     Block sampler_descriptors_;
     Block uniforms_;
     Block timestamps_;
+    // What "Smooth edges" writes down between its two passes.
+    [[nodiscard]] bool marks_fit(std::uint32_t bytes) noexcept;
+    std::unique_ptr<Block> marks_;
+    std::uint32_t marks_bytes_{};
+    std::atomic<std::uint32_t> marks_refused_{~0U};  // the size there was no memory for
     std::uint32_t next_descriptor_{};
 };
 

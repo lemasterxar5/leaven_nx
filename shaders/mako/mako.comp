@@ -1,0 +1,210 @@
+// Copyright 2026 leaven_nx contributors
+// Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), eugeniosegala (MAKO)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// MAKO Scaler (github.com/eugeniosegala/MAKO, engine/mako-render/src/shaders/
+// spatial_scaling.comp): a cubic of tension 0.8 over 4 x 4 texels, kept
+// within the four nearest ones, and a sharpening that lets go where it would
+// ring. It reads the game's crop out of the window texture, never a texel
+// outside, and writes the whole output.
+//
+// The formula is MAKO's, the picture the one it gave as renut's fast form
+// (eight bilinear samples a pixel) to a rounding of the last bit. The work is
+// not: a walk down the columns (upscale/walk.glsl), with each row of texels
+// fetched and summed across once. At 1.5 times that is 3 texels a pixel, not
+// 7 samples, and 0.38 of the time on a desktop Maxwell.
+//
+// Between four texels everything but the weights down is one value: the range
+// the cubic is kept in, the contrast, how much to sharpen. What a pixel does
+// is the cubic down (rec), times ka, plus a line (base, slope) that holds the
+// rest of MAKO's sum.
+//
+// Built four times (cmake/LsfgShaderExpand.cmake): LSFG_FLAT with "Skip flat
+// areas", LSFG_EDGES with "Smooth edges", which marks what upscale/edges.comp
+// then does over.
+
+#version 460
+#extension GL_ARB_shader_group_vote : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+//@include "../upscale/common.glsl"
+//@include "../upscale/walk.glsl"
+
+#ifdef LSFG_EDGES
+#define KEEP_OUTER(k) outer##k = dot(ta, luma_of);
+#define MARK(i0, i1, i2) found = marked(found, \
+    min(min(ends##i1.x, outer##i1), min(luma##i0.x, luma##i2.x)), \
+    max(max(ends##i1.y, outer##i1), max(luma##i0.x, luma##i2.x)));
+#else
+#define KEEP_OUTER(k)
+#define MARK(i0, i1, i2)
+#endif
+
+// The next row of the crop into place k: summed across, and of the two texels
+// beside the pixels their range, sum, mix and brightness.
+#define READ(k) { \
+    int sy = clamp(row, 0, p.last.y) + p.origin.y; \
+    row++; \
+    vec3 ta = texelFetch(src, ivec2(cols.x, sy), 0).rgb; \
+    vec4 tb = texelFetch(src, ivec2(cols.y, sy), 0); \
+    vec3 tc = texelFetch(src, ivec2(cols.z, sy), 0).rgb; \
+    vec3 td = texelFetch(src, ivec2(cols.w, sy), 0).rgb; \
+    alpha = tb.a; \
+    sum##k = ta * wx.x + tb.rgb * wx.y + tc * wx.z + td * wx.w; \
+    low##k = min(tb.rgb, tc); \
+    high##k = max(tb.rgb, tc); \
+    pair##k = tb.rgb + tc; \
+    mid##k = (tc - tb.rgb) * fx + tb.rgb; \
+    luma##k = vec2(dot(tb.rgb, luma_of), dot(tc, luma_of)); \
+    ends##k = vec2(min(luma##k.x, luma##k.y), max(luma##k.x, luma##k.y)); \
+    KEEP_OUTER(k) }
+
+// "Skip flat areas": between four texels nearly alike, their bilinear mix as
+// it is, and nothing else where that is all of the group's.
+#ifdef LSFG_FLAT
+#define FLAT(i1, i2, limit) { \
+    vec3 range = lmax - lmin; \
+    if (max(max(range.r, range.g), range.b) < p.flat_threshold) { \
+        ka = 0.0; \
+        base = mid##i1; \
+        slope = mid##i2 - mid##i1; \
+    } \
+    if (allInvocationsARB(ka == 0.0)) { \
+        while (fy < limit) { \
+            put(ivec2(x, int(yf)), vec4(slope * fy + base, alpha)); \
+            yf += 1.0; \
+            fy += step_y; \
+        } \
+    } }
+#else
+#define FLAT(i1, i2, limit)
+#endif
+
+// One row on: what the pixels between rows i1 and i2 share. MAKO's names:
+// ring is ringingRisk, gain the sharpening (with 0.25 of the four texels'
+// average taken into it), kb the share of the bilinear mix.
+#define CELL(i0, i1, i2, i3, limit) { \
+    READ(i3) \
+    MARK(i0, i1, i2) \
+    lmin = min(low##i1, low##i2); \
+    lmax = max(high##i1, high##i2); \
+    vec2 across = vec2(luma##i1.y - luma##i1.x, luma##i2.y - luma##i2.x); \
+    vec2 down = luma##i2 - luma##i1; \
+    float contrast = max(ends##i1.y, ends##i2.y) - min(ends##i1.x, ends##i2.x); \
+    float level = abs(across.x) + abs(across.y); \
+    float upright = abs(down.x) + abs(down.y); \
+    float ring = clamp(contrast * k_ring + k_ring_from, 0.0, 1.0); \
+    ring = ring * ring * (ring * -2.0 + k_3); \
+    float gain = (abs((level - upright) * (1.0 / ((level + upright) * per_way + way_floor))) + sharp_still) \
+        * (ring * k_calm + k_1); \
+    float kb = ring * 0.22; \
+    kb = kb * gain + kb; \
+    ka = gain - kb + 1.0; \
+    float envelope = contrast * k_envelope + k_envelope_from; \
+    lo = lmin - envelope; \
+    hi = lmax + envelope; \
+    gain *= -0.25; \
+    base = mid##i1 * kb + (pair##i1 + pair##i2) * gain; \
+    slope = (mid##i2 - mid##i1) * kb; \
+    FLAT(i1, i2, limit) }
+
+// The output's pixels down to limit.
+#define EMIT(i0, i1, i2, i3, limit) \
+    while (fy < limit) { \
+        float g = 1.0 - fy; \
+        float fg = fy * g * -0.8; \
+        vec4 w; \
+        w.x = fg * g; \
+        w.y = fy * fy * (fy * k_w1a + k_w1b) + k_1; \
+        w.z = fy * (fy * (fy * k_w2a + k_w2b) + k_w2c); \
+        w.w = fg * fy; \
+        vec3 rec = sum##i0 * w.x + sum##i1 * w.y + sum##i2 * w.z + sum##i3 * w.w; \
+        rec = max(rec, lmin); \
+        rec = min(rec, lmax); \
+        rec = rec * ka + (slope * fy + base); \
+        put(ivec2(x, int(yf)), vec4(clamp(rec, lo, hi), alpha)); \
+        yf += 1.0; \
+        fy += step_y; \
+    } \
+    fy -= 1.0;
+
+#define STEP(i0, i1, i2, i3, limit) CELL(i0, i1, i2, i3, limit) EMIT(i0, i1, i2, i3, limit)
+
+void main()
+{
+    // A group past the output's end does its last column again.
+    int x = min(int(gl_GlobalInvocationID.x), p.out_size.x - 1);
+    vec2 scale = p.out_inv * p.src_size;
+    float pos = (float(x) + 0.5) * scale.x - 0.5;
+    float first = floor(pos + tie);
+    float fx = pos - first;
+    ivec4 cols = clamp(ivec4(int(first)) + ivec4(-1, 0, 1, 2), 0, p.last.x) + p.origin.x;
+#ifdef LSFG_EDGES
+    // Right to left when that puts the nearest texel second: the marks are
+    // about it.
+    if (fx >= 0.5 - tie) {
+        cols = cols.wzyx;
+        fx = 1.0 - fx;
+    }
+    int found = 0;
+    float outer0, outer1, outer2, outer3;
+#endif
+    vec4 wx;
+    wx.x = -0.8 * fx * (1.0 - fx) * (1.0 - fx);
+    wx.y = fx * fx * (fx * 1.2 - 2.2) + 1.0;
+    wx.z = fx * (fx * (fx * -1.2 + 1.4) + 0.8);
+    wx.w = -0.8 * fx * fx * (1.0 - fx);
+
+    int first_row = strip_row();
+    float step_y = scale.y;
+    vec2 start = strip_start(first_row, step_y);
+    float yf = start.x;  // the pixel's row, and how far below its cell's first row of texels it is
+    float fy = start.y;
+    int row = first_row - 1;
+
+    // uam loads a constant again for each of its uses, at a cycle each; it
+    // cannot see that k_1 is 1, so these stay in registers.
+    float k_1 = p.tap_lo.x - p.src_origin.x + 0.5;
+    vec3 luma_of = to_luma * k_1;
+    float k_3 = 3.0 * k_1;
+    float k_ring = k_1 / 0.24;       // smoothstep(0.06, 0.30, contrast)
+    float k_ring_from = -0.25 * k_1;
+    float k_calm = -0.45 * k_1;      // mix(1.0, 0.55, ring)
+    float k_envelope = 0.24 * k_1;   // 3.0 * (0.02 + contrast * 0.08)
+    float k_envelope_from = 0.06 * k_1;
+    float k_w1a = 1.2 * k_1;         // the two middle weights of the cubic
+    float k_w1b = -2.2 * k_1;
+    float k_w2a = -1.2 * k_1;
+    float k_w2b = 1.4 * k_1;
+    float k_w2c = 0.8 * k_1;
+    // p.sharpen * mix(0.18, 0.32, confidence), worked into the division that
+    // gives the confidence.
+    float per_way = 1.0 / max(0.14 * p.sharpen, 1e-6);
+    float way_floor = 0.0001 * per_way;
+    float sharp_still = 0.18 * p.sharpen;
+
+    vec3 sum0, sum1, sum2, sum3;
+    vec3 low0, low1, low2, low3;
+    vec3 high0, high1, high2, high3;
+    vec3 pair0, pair1, pair2, pair3;
+    vec3 mid0, mid1, mid2, mid3;
+    vec2 luma0, luma1, luma2, luma3;
+    vec2 ends0, ends1, ends2, ends3;
+    vec3 lmin, lmax, lo, hi, base, slope;
+    float ka;
+    float alpha;  // nothing shows it, and it is one value over a finished frame
+
+    READ(0) READ(1) READ(2)
+    for (int turn = 7; turn >= 0; --turn) {
+        STEP(0, 1, 2, 3, 1.0 - tie)
+        STEP(1, 2, 3, 0, 1.0 - tie)
+        STEP(2, 3, 0, 1, 1.0 - tie)
+        // Half a texel past the crop's last row the output ends.
+        float end = turn + strips_left() == 1 ? 0.5 : 1.0 - tie;
+        STEP(3, 0, 1, 2, end)
+    }
+#ifdef LSFG_EDGES
+    store_marks(found, first_row);
+#endif
+}

@@ -60,7 +60,9 @@ function(lsfg_expanded_shader name source)
         DEPENDS
             "${source}"
             "${PROJECT_SOURCE_DIR}/shaders/upscale/common.glsl"
-            "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/upscale/walk.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/mako/mako_at.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1_at.glsl"
             "${_script}"
         COMMENT "Expanding ${name}"
         VERBATIM
@@ -72,13 +74,18 @@ endfunction()
 lsfg_runtime_shader(present_vert vert "${PROJECT_SOURCE_DIR}/shaders/present/present.vert")
 lsfg_runtime_shader(present_frag frag "${PROJECT_SOURCE_DIR}/shaders/present/present.frag")
 lsfg_runtime_shader(light_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/light.frag")
-lsfg_runtime_shader(mako_fast comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fast.comp")
 lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
-lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/mako/mako_edges.comp")
-# FSR's gathers were what those pairs broke. It costs them 1 %.
+# FSR's gathers were what those pairs broke. Every pair apart costs these 1 %.
 set(_settle_arguments --all)
+lsfg_expanded_shader(mako "${PROJECT_SOURCE_DIR}/shaders/mako/mako.comp")
+lsfg_expanded_shader(mako_flat "${PROJECT_SOURCE_DIR}/shaders/mako/mako.comp" LSFG_FLAT)
 lsfg_expanded_shader(fsr1 "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp")
-lsfg_expanded_shader(fsr1_edges "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp" LSFG_EDGES)
+# "Smooth edges": the same leaving their marks, and the pass that follows.
+lsfg_expanded_shader(mako_marks "${PROJECT_SOURCE_DIR}/shaders/mako/mako.comp" LSFG_EDGES)
+lsfg_expanded_shader(mako_flat_marks "${PROJECT_SOURCE_DIR}/shaders/mako/mako.comp" LSFG_EDGES LSFG_FLAT)
+lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.comp")
+lsfg_expanded_shader(fsr1_marks "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp" LSFG_EDGES)
+lsfg_expanded_shader(fsr1_edges "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.comp" LSFG_FSR)
 set(_settle_arguments "")
 set(_have_mako_fp16 0)
 if(LSFG_UAM_H2OP_TOOL)

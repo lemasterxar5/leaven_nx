@@ -1004,3 +1004,52 @@ graba si quedan memoria libre y margen, porque deko3d cierra el juego cuando no 
 
 Con flujo 1/4 el generador no bajaba de 512 líneas. Ahora el flujo pasa a una fracción que cabe (27/100 a 480 líneas,
 9/25 a 360) y la altura elegida se respeta. Sirve cuando falta memoria o GPU.
+
+# Mako y FSR 1 bajando por columnas (`shaders/upscale/walk.glsl`)
+
+Sustituye a la tabla de grupos y al bloque de texels compartidos de Mako y de FSR 1, y a sus formas con «Smooth edges».
+
+## Qué hace
+
+- Cada invocación baja por una columna de la salida a lo largo de 32 filas del recorte. Un píxel usa las cuatro filas de
+  texels del píxel de arriba, o todas menos una: cada fila se lee y se suma a lo ancho una sola vez y se queda en
+  registros, que se turnan (sin copias, por macros). Mako pasa de 7 muestras por píxel a 3 texels con 1,5x.
+- Lo que es igual entre cuatro texels (rango, contraste, cuánto afilar) se calcula una vez por celda. Lo que depende de la
+  columna, una vez por tira.
+- «Smooth edges» va en dos pases. El primero escala todo y deja un bit por texel con contraste (177 KB de 720 a 1080
+  líneas, pedidos la primera vez que se enciende; si no hay memoria, se queda sin suavizar). El segundo reparte solo esos
+  texels entre las 32 invocaciones, descarta pronto los que no son un escalón y vuelve a filtrar los píxeles que se
+  mueven: uno o dos de cada cien. Antes todos los píxeles pagaban la búsqueda.
+- «Skip flat areas» es ahora otra compilación: apagado no cuesta nada.
+
+## Medido en PC (Quadro M3000M, Maxwell como la consola, 1280x720 a 1920x1080)
+
+| | Tiempo frente al anterior | Instrucciones de la consola, con sus esperas |
+| --- | --- | --- |
+| Mako | 0,36 | 428 a 162 (0,38) |
+| Mako y «Smooth edges» | 0,51 | 569 a unas 270 (0,47) |
+| FSR 1 | 0,90 | 664 a 408 (0,61) |
+| FSR 1 y «Smooth edges» | 0,84 | 878 a unas 580 (0,66) |
+
+La segunda columna sale de contar el código que genera uam: el compilador de NVIDIA ya hacía bien el FSR 1 anterior y uam
+no, por eso ahí se espera ganar más. En la consola se midieron 5,2 a 5,3 ms (Mako) y 8,5 a 8,9 (FSR 1); por esa regla
+quedarían en unos 2 y unos 5,3. **Sin medir en la consola.**
+
+## La imagen
+
+- Mako: como mucho 1 paso de 255 de diferencia, en el 0,4 % de los píxeles.
+- Frente a la imagen real de 1080 líneas, los mismos decibelios que antes en las cuatro formas (a 0,001).
+- Empates: un píxel justo en el centro de un texel, a medio camino entre dos, o en una esquina donde el borde va igual de
+  recto en las dos direcciones, antes caía a un lado u otro según el redondeo. Ahora hay una regla fija. Ahí la diferencia
+  puede ser mayor: 3 de cada 10.000 píxeles con «Smooth edges», y en FSR 1 un puñado por imagen.
+- Con recortes más grandes que la salida, «Smooth edges» mira ahora 4 texels siempre; antes, menos cuando no cabían.
+
+## Cómo se comprobó
+
+- `lsfg_mako_tests` compila los propios shaders como C++ (`tests/glsl.hpp`; `LsfgShaderExpand.cmake` con `CPLUSPLUS`) y
+  los ejecuta en 16 tamaños: Mako contra su fórmula de 4 x 4, FSR 1 contra el texto de AMD, «Smooth edges» contra la regla
+  escrita aparte, cada píxel escrito una vez y ninguno fuera, con basura alrededor del recorte. Las invocaciones de un
+  grupo corren en orden distinto cada vez: así salió una carrera en el contador de movimientos. Seis fallos puestos a
+  propósito, los seis detectados.
+- El código de uam, en el intérprete: igual que la GPU del PC a 1 paso (Mako con bordes, 0 píxeles por encima; FSR 1 con
+  bordes, 2).

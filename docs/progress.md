@@ -60,9 +60,9 @@ Leyenda: [x] hecho y verificado en PC · [~] código escrito, falta verificar en
 - [~] Detección de sys-dock en OLED.
 
 ## Fase 5: Mako
-- [x] Shaders `mako_fast`, `mako_fp16` (uam con H2OP) y bilineal; test aritmético en PC.
+- [x] Shaders `mako`, `mako_fp16` (uam con H2OP) y bilineal; los tests los ejecutan en PC.
 - [~] Integración: crop de `nvnWindowSetCrop`, con LSFG apagado y encendido.
-- [~] «Smooth edges» (`shaders/upscale/edges.glsl`): bordes escalonados enderezados antes de Mako o de FSR 1, apagado
+- [~] «Smooth edges» (`shaders/upscale/edges.comp`): bordes escalonados enderezados tras Mako o FSR 1, apagado
       de fábrica; `edges_docked` y `edges_handheld` en el perfil.
 
 ## Fase 6: overlay, perfiles, README
@@ -322,3 +322,9 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Comprobado en PC: 93 imágenes en los diez idiomas sin textos cortados ni encimados, 120.000 entradas al azar sin fallos, 15 pruebas, sin avisos al compilar. Coste de dibujar en la GPU del PC a 1080 líneas: Inicio baja de 1,05 a 0,80 ms, Juegos sube de 0,49 a 0,79 y una opción de 0,41 a 0,71; ninguna página pasa de lo que costaba el Inicio anterior, que en la consola iba a 60 fps. En la consola no se ha visto ni medido.
   - Instalado por FTP a las 21:53 (`prepare.nro`, 4.332.646 bytes), leído de vuelta e igual; el plugin y el overlay no cambian. El registro de la versión anterior dice que la app salió en español por sí sola (consola en es-419), a 60,0 fps.
 - 2026-12-30: versión preliminar 0.1.2 (`v0.1.2`), a petición del usuario: la app gráfica con el aspecto «Cultivo», el actualizador, los diez idiomas, el plugin apagable en todos los juegos y el arreglo de FSR 1. Las notas parten del texto de la 0.1.1 publicado en GitHub y dicen que actualizar es opcional, pero recomendado. Sin comprobar en la consola: el aspecto nuevo, cómo queda FSR 1 y la instalación desde la app, que ya se puede probar con «Instalarla otra vez».
+- 2026-12-31: Mako y FSR 1 mucho más baratos, con y sin «Smooth edges», a petición del usuario («el mako actual (y fsr) con suavizado de bordes es muy pesado, arreglalo y reduce su gasto lo maximo posible»). **Medido en PC; en la consola, ni visto ni medido.** Detalle en `docs/optimizaciones-gpu.md` («Mako y FSR 1 bajando por columnas»).
+  - En la GPU del PC, frente a lo anterior: Mako tarda el 36 %, Mako con bordes el 51 %, FSR 1 el 90 % y FSR 1 con bordes el 84 %. Contando las instrucciones de la consola: 38, 47, 61 y 66 %.
+  - Imagen: Mako igual a 1 paso de 255; los mismos decibelios frente a la imagen real en las cuatro formas. Los empates exactos, que decidía el redondeo, siguen ahora una regla fija.
+  - El plugin ocupa unos 90 KB más de código, y «Smooth edges» encendido, 177 KB más de 720 a 1080 líneas.
+  - La app dice ahora que FSR 1 tarda más del doble que Mako (antes, un 60 % más), en los diez idiomas.
+  - `lsfg_mako_tests` ejecuta los propios shaders compilados como C++; 15 pruebas bien; sin avisos al compilar.

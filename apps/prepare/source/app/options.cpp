@@ -165,7 +165,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         }});
     upscaler.options.push_back({"Filter",
         "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes "
-        "about 60 % longer. Bilinear is a plain stretch, the cheapest of the three.",
+        "over twice as long. Bilinear is a plain stretch, the cheapest of the three.",
         Example::upscaler, Focus::letters, Screen::any, {},
         [](const Values&) { return Names{"Mako", "FSR 1", tr("Bilinear")}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).filter); },

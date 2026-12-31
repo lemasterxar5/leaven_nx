@@ -291,8 +291,8 @@ msgid "Filter"
 msgstr "Filtro"
 
 #: apps/prepare/source/app/options.cpp
-msgid "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes about 60 % longer. Bilinear is a plain stretch, the cheapest of the three."
-msgstr "Cómo se reconstruye la imagen. Mako da el mejor resultado para lo que cuesta. FSR 1 es de AMD: algo más nítido, y tarda cerca de un 60 % más. Bilineal es un simple estirado, el más barato de los tres."
+msgid "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes over twice as long. Bilinear is a plain stretch, the cheapest of the three."
+msgstr "Cómo se reconstruye la imagen. Mako da el mejor resultado para lo que cuesta. FSR 1 es de AMD: algo más nítido, y tarda más del doble. Bilineal es un simple estirado, el más barato de los tres."
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp

@@ -108,8 +108,38 @@ target_link_libraries(lsfg_mako_tests PRIVATE lsfg_project_options)
 target_compile_definitions(lsfg_mako_tests PRIVATE "LSFG_SHADERS_DIR=\"${PROJECT_SOURCE_DIR}/shaders\"")
 target_include_directories(
     lsfg_mako_tests
-    PRIVATE "${PROJECT_SOURCE_DIR}/runtime/plugin/source" "${PROJECT_SOURCE_DIR}/shaders"
+    PRIVATE "${PROJECT_SOURCE_DIR}/runtime/plugin/source" "${CMAKE_CURRENT_BINARY_DIR}/shaders"
 )
+# It runs whole pictures through them: a minute and a half unoptimized.
+if(NOT MSVC)
+    target_compile_options(lsfg_mako_tests PRIVATE -O2)
+endif()
+# The upscaler's shaders as C++, each way the plugin builds them.
+set(_upscaler_pieces mako/mako_at.glsl fsr/fsr1_at.glsl upscale/common.glsl upscale/walk.glsl)
+list(TRANSFORM _upscaler_pieces PREPEND "${PROJECT_SOURCE_DIR}/shaders/")
+function(lsfg_shader_for_tests name source)
+    set(_shader "${PROJECT_SOURCE_DIR}/shaders/${source}")
+    set(_inc "${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.inc")
+    string(REPLACE ";" " " _defines "${ARGN}")
+    add_custom_command(
+        OUTPUT "${_inc}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+        COMMAND
+            "${CMAKE_COMMAND}" "-DIN=${_shader}" "-DOUT=${_inc}" "-DDEFINES=${_defines}" "-DCPLUSPLUS=${name}"
+            -P "${PROJECT_SOURCE_DIR}/cmake/LsfgShaderExpand.cmake"
+        DEPENDS "${_shader}" ${_upscaler_pieces} "${PROJECT_SOURCE_DIR}/cmake/LsfgShaderExpand.cmake"
+        VERBATIM
+    )
+    target_sources(lsfg_mako_tests PRIVATE "${_inc}")
+endfunction()
+lsfg_shader_for_tests(walk_mako mako/mako.comp)
+lsfg_shader_for_tests(walk_mako_flat mako/mako.comp LSFG_FLAT)
+lsfg_shader_for_tests(walk_mako_marks mako/mako.comp LSFG_EDGES)
+lsfg_shader_for_tests(walk_mako_flat_marks mako/mako.comp LSFG_EDGES LSFG_FLAT)
+lsfg_shader_for_tests(walk_fsr1 fsr/fsr1.comp)
+lsfg_shader_for_tests(walk_fsr1_marks fsr/fsr1.comp LSFG_EDGES)
+lsfg_shader_for_tests(edges_mako upscale/edges.comp)
+lsfg_shader_for_tests(edges_fsr1 upscale/edges.comp LSFG_FSR)
 add_test(NAME lsfg_mako_tests COMMAND lsfg_mako_tests)
 
 # The app's portable half.

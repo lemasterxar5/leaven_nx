@@ -1,0 +1,292 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Smooth edges: the pixels beside a slanted edge done again, after mako.comp
+// or fsr1.comp built with LSFG_EDGES.
+//
+// A game with no antialiasing draws a slanted edge as steps one texel high,
+// and an upscaler only makes them bigger. But the steps say where the edge
+// was: between two steps it crosses the texels' boundary halfway. So a pixel
+// near such a boundary looks along it for its two ends, works out how far
+// from the boundary the edge passes there (half a texel at a step, nothing
+// halfway between two), and takes its colour from as far to the other side.
+// Nothing is blurred: the filter is the same, at a position moved by half a
+// texel at most.
+//
+// Left as they are: an end where the edge does not go on one texel aside (a
+// corner: windows, letters, boxes of the HUD), a boundary one texel long
+// (texture, noise), one whose change is spread over more texels (the game
+// smoothed it already), and one under the contrast that marks a texel.
+//
+// Few pixels move (one or two in a hundred), and what tells them apart from
+// the rest costs less the sooner it says no. So the group works in turns,
+// and between them it writes down who is left, to share those out again
+// among its 32 invocations:
+//   1. the texels the walk marked, out of its bits (upscale/walk.glsl);
+//   2. those with an edge beside them that goes on, from the 9 texels around:
+//      what the texels tell is the same for all the pixels nearest to one;
+//   3. how far it goes, four texels each way, and which pixels move;
+//   4. the filter at the place they move to.
+//
+// A group is 32 columns of the output by 8 rows of the crop: a strip of the
+// walk is four of them.
+//
+// Built twice (cmake/LsfgShaderExpand.cmake): LSFG_FSR with FSR 1's filter,
+// without it Mako's.
+
+#version 460
+#extension GL_ARB_shader_group_vote : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+//@include "common.glsl"
+#ifdef LSFG_FSR
+//@include "../fsr/fsr1_at.glsl"
+#else
+//@include "../mako/mako_at.glsl"
+#endif
+
+layout(std430, binding = 0) readonly buffer Marks { uint marks[]; };
+
+// The lists are short on purpose: a group's shared memory takes room from the
+// other groups the GPU has in flight (with 32 KB it was four times slower).
+const uint batch = 128u;  // marked texels a turn takes
+const uint room = 128u;   // pixels that move, waiting for the filter: up to 32 from before and 3 an invocation
+shared uint count_texels;
+shared uint count_edges;
+shared uint count_moves;
+shared uint texels[256];       // 8 rows of 32: the column, the row << 5
+shared uint edges[2u * batch];  // the texel and the flags below: up to two boundaries each
+shared uvec2 moves[room];      // the pixel; how far it moves, in texels
+
+const uint is_level = 1024u;     // the edge runs along the rows
+const uint less_before = 2048u;  // the texel's other boundary has over twice its contrast
+const uint less_after = 4096u;
+const uint on_back = 8192u;      // it goes on one texel back (left, or up), one texel on
+const uint on_ahead = 16384u;
+const uint is_after = 32768u;    // the boundary after the texel, not the one before
+
+// It goes on while its two sides keep over half of their difference, and a
+// little more for the rounding to 8 bits: exactly half is a texel the game's
+// 2x antialiasing covered in part, where the edge leaves.
+const float goes_on = 0.53;
+
+float luma_at(ivec2 at)
+{
+    return dot(texelFetch(src, at, 0).rgb, to_luma);
+}
+
+float luma_in_crop(ivec2 at)
+{
+    return luma_at(clamp(at, p.origin, p.origin + p.last));
+}
+
+// Both sides of the boundary (0 before it, 1 after): at the pixel, one texel
+// further across, and the second, third and fourth texels both ways along.
+#define READ_SIDES(luma) { \
+    l0 = luma(t0); \
+    l1 = luma(t1); \
+    past0 = luma(t0 - across); \
+    past1 = luma(t1 + across); \
+    back0 = vec3(luma(t0 - 2 * along), luma(t0 - 3 * along), luma(t0 - 4 * along)); \
+    back1 = vec3(luma(t1 - 2 * along), luma(t1 - 3 * along), luma(t1 - 4 * along)); \
+    ahead0 = vec3(luma(t0 + 2 * along), luma(t0 + 3 * along), luma(t0 + 4 * along)); \
+    ahead1 = vec3(luma(t1 + 2 * along), luma(t1 + 3 * along), luma(t1 + 4 * along)); }
+
+void main()
+{
+    uint lane = gl_LocalInvocationID.x;
+    int first_x = int(gl_WorkGroupID.x) * 32;
+    uint strip = gl_WorkGroupID.y / 4u;
+    uint part = gl_WorkGroupID.y % 4u * 8u;
+    int first_row = p.last.y + 1 - 32 * (p.groups.y - int(strip)) + int(part);
+    uint found = marks[(strip * uint(p.groups.x) + gl_WorkGroupID.x) * 32u + lane] << part & 0xff000000u;
+    if (!anyInvocationARB(found != 0u)) {
+        return;
+    }
+
+    // 1. The marked texels.
+    if (lane == 0u) {
+        count_texels = 0u;
+        count_moves = 0u;
+    }
+    barrier();
+    if (found != 0u) {
+        uint place = atomicAdd(count_texels, uint(bitCount(found)));
+        do {
+            int bit = findMSB(found);
+            found ^= 1u << bit;
+            texels[place] = lane | uint(31 - bit) << 5;
+            ++place;
+        } while (found != 0u);
+    }
+    barrier();
+    uint total = count_texels;
+
+    vec2 scale = p.out_inv * p.src_size;
+    float pixels = float(p.out_size.y) / p.src_size.y;  // of the output, to one row of the crop
+    int most = int(ceil(pixels));
+    // No texel anything here reads is past the crop's border: no clamps.
+    bool inside = first_row >= 5 && first_row + 13 <= p.last.y && float(first_x) * scale.x >= 6.0
+        && float(first_x + 32) * scale.x + 6.0 <= float(p.last.x);
+
+    for (uint begin = 0u; begin < total; begin += batch) {
+        // 2. The ones with an edge that goes on.
+        if (lane == 0u) {
+            count_edges = 0u;
+        }
+        barrier();
+        for (uint at = begin + lane; at < min(total, begin + batch); at += 32u) {
+            uint it = texels[at];
+            float pos = (float(first_x + int(it & 31u)) + 0.5) * scale.x - 0.5;
+            int column = int(floor(pos + (0.5 + tie)));
+            int row = first_row + int(it >> 5);
+            ivec3 cx = clamp(ivec3(column) + ivec3(-1, 0, 1), 0, p.last.x) + p.origin.x;
+            ivec3 cy = clamp(ivec3(row) + ivec3(-1, 0, 1), 0, p.last.y) + p.origin.y;
+            float ul = luma_at(ivec2(cx.x, cy.x));
+            float u = luma_at(ivec2(cx.y, cy.x));
+            float ur = luma_at(ivec2(cx.z, cy.x));
+            float l = luma_at(ivec2(cx.x, cy.y));
+            float m = luma_at(ivec2(cx.y, cy.y));
+            float r = luma_at(ivec2(cx.z, cy.y));
+            float dl = luma_at(ivec2(cx.x, cy.z));
+            float d = luma_at(ivec2(cx.y, cy.z));
+            float dr = luma_at(ivec2(cx.z, cy.z));
+            // Which way the edge runs, as FXAA tells it. At a corner both
+            // sums are the same terms: level, however they round.
+            bool level = tie + abs(ul + dl - 2.0 * l) + 2.0 * abs(u + d - 2.0 * m) + abs(ur + dr - 2.0 * r)
+                >= abs(ul + ur - 2.0 * u) + 2.0 * abs(l + r - 2.0 * m) + abs(dl + dr - 2.0 * d);
+            // Across it, at the texel, one back along it and one ahead: the
+            // change at the boundary before the texel (up, or left) and at
+            // the one after.
+            vec3 middle = level ? vec3(m, l, r) : vec3(m, u, d);
+            vec3 before = middle - (level ? vec3(u, ul, ur) : vec3(l, ul, dl));
+            vec3 after = (level ? vec3(d, dl, dr) : vec3(r, ur, dr)) - middle;
+            // A pixel takes the boundary on its side of the texel, unless the
+            // other shows over twice the contrast. The sides are known here
+            // when they are the column's.
+            bool weak_before = abs(before.x) < 0.5 * abs(after.x);
+            bool weak_after = abs(after.x) < 0.5 * abs(before.x);
+            bool on_right = pos >= float(column) - tie;
+            bool take_before = weak_after || !weak_before && (level || !on_right);
+            bool take_after = weak_before || !weak_after && (level || on_right);
+            it += (level ? is_level : 0u) + (weak_before ? less_before : 0u) + (weak_after ? less_after : 0u);
+            // The boundary one texel long goes no further, nor the one whose
+            // change goes on across the texel by half: smooth already.
+            float both = max(0.0, before.x * after.x);
+            bvec2 on = greaterThanEqual(before.yz * before.x, vec2(goes_on * before.x * before.x));
+            if (take_before && (on.x || on.y) && both < 0.5 * before.x * before.x) {
+                edges[atomicAdd(count_edges, 1u)] = it + (on.x ? on_back : 0u) + (on.y ? on_ahead : 0u);
+            }
+            on = greaterThanEqual(after.yz * after.x, vec2(goes_on * after.x * after.x));
+            if (take_after && (on.x || on.y) && both < 0.5 * after.x * after.x) {
+                edges[atomicAdd(count_edges, 1u)] = it + (on.x ? on_back : 0u) + (on.y ? on_ahead : 0u) + is_after;
+            }
+        }
+        barrier();
+        // Once at least in the last turn: moves may be waiting from before.
+        bool last_batch = begin + batch >= total;
+        uint going = max(count_edges, last_batch ? 1u : 0u);
+        uint real = count_edges;
+
+        // 3. Where it ends, and the pixels it moves. A texel has as many rows
+        // of pixels as the output is larger, rounded up: three at a time.
+        for (uint from = 0u; from < going; from += 32u) {
+            for (int span = 0; span < most; span += 3) {
+                if (from + lane < real) {
+                    uint it = edges[from + lane];
+                    int x = first_x + int(it & 31u);
+                    float pos = (float(x) + 0.5) * scale.x - 0.5;
+                    int column = int(floor(pos + (0.5 + tie)));
+                    int row = first_row + int(it >> 5 & 31u);
+                    float off_x = pos - float(column);
+                    bool level = (it & is_level) != 0u;
+                    ivec2 along = level ? ivec2(1, 0) : ivec2(0, 1);
+                    ivec2 across = ivec2(1) - along;
+                    ivec2 t0 = ivec2(column, row) + p.origin;
+                    if ((it & is_after) == 0u) {
+                        t0 -= across;
+                    }
+                    ivec2 t1 = t0 + across;
+                    float l0, l1, past0, past1;
+                    vec3 back0, back1, ahead0, ahead1;
+                    if (inside) {
+                        READ_SIDES(luma_at)
+                    } else {
+                        READ_SIDES(luma_in_crop)
+                    }
+                    float change = l1 - l0;
+                    float way = change > 0.0 ? 1.0 : -1.0;
+                    float size = abs(change);
+                    // All of a hard edge's change is between two texels; a
+                    // smoothed one goes on past them the same way. In full
+                    // with under 0.15 of it past them, not at all from 0.5.
+                    float past = max(0.0, way * (past1 - l1)) + max(0.0, way * (l0 - past0));
+                    float hard = clamp((0.5 * size - past) / (0.35 * size + 1e-6), 0.0, 1.0);
+                    if (hard > 0.0) {
+                        // The first texel each way where it does not go on;
+                        // 5 with no end within reach.
+                        float least = goes_on * change * change;
+                        vec3 back = (back1 - back0) * change;
+                        vec3 ahead = (ahead1 - ahead0) * change;
+                        int steps_a = (it & on_back) == 0u ? 1 : back.x < least ? 2 : back.y < least ? 3 : back.z < least ? 4 : 5;
+                        int steps_b = (it & on_ahead) == 0u ? 1 : ahead.x < least ? 2 : ahead.y < least ? 3 : ahead.z < least ? 4 : 5;
+                        float middle = 0.5 * (l0 + l1);
+                        // The rows of pixels nearest to this texel's.
+                        int y = int(ceil(float(row) * pixels - 0.5002));
+                        int y_end = min(int(ceil(float(row + 1) * pixels - 0.5002)), y + span + 3);
+                        for (y += span; y < y_end; ++y) {
+                            float off_y = (float(y) + 0.5) * scale.y - 0.5 - float(row);
+                            float o_across = level ? off_y : off_x;
+                            float o_along = level ? off_x : off_y;
+                            bool after = o_across < -tie ? (it & less_before) != 0u : (it & less_after) == 0u;
+                            float to_a = float(steps_a) - 0.5 + o_along;
+                            float to_b = float(steps_b) - 0.5 - o_along;
+                            int end = to_a < to_b ? -steps_a : steps_b;
+                            if (after == ((it & is_after) != 0u) && abs(end) < 5) {
+                                // The nearer end. Past a step both sides are
+                                // one colour, and the edge goes on one texel
+                                // aside, on the side that colour grew into.
+                                // At a corner it does not.
+                                ivec2 e = t0 + end * along;
+                                bool grew = way * (luma_in_crop(e) - middle) > 0.0;
+                                bool other = way * (luma_in_crop(e + across) - middle) > 0.0;
+                                bool beyond = way * (luma_in_crop(grew ? e - across : e + 2 * across) - middle) > 0.0;
+                                if (other == grew && beyond != grew) {
+                                    // Half a texel at the step, nothing
+                                    // halfway to the other end. And no further
+                                    // along than the last texels before the
+                                    // ends: the ones past a step belong to the
+                                    // next stretch.
+                                    float aside = (grew ? 0.5 : -0.5)
+                                        * (1.0 - 2.0 * min(to_a, to_b) / float(steps_a + steps_b - 1)) * hard;
+                                    float to = (clamp(o_along, float(1 - steps_a), float(steps_b - 1)) - o_along) * hard;
+                                    moves[atomicAdd(count_moves, 1u)] = uvec2(uint(x) | uint(y) << 16,
+                                        packSnorm2x16(level ? vec2(to, aside) : vec2(aside, to)));
+                                }
+                            }
+                        }
+                    }
+                }
+                barrier();
+
+                // 4. The filter, when the list may not hold what comes next
+                // or nothing does.
+                uint moved = count_moves;
+                barrier();  // all have read it before anyone adds more
+                if (moved > room - 96u || last_batch && from + 32u >= going && span + 3 >= most) {
+                    for (uint at = lane; at < moved; at += 32u) {
+                        uvec2 it = moves[at];
+                        filter_at(ivec2(it.x & 0xffffu, it.x >> 16), unpackSnorm2x16(it.y));
+                    }
+                    barrier();
+                    if (lane == 0u) {
+                        count_moves = 0u;
+                    }
+                    barrier();
+                }
+            }
+        }
+        barrier();
+    }
+}

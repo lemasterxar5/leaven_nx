@@ -3,7 +3,7 @@
 
 // The plain alternative to Mako: one bilinear sample of the crop per output
 // pixel, clamped to the crop's texel centres. With both, every store goes
-// into the real frame's output as well (see mako_fast.comp).
+// into the real frame's output as well (put, in upscale/common.glsl).
 
 #version 460
 

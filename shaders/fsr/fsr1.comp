@@ -21,8 +21,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
-// FSR 1 in one pass. EASU is AMD's, term by term: twelve texels under a
-// kernel turned and stretched along the edge that runs through the pixel.
+// FSR 1 in one pass. EASU: twelve texels under a kernel turned and stretched
+// along the edge that runs through the pixel.
 //
 // RCAS sharpens a finished image against each pixel's four neighbours, so
 // AMD's takes a pass of its own and another image of the window's size (8.3
@@ -33,276 +33,274 @@
 // against 34.23 over twelve pairs at 1 stop). The formula and its limits are
 // RCAS's. The slider is its factor: 50 % is AMD's 1 stop, 100 % its 0.
 //
-// No early exits (one colour, Mako's flat test): measured on a desktop
-// Maxwell, a branch around EASU cost every other pixel some 7 %.
+// fsr1_at.glsl has both as AMD writes them. Here they are the same sums put
+// together another way, for a walk down the columns (upscale/walk.glsl):
+//   - AMD works out the direction and the length at each of the four texels
+//     and mixes them by the pixel's place. Mixed across they depend on the
+//     row of texels alone: once a row, and a mix of two of them a pixel;
+//   - the brightness is doubled, so it takes one product less; only the
+//     proportions of its differences count, and where they are against a
+//     number that number is four times AMD's;
+//   - a tap's distance in the turned and stretched kernel is a quadratic form
+//     of its place (na, nb, nc): what multiplies x * x and x * y is one value
+//     for all twelve;
+//   - the bilinear samples below and at a pixel are the one at and the one
+//     above the next: three samples a pixel and not five. The one at the
+//     pixel is the bilinear mix.
 //
-// Built twice: with LSFG_EDGES (cmake/LsfgShaderExpand.cmake) the steps of
-// slanted edges are straightened first (upscale/edges.glsl), and the texels
-// come out of that piece's tile.
+// No early exit where the texels are one colour: it takes more from the
+// scenes that need the time than it gives in the others.
+//
+// Built twice (cmake/LsfgShaderExpand.cmake): LSFG_EDGES with "Smooth edges",
+// which marks what upscale/edges.comp then does over.
 
 #version 460
 
-layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
 //@include "../upscale/common.glsl"
-#ifdef LSFG_EDGES
-//@include "../upscale/edges.glsl"
-#endif
+//@include "../upscale/walk.glsl"
 
-// The twelve texels, named as in ffx_fsr1.h, f the pixel's base texel:
-//     b c
-//   e f g h
-//   i j k l
-//     n o
-vec3 tb;
-vec3 tc;
-vec3 te;
-vec3 tf;
-vec3 tg;
-vec3 th;
-vec3 ti;
-vec3 tj;
-vec3 tk;
-vec3 tl;
-vec3 tn;
-vec3 to;
-
-#ifdef LSFG_EDGES
-void load_taps(int at)
+// AMD's: green, and half of red and blue. Doubled.
+float brightness2(vec3 c)
 {
-    const int down = tile;
-    tb = vec3(tile_r[at - down], tile_g[at - down], tile_b[at - down]);
-    tc = vec3(tile_r[at - down + 1], tile_g[at - down + 1], tile_b[at - down + 1]);
-    te = vec3(tile_r[at - 1], tile_g[at - 1], tile_b[at - 1]);
-    tf = vec3(tile_r[at], tile_g[at], tile_b[at]);
-    tg = vec3(tile_r[at + 1], tile_g[at + 1], tile_b[at + 1]);
-    th = vec3(tile_r[at + 2], tile_g[at + 2], tile_b[at + 2]);
-    ti = vec3(tile_r[at + down - 1], tile_g[at + down - 1], tile_b[at + down - 1]);
-    tj = vec3(tile_r[at + down], tile_g[at + down], tile_b[at + down]);
-    tk = vec3(tile_r[at + down + 1], tile_g[at + down + 1], tile_b[at + down + 1]);
-    tl = vec3(tile_r[at + down + 2], tile_g[at + down + 2], tile_b[at + down + 2]);
-    tn = vec3(tile_r[at + 2 * down], tile_g[at + 2 * down], tile_b[at + 2 * down]);
-    to = vec3(tile_r[at + 2 * down + 1], tile_g[at + 2 * down + 1], tile_b[at + 2 * down + 1]);
-}
-#else
-// The crop's texel b + (x, y), clamped to the crop.
-vec3 texel(ivec2 b, int x, int y)
-{
-    return texelFetch(src, clamp(b + ivec2(x, y), ivec2(0), p.last) + p.origin, 0).rgb;
+    return c.g * 2.0 + (c.r + c.b);
 }
 
-void load_taps(ivec2 b)
+// FsrEasuSetF along one axis, at two texels: how much of an edge the two
+// differences beside each make, 1 where they go the same way, 0 where they
+// turn back. AMD's APrxLoRcpF1.
+vec2 straightness(vec2 whole, vec2 one, vec2 other)
 {
-    if (b.x >= 1 && b.y >= 1 && b.x + 2 <= p.last.x && b.y + 2 <= p.last.y) {
-        // AMD's four gathers a channel, with nothing of them outside the crop.
-        vec2 f = vec2(b) + p.src_origin;
-        vec2 p0 = (f + vec2(1.0, 0.0)) * p.tex_inv;
-        vec2 p1 = (f + vec2(0.0, 1.0)) * p.tex_inv;
-        vec2 p2 = (f + vec2(2.0, 1.0)) * p.tex_inv;
-        vec2 p3 = (f + vec2(1.0, 2.0)) * p.tex_inv;
-        vec4 bczzR = textureGather(src, p0, 0);
-        vec4 bczzG = textureGather(src, p0, 1);
-        vec4 bczzB = textureGather(src, p0, 2);
-        vec4 ijfeR = textureGather(src, p1, 0);
-        vec4 ijfeG = textureGather(src, p1, 1);
-        vec4 ijfeB = textureGather(src, p1, 2);
-        vec4 klhgR = textureGather(src, p2, 0);
-        vec4 klhgG = textureGather(src, p2, 1);
-        vec4 klhgB = textureGather(src, p2, 2);
-        vec4 zzonR = textureGather(src, p3, 0);
-        vec4 zzonG = textureGather(src, p3, 1);
-        vec4 zzonB = textureGather(src, p3, 2);
-        // A gather's order: (0, 1), (1, 1), (1, 0), (0, 0).
-        tb = vec3(bczzR.w, bczzG.w, bczzB.w);
-        tc = vec3(bczzR.z, bczzG.z, bczzB.z);
-        ti = vec3(ijfeR.x, ijfeG.x, ijfeB.x);
-        tj = vec3(ijfeR.y, ijfeG.y, ijfeB.y);
-        tf = vec3(ijfeR.z, ijfeG.z, ijfeB.z);
-        te = vec3(ijfeR.w, ijfeG.w, ijfeB.w);
-        tk = vec3(klhgR.x, klhgG.x, klhgB.x);
-        tl = vec3(klhgR.y, klhgG.y, klhgB.y);
-        th = vec3(klhgR.z, klhgG.z, klhgB.z);
-        tg = vec3(klhgR.w, klhgG.w, klhgB.w);
-        tn = vec3(zzonR.x, zzonG.x, zzonB.x);
-        to = vec3(zzonR.y, zzonG.y, zzonB.y);
-    } else {
-        tb = texel(b, 0, -1);
-        tc = texel(b, 1, -1);
-        te = texel(b, -1, 0);
-        tf = texel(b, 0, 0);
-        tg = texel(b, 1, 0);
-        th = texel(b, 2, 0);
-        ti = texel(b, -1, 1);
-        tj = texel(b, 0, 1);
-        tk = texel(b, 1, 1);
-        tl = texel(b, 2, 1);
-        tn = texel(b, 0, 2);
-        to = texel(b, 1, 2);
-    }
-}
-#endif
-
-// AMD's: green, and half of red and blue.
-float brightness(vec3 c)
-{
-    return c.b * 0.5 + (c.r * 0.5 + c.g);
+    vec2 most = max(abs(one), abs(other));
+    vec2 s = whole * uintBitsToFloat(uvec2(0x7ef07ebbu) - floatBitsToUint(most));
+    return clamp(s * s, 0.0, 1.0);
 }
 
-// AMD's APrxLoRcpF1.
-float approximate_rcp(float x)
+// FsrRcasF: e the pixel, b, d, f and h its neighbours in the output, all four
+// still to be moved by half of change. AMD keeps each within 0 and 1 first:
+// one that leaves them makes the lobe 0 here too. The sum and the distance of
+// two are twice their middle and half their spread, so it is all doubled.
+vec3 rcas(vec3 e, vec3 change, vec3 b, vec3 d, vec3 f, vec3 h, float strength)
 {
-    return uintBitsToFloat(0x7ef07ebbu - floatBitsToUint(x));
-}
-
-// FsrEasuSetF along one axis: how much of an edge the two differences beside
-// a texel make, 1 where they go the same way, 0 where they turn back.
-float straightness(float whole, float one, float other)
-{
-    float s = clamp(abs(whole) * approximate_rcp(max(abs(one), abs(other))), 0.0, 1.0);
-    return s * s;
-}
-
-vec3 colour_sum;
-float weight_sum;
-
-// FsrEasuTapF, with the kernel's terms folded: v is the tap's place with the
-// window's end at 1.
-void tap(vec2 v, float k, vec3 c)
-{
-    float s = clamp(dot(v, v), 0.0, 1.0);
-    float window = s - 1.0;
-    float base = s * k - 1.25;
-    float w = (base * base - 0.5625) * window * window;
-    colour_sum += c * w;
-    weight_sum += w;
-}
-
-// f: the pixel from its base texel.
-vec3 easu(vec2 f)
-{
-    float lb = brightness(tb);
-    float lc = brightness(tc);
-    float le = brightness(te);
-    float lf = brightness(tf);
-    float lg = brightness(tg);
-    float lh = brightness(th);
-    float li = brightness(ti);
-    float lj = brightness(tj);
-    float lk = brightness(tk);
-    float ll = brightness(tl);
-    float ln = brightness(tn);
-    float lo = brightness(to);
-    float w00 = (1.0 - f.x) * (1.0 - f.y);
-    float w10 = f.x * (1.0 - f.y);
-    float w01 = (1.0 - f.x) * f.y;
-    float w11 = f.x * f.y;
-    float gf = lg - lf;
-    float jf = lj - lf;
-    float kg = lk - lg;
-    float kj = lk - lj;
-    vec4 across = vec4(lg - le, lh - lf, lk - li, ll - lj);
-    vec4 down = vec4(lj - lb, lk - lc, ln - lf, lo - lg);
-    vec4 weights = vec4(w00, w10, w01, w11);
-    vec2 dir = vec2(dot(across, weights), dot(down, weights));
-    float len = (straightness(across.x, gf, lf - le) + straightness(down.x, jf, lf - lb)) * w00
-        + (straightness(across.y, lh - lg, gf) + straightness(down.y, kg, lg - lc)) * w10
-        + (straightness(across.z, kj, lj - li) + straightness(down.z, ln - lj, jf)) * w01
-        + (straightness(across.w, ll - lk, kj) + straightness(down.w, lo - lk, kg)) * w11;
-
-    float square = dot(dir, dir);
-    if (square < 1.0 / 32768.0) {
-        dir = vec2(1.0, dir.y);
-    } else {
-        dir *= inversesqrt(square);
-    }
-    len = len * 0.5;
-    len *= len;
-    float stretch = 1.0 / max(abs(dir.x), abs(dir.y));
-    vec2 scale = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
-    float lobe = 0.5 - 0.29 * len;
-    // The window ends at a square distance of 1 / lobe: the distances come
-    // in that unit.
-    scale *= sqrt(lobe);
-    vec2 dx = vec2(dir.x * scale.x, -dir.y * scale.y);
-    vec2 dy = vec2(dir.y * scale.x, dir.x * scale.y);
-    float k = 0.5 / lobe;
-    vec2 v = -(f.x * dx + f.y * dy);
-    colour_sum = vec3(0.0);
-    weight_sum = 0.0;
-    tap(v - dy, k, tb);
-    tap(v + dx - dy, k, tc);
-    tap(v - dx, k, te);
-    tap(v, k, tf);
-    tap(v + dx, k, tg);
-    tap(v + 2.0 * dx, k, th);
-    tap(v - dx + dy, k, ti);
-    tap(v + dy, k, tj);
-    tap(v + dx + dy, k, tk);
-    tap(v + 2.0 * dx + dy, k, tl);
-    tap(v + 2.0 * dy, k, tn);
-    tap(v + dx + 2.0 * dy, k, to);
-    // Within the four nearest texels: no ringing.
-    vec3 lmin = min(min(tf, tg), min(tj, tk));
-    vec3 lmax = max(max(tf, tg), max(tj, tk));
-    return min(lmax, max(lmin, colour_sum / weight_sum));
-}
-
-// FsrRcasF: e the pixel, the others its neighbours in the output.
-vec3 rcas(vec3 e, vec3 b, vec3 d, vec3 f, vec3 h)
-{
-    vec3 ring_min = min(min(b, d), min(f, h));
-    vec3 ring_max = max(max(b, d), max(f, h));
+    vec3 sum_v = b + h;
+    vec3 sum_h = d + f;
+    vec3 gap_v = b - h;
+    vec3 gap_h = d - f;
+    vec3 ring_min = min(sum_v - abs(gap_v), sum_h - abs(gap_h)) + change;
+    vec3 ring_max = max(sum_v + abs(gap_v), sum_h + abs(gap_h)) + change;
+    vec3 e2 = e + e;
     // Never so much that a channel would pass 0 or 1.
-    vec3 hit_min = min(ring_min, e) / max(4.0 * ring_max, 1e-6);
-    vec3 hit_max = (1.0 - max(ring_max, e)) / max(4.0 - 4.0 * ring_min, 1e-6);
-    vec3 lobes = max(-hit_min, -hit_max);
-    float lobe = clamp(max(lobes.r, max(lobes.g, lobes.b)), -0.1875, 0.0) * p.sharpness;
-    return clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.0, 1.0);
+    vec3 hit_min = min(ring_min, e2) * (1.0 / (abs(ring_max) + 2e-6));
+    vec3 hit_max = (2.0 - max(ring_max, e2)) * (1.0 / abs(2.000002 - ring_min));
+    vec3 hits = min(hit_min, hit_max);
+    // 0.75: AMD's limit of 0.1875, four times.
+    float lobe = clamp(min(min(hits.r, hits.g), min(hits.b, 0.75)), 0.0, 1.0) * strength;
+    return clamp((lobe * (change * 2.0 + (sum_v + sum_h)) + e) * (1.0 / (lobe * 4.0 + 1.0)), 0.0, 1.0);
 }
+
+// Row k's texels: a b c d from left to right, b and c beside the pixels.
+// The next row of the crop into place k, those two.
+#define INNER(k) { \
+    sy = clamp(row, 0, p.last.y) + p.origin.y; \
+    row++; \
+    tb##k = texelFetch(src, ivec2(cols.y, sy), 0).rgb; \
+    tc##k = texelFetch(src, ivec2(cols.z, sy), 0).rgb; \
+    light##k = vec2(brightness2(tb##k), brightness2(tc##k)); \
+    mixed##k = mix(light##k.x, light##k.y, fx); }
+
+// The outer two, once the row is beside the pixels (sy is still the row's).
+#define OUTER(k) { \
+    ta##k = texelFetch(src, ivec2(cols.x, sy), 0).rgb; \
+    td##k = texelFetch(src, ivec2(cols.w, sy), 0).rgb; }
+
+// FsrEasuF's direction and length at row i1, mixed across: into dir_b, len_b.
+#define ALONG(i0, i1, i2) { \
+    vec2 outer = vec2(brightness2(ta##i1), brightness2(td##i1)); \
+    vec2 whole = vec2(light##i1.y - outer.x, outer.y - light##i1.x); \
+    vec2 beside = vec2(light##i1.x - outer.x, outer.y - light##i1.y); \
+    vec2 s = straightness(whole, vec2(light##i1.y - light##i1.x), beside) \
+        + straightness(light##i2 - light##i0, light##i2 - light##i1, light##i1 - light##i0); \
+    dir_b = vec2(mix(whole.x, whole.y, fx), mixed##i2 - mixed##i0); \
+    len_b = s.x * half_left + s.y * half_right; }
+
+#ifdef LSFG_EDGES
+#define NEAREST(k) nearest##k = dot(tb##k, to_luma);
+#define MARK(i0, i1, i2) { \
+    vec4 around = vec4(nearest##i0, nearest##i2, dot(ta##i1, to_luma), dot(tc##i1, to_luma)); \
+    found = marked(found, min(min(min(around.x, around.y), min(around.z, around.w)), nearest##i1), \
+        max(max(max(around.x, around.y), max(around.z, around.w)), nearest##i1)); }
+#else
+#define NEAREST(k)
+#define MARK(i0, i1, i2)
+#endif
+
+// One row on: the pixels are between rows i1 and i2.
+#define CELL(i0, i1, i2, i3) { \
+    NEAREST(i2) \
+    MARK(i0, i1, i2) \
+    OUTER(i2) \
+    INNER(i3) \
+    dir_a = dir_b; \
+    len_a = len_b; \
+    ALONG(i1, i2, i3) \
+    dir_d = dir_b - dir_a; \
+    len_d = len_b - len_a; \
+    lmin = low_b; \
+    lmax = high_b; \
+    low_b = min(tb##i2, tc##i2); \
+    high_b = max(tb##i2, tc##i2); \
+    lmin = min(lmin, low_b); \
+    lmax = max(lmax, high_b); }
+
+// FsrEasuTapF for two or four taps of the row j of the cell (0 is the one
+// above the pixels). u is 1 less the tap's square distance, with the window's
+// end at 1.
+#define WEIGHTS(T, j, by_xy, by_xx) \
+    float dy = j - fy; \
+    float z = (nc * dy) * dy + 1.0; \
+    T u = clamp((by_xy * dy + by_xx) + z, 0.0, 1.0); \
+    T w = u * nk + k125; \
+    w = w * w - 0.5625; \
+    w *= u; \
+    w *= u;
+#define TAPS2(j, t1, t2) { \
+    WEIGHTS(vec2, j, qc.yz, pc.yz) \
+    colour += t1 * w.x; \
+    colour += t2 * w.y; \
+    weight += w.x + w.y; }
+#define TAPS4(j, t0, t1, t2, t3) { \
+    WEIGHTS(vec4, j, qc, pc) \
+    colour += t0 * w.x; \
+    colour += t1 * w.y; \
+    colour += t2 * w.z; \
+    colour += t3 * w.w; \
+    weight += (w.x + w.y) + (w.z + w.w); }
+
+// The output's pixels down to limit.
+#define EMIT(i0, i1, i2, i3, limit) \
+    while (fy < limit) { \
+        vec2 dir = dir_a + dir_d * fy; \
+        float len = len_a + len_d * fy; \
+        float square = dot(dir, dir); \
+        float inv = 1.0 / square; \
+        if (square < 4.0 / 32768.0) { \
+            inv = 1.0; \
+            dir.x = 1.0; \
+        } \
+        vec2 way = dir * inv; \
+        vec2 dd; \
+        dd.x = dir.x * way.x; \
+        dd.y = 1.0 - dd.x; \
+        len *= len; \
+        float s_x = 1.0 + (inversesqrt(max(dd.x, dd.y)) - 1.0) * len; \
+        float s_y = len * -0.5 + 1.0; \
+        float lobe = len * -0.29 + 0.5; \
+        s_x *= s_x * lobe; \
+        s_y *= s_y * lobe; \
+        float nk = -0.5 / lobe; \
+        float k125 = -1.25 - nk; \
+        float na = -(s_x * dd.x + s_y * dd.y); \
+        float nc = -(s_x * dd.y + s_y * dd.x); \
+        float nb = -2.0 * dir.y * way.x * (s_x - s_y); \
+        vec4 pc = na * x2; \
+        vec4 qc = nb * xs; \
+        vec3 colour = vec3(0.0); \
+        float weight = 0.0; \
+        TAPS2(-1.0, tb##i0, tc##i0) \
+        TAPS4(0.0, ta##i1, tb##i1, tc##i1, td##i1) \
+        TAPS4(1.0, ta##i2, tb##i2, tc##i2, td##i2) \
+        TAPS2(2.0, tb##i3, tc##i3) \
+        /* Within the four nearest texels: no ringing. */ \
+        vec3 e = min(lmax, max(lmin, colour / weight)); \
+        vec3 left = textureLod(src, vec2(tap_l, ty), 0.0).rgb; \
+        vec3 right = textureLod(src, vec2(tap_r, ty), 0.0).rgb; \
+        yf += 1.0; \
+        ty = clamp(yf * tap_step + tap_first, 0.0, 1.0) * tap_range + tap_top; \
+        vec4 below = textureLod(src, vec2(tap_x, ty), 0.0); \
+        fy += step_y; \
+        put(ivec2(x, int(yf - 1.0)), \
+            vec4(rcas(e, e - here, above, left, right, below.rgb, strength), below.a)); \
+        above = here; \
+        here = below.rgb; \
+    } \
+    fy -= 1.0;
+
+#define STEP(i0, i1, i2, i3, limit) CELL(i0, i1, i2, i3) EMIT(i0, i1, i2, i3, limit)
 
 void main()
 {
+    // A group past the output's end does its last column again.
+    int x = min(int(gl_GlobalInvocationID.x), p.out_size.x - 1);
+    vec2 scale = p.out_inv * p.src_size;
+    float pos = (float(x) + 0.5) * scale.x - 0.5;
+    float first = floor(pos + tie);
+    float fx = pos - first;
+    ivec4 cols = clamp(ivec4(int(first)) + ivec4(-1, 0, 1, 2), 0, p.last.x) + p.origin.x;
+    // Where the bilinear samples are: the pixel's column and the ones beside.
+    float centre = pos + 0.5 + p.src_origin.x;
+    float tap_x = clamp(centre, p.tap_lo.x, p.tap_hi.x) * p.tex_inv.x;
+    float tap_l = clamp(centre - scale.x, p.tap_lo.x, p.tap_hi.x) * p.tex_inv.x;
+    float tap_r = clamp(centre + scale.x, p.tap_lo.x, p.tap_hi.x) * p.tex_inv.x;
 #ifdef LSFG_EDGES
-    load_tile(ivec2(gl_LocalInvocationID.xy), ivec2(gl_WorkGroupID.xy));
-    barrier();
-#endif
-    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
-    if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
-        return;
+    // Right to left when that puts the nearest texel second: the marks are
+    // about it.
+    if (fx >= 0.5 - tie) {
+        cols = cols.wzyx;
+        fx = 1.0 - fx;
     }
-    vec2 pos = (vec2(o) + 0.5) * p.out_inv * p.src_size - 0.5;
-#ifdef LSFG_EDGES
-    // Never outside of what the tile holds, whatever the rounding.
-    ivec2 b = clamp(ivec2(floor(pos)), inner_first, inner_first + inner_count - 2);
-    vec2 f = pos - vec2(b);
-    int at = (b.y - tile_first.y) * tile + b.x - tile_first.x;
-    ivec2 next = ivec2(f.x >= 0.5 ? 1 : 0, f.y >= 0.5 ? 1 : 0);
-    vec2 move = edge_move(f - vec2(next), at + next.y * tile + next.x);
-    pos += move;
-    f += move;
-    vec2 whole = floor(f);
-    f -= whole;
-    at += int(whole.y) * tile + int(whole.x);
-    load_taps(at);
-#else
-    vec2 b = floor(pos);
-    vec2 f = pos - b;
-    load_taps(ivec2(b));
+    int found = 0;
+    float nearest0, nearest1, nearest2, nearest3;
 #endif
-    vec3 bilinear = mix(mix(tf, tg, f.x), mix(tj, tk, f.x), f.y);
-    vec3 e = easu(f);
+    vec4 xs = vec4(-1.0, 0.0, 1.0, 2.0) - fx;
+    vec4 x2 = xs * xs;
+    float half_right = 0.5 * fx;
+    float half_left = 0.5 - half_right;
 
-    // The neighbours, asked for after EASU: before it their colours would
-    // take registers through all of its arithmetic, and it measures slower.
-    // (The alpha comes with one of them: one value over a finished frame.)
-    vec3 change = 0.5 * (e - bilinear);
-    vec2 centre = pos + 0.5 + p.src_origin;
-    vec2 pixel = p.out_inv * p.src_size;
-    vec4 up = textureLod(src, clamp(centre - vec2(0.0, pixel.y), p.tap_lo, p.tap_hi) * p.tex_inv, 0.0);
-    vec3 left = textureLod(src, clamp(centre - vec2(pixel.x, 0.0), p.tap_lo, p.tap_hi) * p.tex_inv, 0.0).rgb;
-    vec3 right = textureLod(src, clamp(centre + vec2(pixel.x, 0.0), p.tap_lo, p.tap_hi) * p.tex_inv, 0.0).rgb;
-    vec3 down = textureLod(src, clamp(centre + vec2(0.0, pixel.y), p.tap_lo, p.tap_hi) * p.tex_inv, 0.0).rgb;
-    e = rcas(e, clamp(up.rgb + change, 0.0, 1.0), clamp(left + change, 0.0, 1.0), clamp(right + change, 0.0, 1.0),
-        clamp(down + change, 0.0, 1.0));
-    put(o, vec4(e, up.a));
+    int first_row = strip_row();
+    float step_y = scale.y;
+    vec2 start = strip_start(first_row, step_y);
+    float yf = start.x;  // the pixel's row, and how far below its cell's first row of texels it is
+    float fy = start.y;
+    int row = first_row - 1;
+
+    // The samples' rows as a share of the way from the crop's first to its
+    // last: a clamp to 0 and 1 is free.
+    float tap_top = p.tap_lo.y * p.tex_inv.y;
+    float tap_range = p.tap_hi.y * p.tex_inv.y - tap_top;
+    float per_row = 1.0 / max(p.src_size.y - 1.0, 1.0);
+    float tap_step = step_y * per_row;
+    float tap_first = (0.5 * step_y - 0.5) * per_row;
+    float ty = clamp((yf - 1.0) * tap_step + tap_first, 0.0, 1.0) * tap_range + tap_top;
+    vec3 above = textureLod(src, vec2(tap_x, ty), 0.0).rgb;
+    ty = clamp(yf * tap_step + tap_first, 0.0, 1.0) * tap_range + tap_top;
+    vec3 here = textureLod(src, vec2(tap_x, ty), 0.0).rgb;
+    float strength = -0.25 * p.sharpness;
+
+    int sy;
+    vec3 ta0, ta1, ta2, ta3;
+    vec3 tb0, tb1, tb2, tb3;
+    vec3 tc0, tc1, tc2, tc3;
+    vec3 td0, td1, td2, td3;
+    vec2 light0, light1, light2, light3;
+    float mixed0, mixed1, mixed2, mixed3;
+    vec3 lmin, lmax, low_b, high_b;
+    vec2 dir_a, dir_b, dir_d;
+    float len_a, len_b, len_d;
+
+    INNER(0) INNER(1) OUTER(1) INNER(2) ALONG(0, 1, 2)
+    NEAREST(0) NEAREST(1)
+    low_b = min(tb1, tc1);
+    high_b = max(tb1, tc1);
+    for (int turn = 7; turn >= 0; --turn) {
+        STEP(0, 1, 2, 3, 1.0 - tie)
+        STEP(1, 2, 3, 0, 1.0 - tie)
+        STEP(2, 3, 0, 1, 1.0 - tie)
+        // Half a texel past the crop's last row the output ends.
+        float end = turn + strips_left() == 1 ? 0.5 : 1.0 - tie;
+        STEP(3, 0, 1, 2, end)
+    }
+#ifdef LSFG_EDGES
+    store_marks(found, first_row);
+#endif
 }

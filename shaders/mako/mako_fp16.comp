@@ -2,7 +2,7 @@
 // Copyright 2026 ChanseyIsTheBest (renut_nx_ultimate_base), eugeniosegala (MAKO)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The FP16 form of mako_fast.comp (renut_mako_fp16; renut's
+// MAKO pixel by pixel in FP16 (renut_mako_fp16; renut's
 // ui_upscale_mako_fp16_ps.deko3d.glsl): the eight taps summed in packed halves.
 // Each textureLod's two PACKs become one TEXS.F16 (red and green in one
 // register, blue and alpha in another), one HMUL2 / HFMA2 per pair and tap,
@@ -11,7 +11,7 @@
 //
 // Needs a uam with renut's patches 15 (dk_h2op) and 19 (packed halves from
 // samples): configure with LSFG_UAM_H2OP_TOOL. Without it the runtime runs
-// mako_fast.comp and reports FP16 as unavailable.
+// mako.comp and reports FP16 as unavailable.
 //
 // MAKO Scaler (github.com/eugeniosegala/MAKO, engine/mako-render/src/shaders/
 // spatial_scaling.comp) back as a compute pass, with renut's fast form
@@ -27,7 +27,7 @@
 // which with a linear sampler is exactly MAKO's clamp to edge, also when the
 // crop is smaller than the texture.
 //
-// As mako_fast.comp: a pixel whose four texels are one colour stores it at
+// A pixel whose four texels are one colour stores it at
 // once (the filter gives it back byte for byte: the clamp to the 2x2 range
 // takes the packed sum out of it), and with both every store goes into the
 // real frame's output too.

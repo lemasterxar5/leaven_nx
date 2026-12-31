@@ -8,9 +8,13 @@
 #include <bilinear_dksh.h>
 #include <fsr1_dksh.h>
 #include <fsr1_edges_dksh.h>
+#include <fsr1_marks_dksh.h>
 #include <light_frag_dksh.h>
+#include <mako_dksh.h>
 #include <mako_edges_dksh.h>
-#include <mako_fast_dksh.h>
+#include <mako_flat_dksh.h>
+#include <mako_flat_marks_dksh.h>
+#include <mako_marks_dksh.h>
 #include <present_frag_dksh.h>
 #include <present_vert_dksh.h>
 #if LSFG_HAVE_MAKO_FP16
@@ -31,19 +35,15 @@ namespace {
 constexpr std::uint32_t descriptor_size = sizeof(DkImageDescriptor);
 // Two uniform regions (a binding's address is 256-byte aligned): the
 // present draw's at 0, Mako's at uniform_size, so Mako's parameters stay in
-// the buffer from frame to frame. After them Mako's group table (binding 1).
+// the buffer from frame to frame.
 constexpr std::uint32_t uniform_size = 0x100;
 constexpr std::uint32_t uniform_regions = 2;
-constexpr std::uint32_t table_offset = uniform_size * uniform_regions;
-constexpr std::uint32_t table_size = sizeof(mako::GroupTable);
 
-// std140, as the MakoParams of mako_fast.comp, mako_edges.comp, fsr1.comp,
-// mako_fp16.comp and bilinear.comp (the last three read the first members
-// and both).
+// std140, as the MakoParams of upscale/common.glsl, mako_fp16.comp and
+// bilinear.comp (these two read the first members and both).
 using UpscaleParams = mako::Params;
 static_assert(sizeof(UpscaleParams) <= uniform_size);
 static_assert(sizeof(UpscaleParams) <= 256, "Gpu::Pushed holds it");
-static_assert(table_size % 0x100 == 0 && table_size <= 0x10000, "a uniform buffer's size");
 
 struct PresentParams {
     float src_origin[2];
@@ -153,13 +153,17 @@ ErrorCode Gpu::create() noexcept {
         return ErrorCode::out_of_memory;
     }
 
-    std::array<Program, 9> programs{{
+    std::array<Program, 13> programs{{
         {present_vert_dksh, present_vert_dksh_size, &present_vertex_},
         {present_frag_dksh, present_frag_dksh_size, &present_fragment_},
         {light_frag_dksh, light_frag_dksh_size, &light_fragment_},
-        {mako_fast_dksh, mako_fast_dksh_size, &mako_},
+        {mako_dksh, mako_dksh_size, &mako_},
+        {mako_flat_dksh, mako_flat_dksh_size, &mako_flat_},
+        {mako_marks_dksh, mako_marks_dksh_size, &mako_marks_},
+        {mako_flat_marks_dksh, mako_flat_marks_dksh_size, &mako_flat_marks_},
         {mako_edges_dksh, mako_edges_dksh_size, &mako_edges_},
         {fsr1_dksh, fsr1_dksh_size, &fsr1_},
+        {fsr1_marks_dksh, fsr1_marks_dksh_size, &fsr1_marks_},
         {fsr1_edges_dksh, fsr1_edges_dksh_size, &fsr1_edges_},
         {bilinear_dksh, bilinear_dksh_size, &bilinear_},
 #if LSFG_HAVE_MAKO_FP16
@@ -210,7 +214,7 @@ ErrorCode Gpu::create() noexcept {
 
     if (!image_descriptors_.create(device_, descriptor_count * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !sampler_descriptors_.create(device_, descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-        || !uniforms_.create(device_, table_offset + table_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
+        || !uniforms_.create(device_, uniform_size * uniform_regions, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !timestamps_.create(device_, timestamp_slots * 16U, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
         return ErrorCode::out_of_memory;
     }
@@ -395,10 +399,26 @@ void Gpu::draw_whole(const DkCmdBuf commands, const DkShader& fragment, const vo
     dkCmdBufDraw(commands, DkPrimitive_Triangles, 3, 1, 0, 0);
 }
 
-bool Gpu::smooths_edges(const protocol::UpscaleFilter filter, const std::uint32_t crop_width,
-    const std::uint32_t crop_height, const std::uint32_t dst_width, const std::uint32_t dst_height) noexcept {
-    return filter != protocol::UpscaleFilter::bilinear
-        && mako::edges_fit(crop_width, crop_height, dst_width, dst_height);
+// The walk's marks: what the largest pass so far took (177 KB from 720p to
+// 1080p), and none before "Smooth edges" is first on.
+bool Gpu::marks_fit(const std::uint32_t bytes) noexcept {
+    if (bytes <= marks_bytes_) {
+        return true;
+    }
+    if (bytes >= marks_refused_) {
+        return false;
+    }
+    // The lists submitted may still use the block that goes.
+    idle();
+    marks_bytes_ = 0;
+    marks_ = std::make_unique<Block>();
+    if (!marks_->create(device_, bytes, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
+        marks_.reset();
+        marks_refused_ = bytes;
+        return false;
+    }
+    marks_bytes_ = bytes;
+    return true;
 }
 
 void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const bool edges,
@@ -424,32 +444,33 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     }
     bind_tables(commands);
 
-    const bool smooth = edges && smooths_edges(filter, crop.width, crop.height, dst_width, dst_height);
+    const std::uint32_t marks_bytes = mako::marks_bytes(dst_width, crop.height);
+    const bool smooth = edges && filter != protocol::UpscaleFilter::bilinear && marks_fit(marks_bytes);
+    // Pixel by pixel, in groups of 8 x 8; the others walk down the crop.
+    bool walk = false;
     const DkShader* shader = &bilinear_;
-    if (filter == protocol::UpscaleFilter::mako) {
-        shader = smooth ? &mako_edges_ : fp16 && fp16_valid_ ? &mako_fp16_ : &mako_;
+    const DkShader* then = nullptr;
+    if (filter == protocol::UpscaleFilter::mako && !smooth && fp16 && fp16_valid_) {
+        shader = &mako_fp16_;
+    } else if (filter == protocol::UpscaleFilter::mako) {
+        walk = true;
+        shader = flat > 0.0F ? (smooth ? &mako_flat_marks_ : &mako_flat_) : (smooth ? &mako_marks_ : &mako_);
+        then = &mako_edges_;
     } else if (filter == protocol::UpscaleFilter::fsr1) {
-        shader = smooth ? &fsr1_edges_ : &fsr1_;
+        walk = true;
+        shader = smooth ? &fsr1_marks_ : &fsr1_;
+        then = &fsr1_edges_;
     }
     dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
     const UpscaleParams params = mako::params(mako::Inputs{crop.x, crop.y, crop.width, crop.height, src_width,
         src_height, dst_width, dst_height, sharpness, flat, also == nullptr ? 0 : also_bgr ? 2 : 1});
     // Mako's own region: pushed again only when a value changed (the crop,
-    // the sizes, the sliders); the buffer keeps it between frames. The group
-    // table follows from those values alone: it goes with them, as many
-    // entries as the dispatch has group columns or rows (bilinear.comp and
-    // fsr1.comp without edges read neither the table nor what comes after
-    // both).
+    // the sizes, the sliders); the buffer keeps it between frames.
     const DkGpuAddr region = uniforms_.gpu() + uniform_size;
-    const DkGpuAddr groups = uniforms_.gpu() + table_offset;
     dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 0, region, uniform_size);
-    dkCmdBufBindUniformBuffer(commands, DkStage_Compute, 1, groups, table_size);
     const Pushed& known = upscale_list_.size != 0 ? upscale_list_ : upscale_buffer_;
     if (known.size != sizeof(params) || std::memcmp(known.bytes.data(), &params, sizeof(params)) != 0) {
         dkCmdBufPushConstants(commands, region, uniform_size, 0, sizeof(params), &params);
-        const mako::GroupTable table = mako::groups(params);
-        dkCmdBufPushConstants(commands, groups, table_size, 0,
-            mako::group_lines(params) * static_cast<std::uint32_t>(sizeof(mako::GroupLine)), table.data());
         std::memcpy(upscale_list_.bytes.data(), &params, sizeof(params));
         upscale_list_.size = sizeof(params);
     }
@@ -457,7 +478,22 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     const std::array<DkResHandle, 2> images{dkMakeImageHandle(target_descriptor), dkMakeImageHandle(also_descriptor)};
     dkCmdBufBindTextures(commands, DkStage_Compute, 0, &texture, 1);
     dkCmdBufBindImages(commands, DkStage_Compute, 0, images.data(), static_cast<std::uint32_t>(images.size()));
-    dkCmdBufDispatchCompute(commands, (dst_width + 7U) / 8U, (dst_height + 7U) / 8U, 1);
+    if (!walk) {
+        dkCmdBufDispatchCompute(commands, (dst_width + 7U) / 8U, (dst_height + 7U) / 8U, 1);
+        return;
+    }
+    const std::uint32_t columns = mako::walk_columns(dst_width);
+    const std::uint32_t strips = mako::walk_strips(crop.height);
+    if (smooth) {
+        dkCmdBufBindStorageBuffer(commands, DkStage_Compute, 0, marks_->gpu(), marks_bytes);
+    }
+    dkCmdBufDispatchCompute(commands, columns, strips, 1);
+    if (smooth) {
+        // It reads the marks, and its stores go over the walk's.
+        dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Shader);
+        dkCmdBufBindShaders(commands, DkStageFlag_Compute, &then, 1);
+        dkCmdBufDispatchCompute(commands, columns, strips * mako::edge_groups, 1);
+    }
 }
 
 void Gpu::timestamp(const DkCmdBuf commands, const std::uint32_t index) noexcept {
