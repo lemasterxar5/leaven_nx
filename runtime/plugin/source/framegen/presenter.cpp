@@ -192,6 +192,8 @@ bool g_started_off{};
 // Generation was: no shader caches were read for it nor its window made, so
 // only the antialiasing runs, by itself.
 bool g_started_ungenerated{};
+// The antialiasing that game's build has: the last one asked for (to_carry).
+protocol::Antialiasing g_carried{protocol::Antialiasing::off};
 OeQuery g_operation_mode{};
 OeQuery g_focus_state{};
 
@@ -995,6 +997,19 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
     return !g_started_ungenerated && g_control.enabled != 0;
 }
 
+// The antialiasing for a build in a game that started without generation: the
+// last one that was on. Its window has two textures (extend_to_smooth), and
+// that is enough with the frame between them in the capture. Turned off, the
+// frames go the same way, only not smoothed: copied straight into such a
+// window, the game's GPU waited for the display every frame (60 fps to 47 in
+// the simulator, and to 30).
+[[nodiscard]] protocol::Antialiasing to_carry() noexcept {
+    if (g_control.antialiasing != protocol::Antialiasing::off) {
+        g_carried = g_control.antialiasing;
+    }
+    return g_carried;
+}
+
 // The antialiasing by itself: nothing generated nor upscaled.
 [[nodiscard]] bool smooths_alone(const Build& wanted) noexcept {
     return !wanted.generate && !wanted.upscale && wanted.antialiasing != protocol::Antialiasing::off;
@@ -1017,7 +1032,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
     wanted.generate = generation_on();
     wanted.upscale = generation_on() && game_cropped() && upscale.mode != protocol::UpscaleMode::off;
     if (g_started_ungenerated) {
-        wanted.antialiasing = g_control.antialiasing;
+        wanted.antialiasing = to_carry();
     }
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
@@ -1762,6 +1777,11 @@ void run_frame(const Frame& frame) noexcept {
     const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
+    if (gen == nullptr && !frame.upscale && !frame.antialias) {
+        // The antialiasing turned off in its own window (to_carry).
+        g_smoothed.store(false, std::memory_order_relaxed);
+        return false;
+    }
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
         && gen->config().width == g_bridge.width() && gen->config().height == g_bridge.height();
     // The real frame's output stored by Mako itself (mako_store): the copy of
@@ -3252,6 +3272,7 @@ void seed_window_textures(const std::uint8_t setting) noexcept {
 void seed_start(const bool generating, const bool smoothing) noexcept {
     g_started_off = !generating && !smoothing;
     g_started_ungenerated = !generating;
+    g_carried = g_control.antialiasing;
 }
 
 bool started_off() noexcept {
@@ -3319,8 +3340,9 @@ struct BarWindow {
 // The window for the antialiasing by itself: textures of the runtime's so that
 // the game draws its next frame while the last one is smoothed
 // (virtual_window::Kind::pair). Without the memory for them, and for the build
-// that follows, the window stays the game's own: smoothed just the same, with
-// the game's next acquire waiting for it.
+// that follows, fewer, or only the game's (single). Without that much, the
+// window stays the game's own: smoothed just the same, with the game's next
+// acquire waiting for it.
 [[nodiscard]] bool extend_to_smooth(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
@@ -3334,16 +3356,22 @@ struct BarWindow {
     }
     const std::size_t leave
         = build_bytes(expected_build(layout.width, layout.height), layout.width, layout.height, layout.format);
-    bool added = virtual_window::extend(g_procs, builder, game, game_count, virtual_window::pair_textures, layout,
-        textures, count, leave, virtual_window::Kind::pair);
-    if (added && game_heap::ready() && game_heap::free_bytes() < leave) {
-        // They would take the antialiasing's own memory.
-        added = game_heap::reserve(leave);
-        if (!added) {
+    bool added = false;
+    for (const virtual_window::Kind kind : {virtual_window::Kind::pair, virtual_window::Kind::single}) {
+        nvn::Texture* const* own = nullptr;
+        std::uint32_t own_count = 0;
+        added = virtual_window::extend(g_procs, builder, game, game_count, virtual_window::pair_textures, layout, own,
+            own_count, leave, kind);
+        if (added && game_heap::ready() && game_heap::free_bytes() < leave && !game_heap::reserve(leave)) {
+            // They would take the antialiasing's own memory.
             virtual_window::release();
+            added = false;
         }
-    }
-    if (!added) {
+        if (added) {
+            textures = own;
+            count = own_count;
+            break;
+        }
         game_heap::trim();
     }
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
@@ -3852,6 +3880,10 @@ bool planned(const nvn::Window* const window) noexcept {
     const protocol::Antialiasing smoothing = g_control.antialiasing;
     const bool can_smooth = NvnBridge::antialiased_format(g_map.textures[0].format);
     const bool alone = mode == GenerationMode::off && !upscale;
+    // Turned off in a window made for it (to_carry).
+    const bool carried = alone && g_started_ungenerated && !g_started_off && smoothing == protocol::Antialiasing::off
+        && virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window));
+    const protocol::Antialiasing to_build = carried ? to_carry() : smoothing;
     g_antialias_left_out = smoothing != protocol::Antialiasing::off && !can_smooth
         ? static_cast<std::uint32_t>(protocol::status_antialiasing_no_format)
         : 0U;
@@ -3861,7 +3893,7 @@ bool planned(const nvn::Window* const window) noexcept {
         deactivate();
     }
     g_mode = mode;
-    if (alone && (g_started_off || !may_run || !can_smooth || smoothing == protocol::Antialiasing::off)) {
+    if (alone && (g_started_off || !may_run || !can_smooth || to_build == protocol::Antialiasing::off)) {
         if (g_active) {
             deactivate();
         }
@@ -3920,7 +3952,7 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
     }
     if (can_smooth) {
-        wanted.antialiasing = smoothing;
+        wanted.antialiasing = to_build;
     }
     // Refused already for these settings and this window: not asked again.
     if (g_antialias_short.exchange(false, std::memory_order_acquire)) {
@@ -3941,8 +3973,8 @@ bool planned(const nvn::Window* const window) noexcept {
     } else {
         g_fit.valid = false;
     }
-    if (can_smooth && wanted.antialiasing != smoothing) {
-        g_antialias_left_out = protocol::status_antialiasing_no_memory;
+    if (can_smooth && wanted.antialiasing != to_build) {
+        g_antialias_left_out = carried ? 0U : static_cast<std::uint32_t>(protocol::status_antialiasing_no_memory);
         // It was all there was to do: the game's own frames, and the memory
         // back to the pool.
         if (alone) {
@@ -4418,7 +4450,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     {
         const std::uint32_t sent = g_drawn_now.load(std::memory_order_relaxed);
         const std::uint32_t next = (sent + 1U) % g_drawn.size();
-        const bool wanted = g_drawn_ready && g_owns_window && !virtual_window::shared()
+        const bool wanted = g_drawn_ready && g_owns_window && !virtual_window::reused()
             && has(g_control.optimizations, protocol::opt_start_at_once);
         const bool fenced = wanted && g_drawn_fenced[sent].load(std::memory_order_acquire);
         g_drawn_last.store(fenced ? static_cast<int>(sent) : -1, std::memory_order_release);
@@ -4458,7 +4490,8 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.optimizations = g_control.optimizations;
     frame.filter = settings.filter;
     frame.fp16 = settings.fp16 != 0;
-    frame.antialias = g_built.antialiasing != protocol::Antialiasing::off && g_antialias != nullptr;
+    frame.antialias = g_built.antialiasing != protocol::Antialiasing::off && g_antialias != nullptr
+        && g_control.antialiasing != protocol::Antialiasing::off;
     // The antialiasing smoothed them already.
     frame.edges = settings.smooth_edges != 0 && !frame.antialias;
     frame.sharpness = milli(settings.sharpness_milli);
@@ -4653,15 +4686,18 @@ namespace {
 }
 
 // The antialiasing by itself: the last frame is still being smoothed when the
-// game asks for its next one's texture. The window's goes to that last frame
-// now, not when it is presented, and the game goes on once the display let it
-// go: as many frames queued as with the game's own window. Taken later, every
-// frame showed a refresh later than that.
+// game asks for its next one's texture. The game goes on once the display let
+// go of the window's texture taken last: as many frames queued as with a
+// window of its own. In a window of three or more, that is the one the last
+// frame goes into, taken now and not as it is presented (every frame showed a
+// refresh later); with two that would be a frame too soon, and the game ran at
+// half its rate.
 void start_smoothed_frame() noexcept {
     if (!g_active || !smooths_alone(g_built) || armGetTls() != g_present_thread) {
         return;
     }
-    if (g_pending_valid && g_pending.frame.texture < 0) {
+    if (virtual_window::window_texture_count() > virtual_window::pair_textures && g_pending_valid
+        && g_pending.frame.texture < 0) {
         g_pending.frame.texture = acquire_target(g_game_queue, g_active_window);
     }
     if (g_release_unseen) {
@@ -4701,7 +4737,7 @@ int acquire_for_game(nvn::Sync* const sync) noexcept {
     // little. Never answered sooner, not even 2 ms: the GPU faulted within a
     // minute of it (2520-0000). A shared window's last frame is drawn by now
     // (start_shared_frame).
-    const bool drawn = !virtual_window::shared() && has(g_control.optimizations, protocol::opt_start_at_once);
+    const bool drawn = !virtual_window::reused() && has(g_control.optimizations, protocol::opt_start_at_once);
     // Not known where its last frame ended: this fence, behind the plugin's
     // copies too.
     const int last = g_drawn_last.exchange(-1, std::memory_order_acq_rel);

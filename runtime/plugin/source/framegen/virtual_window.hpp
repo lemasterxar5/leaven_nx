@@ -42,8 +42,9 @@ inline constexpr std::uint32_t min_textures = 4;
 // 1080p), where a window of the runtime's own takes four or five.
 inline constexpr std::uint32_t shared_textures = 3;
 // What the antialiasing needs without generation, one present a frame: the
-// one on screen, the one queued behind it and the one the next frame goes into.
-inline constexpr std::uint32_t pair_textures = 3;
+// one on screen and the one the next frame goes into. The frame between them
+// waits in the bridge's capture.
+inline constexpr std::uint32_t pair_textures = 2;
 
 // Which textures the game draws into, and which the window shows.
 enum class Kind : std::uint8_t {
@@ -51,8 +52,13 @@ enum class Kind : std::uint8_t {
     shared,  // the game's first drawn into, its others in the window (shared_textures)
     // The game's first two drawn into, a third one in the window
     // (pair_textures): it draws its next frame while the last one is still on
-    // the GPU, as with a window of its own, for as few textures as that takes.
+    // the GPU, as with a window of its own, for one texture more than the
+    // game's three.
     pair,
+    // The game's first drawn into, its others in the window (pair_textures):
+    // none more than its three, one more than its two. A game that waits on
+    // the CPU for its texture waits for its last frame's drawing.
+    single,
 };
 
 // Why the last extend() gave none, for the overlay's dump.
@@ -103,6 +109,8 @@ void on_window(const nvn::WindowBuilder* builder, const nvn::Window* window, boo
 [[nodiscard]] bool owns(const nvn::Window* window) noexcept;
 // The window bound shares the game's textures.
 [[nodiscard]] bool shared() noexcept;
+// Or a single one: the game draws every frame into the same texture.
+[[nodiscard]] bool reused() noexcept;
 [[nodiscard]] std::uint32_t window_texture_count() noexcept;
 [[nodiscard]] std::uint32_t game_texture_count() noexcept;
 [[nodiscard]] const nvn::Texture* game_texture(std::uint32_t index) noexcept;

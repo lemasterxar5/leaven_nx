@@ -1119,27 +1119,37 @@ primero de **Image**, con su ejemplo. En el perfil, `antialiasing = off | fxaa |
 Basta con que el perfil tenga uno de los dos encendido para que el plugin trabaje. Solo con el antialiasing no se leen los
 shaders de LSFG ni se crea nada del generador.
 
-- **Memoria a 1080 líneas:** la captura (8,3 MB), las marcas (1,3 MB en SMAA, 3,3 en FXAA) y texturas de ventana.
-- **Ventana** (`virtual_window::Kind::pair`): el juego dibuja en dos de sus texturas y la ventana tiene tres; con un juego de
-  tres se crean dos, con uno de dos, tres. Así dibuja el siguiente cuadro mientras la GPU suaviza el anterior. Si no hay
-  memoria para ellas, se suaviza en la ventana del juego y su CPU espera a la GPU.
-- **Retraso** (`start_smoothed_frame`): el cuadro que se está suavizando recibe su textura cuando el juego pide la siguiente, y
-  el juego sigue cuando la pantalla la suelta. Dándosela al presentar, cada cuadro salía un refresco más tarde.
-- **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Si arrancó
-  con los dos apagados, hay que reiniciarlo (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el
-  juego arrancó sin Frame Generation, también desde el próximo inicio.
+- **Siempre hace falta**, a 1080 líneas: la captura (8,3 MB) y las marcas (1,3 MB en SMAA, 3,3 en FXAA).
+- **Ventana de dos texturas** (`extend_to_smooth`), para que el juego dibuje el siguiente cuadro mientras se suaviza el
+  anterior, que espera en la captura. Se prueba por orden, según la memoria que haya:
 
-Simulador del PC (no es la consola), pantalla a 60 Hz, 1,8 ms de SMAA; fps y retraso del juego que pide su textura nada más
-presentar:
+  | | El juego dibuja en | Texturas nuevas con 3 del juego | con 2 | Total con SMAA |
+  |---|---|---|---|---|
+  | `Kind::pair` | sus dos primeras | 1 | 2 | 18 / 26 MB |
+  | `Kind::single` | la primera | 0 | 1 | 10 / 18 MB |
+  | la del juego | las suyas | 0 | 0 | 10 MB |
 
-| GPU / CPU del juego | Sin plugin | SMAA solo | SMAA en la ventana del juego |
-|---|---|---|---|
-| 8 / 5 ms | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 34 ms |
-| 10 / 12 ms | 60,0 · 38 ms | 60,0 · 38 ms | 47,5 · 17 ms |
-| 14 / 6 ms | 60,0 · 44 ms | 58,6 · 45 ms | 49,9 · 23 ms |
+  Con `single`, un juego que espera a su textura con la CPU espera a que se dibuje su último cuadro. En la ventana del juego
+  esperan todos.
+- **Retraso** (`start_smoothed_frame`): el juego sigue cuando la pantalla suelta la última textura cogida, así que no se
+  encolan más cuadros que en una ventana normal.
+- **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Apagado, en
+  una ventana de dos, los cuadros siguen pasando por la captura sin suavizarse (`to_carry`): copiados directamente, la GPU
+  esperaba a la pantalla en cada uno y se caía a 47 fps, o a 30. Si arrancó con los dos apagados, hay que reiniciarlo
+  (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el juego arrancó sin Frame Generation, también
+  desde el próximo inicio.
 
-El retraso sube un refresco (17 ms) en los juegos que esperan a su textura con la CPU (de 21-28 ms a 38-45) y en los de
-30 fps; en los que son las dos cosas, dos.
+Simulador del PC (no es la consola), pantalla a 60 Hz y 1,8 ms de SMAA, con un juego de tres texturas; fps y retraso:
+
+| GPU / CPU, y cómo espera | Sin plugin | `pair` | `single` | Ventana del juego |
+|---|---|---|---|---|
+| 8 / 5 ms, con la GPU | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 34 ms |
+| 10 / 12 ms, con la GPU | 60,0 · 38 ms | 60,0 · 37 ms | 60,0 · 37 ms | 47,5 · 17 ms |
+| 14 / 6 ms, con la GPU | 60,0 · 44 ms | 58,6 · 45 ms | 58,6 · 45 ms | 49,9 · 23 ms |
+| 10 / 12 ms, con la CPU | 60,0 · 21 ms | 60,0 · 37 ms | 51,6 · 34 ms | 47,5 · 17 ms |
+| 14 / 6 ms, con la CPU | 60,0 · 27 ms | 58,6 · 45 ms | 49,9 · 42 ms | 49,9 · 23 ms |
+
+A 30 fps el retraso sube 8-10 ms (73-75 a 83-84), y 33 en los que esperan con la CPU.
 
 ## Por qué gasta poco
 

@@ -290,18 +290,16 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     State& s = g_state;
     g_failure = Failure::none;
     const bool exact = kind != Kind::own;
-    wanted = kind == Kind::shared ? shared_textures : kind == Kind::pair ? pair_textures : std::min(wanted, max_textures);
+    wanted = kind == Kind::shared ? shared_textures : exact ? pair_textures : std::min(wanted, max_textures);
     if (!procs.complete()) {
         g_failure = Failure::procs;
         return false;
     }
     // The game's it draws into, and those after them, which stay in the window.
-    const std::uint32_t drawn = kind == Kind::shared ? std::min(game_count, 1U)
-        : kind == Kind::pair                         ? std::min(game_count, 2U)
-                                                     : game_count;
+    const std::uint32_t drawn = kind == Kind::own ? game_count : std::min(game_count, kind == Kind::pair ? 2U : 1U);
     const std::uint32_t kept = game_count - drawn;
     if (game == nullptr || game_count == 0 || game_count > max_game_textures
-        || (exact ? kept : game_count) >= wanted) {
+        || (kind == Kind::single ? kept > wanted : (exact ? kept : game_count) >= wanted)) {
         g_failure = Failure::game_textures;
         return false;
     }
@@ -315,7 +313,16 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     // down to what x2 needs (three plus one generated). One with textures of
     // the game's gets exactly those it lacks.
     const std::uint32_t own = wanted - kept;
-    if (s.made == 0 || s.kind != kind || (exact ? s.made != own : s.made > own)
+    if (own == 0) {
+        // The game's own are enough: only the copies between them.
+        destroy();
+        s.procs = procs;
+        s.layout = layout;
+        if (!create(0)) {
+            destroy();
+            return false;
+        }
+    } else if (s.made == 0 || s.kind != kind || (exact ? s.made != own : s.made > own)
         || !same_layout(s.layout, layout)) {
         const std::uint32_t fewest = exact ? own : std::max(game_count + 1U, min_textures);
         // The most that leave the build its memory; failing that, the fewest
@@ -407,6 +414,10 @@ bool owns(const nvn::Window* const window) noexcept {
 
 bool shared() noexcept {
     return g_state.bound && g_state.kind == Kind::shared;
+}
+
+bool reused() noexcept {
+    return g_state.bound && (g_state.kind == Kind::shared || g_state.kind == Kind::single);
 }
 
 std::uint32_t window_texture_count() noexcept {

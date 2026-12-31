@@ -370,3 +370,8 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Comprobado: 16 pruebas en PC, unas 180 partidas al azar (30 de ellas con la opción apagada: las mismas llamadas a NVN que antes) y las páginas de la app en los diez idiomas.
   - No entra: el escalador sigue necesitando Frame Generation.
   - Instalado por FTP a las 17:17 (plugin 928.248 bytes, overlay 942.136, app 4.521.062), leído de vuelta e igual. **Falta verlo y medirlo en la consola.** No está en la 0.1.3 publicada.
+- 2026-12-31: el antialiasing sin Frame Generation pide menos memoria. El usuario, al saber lo que ocupaba: «o sea que hiciste algo practicamente inutil». A 1080 líneas con SMAA pedía 26 MB en un juego de tres texturas y 35 en uno de dos, y sin ellos caía de golpe a la ventana del juego, con menos fps.
+  - Ahora 18 y 26 MB, y si no los hay, 10 y 18, usando en la ventana las texturas del propio juego. Con FXAA, 2 MB más. La ventana del juego queda como último recurso.
+  - En el simulador, los mismos fps y el mismo retraso que con las texturas de antes. En el paso de 10 MB pierden fps los juegos que esperan a su textura con la CPU (de 60 a 50-52). Apagarlo a mitad de partida no baja los fps.
+  - Comprobado: 16 pruebas en PC, 132 partidas al azar (24 con la opción apagada: las mismas llamadas a NVN que antes), 140 más comparando el generador con la versión anterior (2 de 70 sin memoria en las dos) y el código real de la ventana con funciones de NVN fingidas.
+  - Instalado por FTP a las 21:53 (plugin 928.504 bytes; overlay y app no cambian), leído de vuelta e igual. **Falta verlo y medirlo en la consola.**
