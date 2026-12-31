@@ -285,3 +285,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Fuera de la app, solo en el overlay: refresco del dock, `exceptions.txt` y las herramientas de diagnóstico.
   - En PC: prueba nueva `lsfg_app_tests` (versiones, paquete, instalación, fallos a medias, cada valor de cada opción por el perfil); 13 pruebas y el banco del overlay bien; 56 imágenes de las páginas revisadas a 1080 y 720 líneas. El actualizador, probado con una respuesta real de GitHub guardada y el zip de la 0.1.1 en una carpeta. El plugin compilado tiene las mismas instrucciones que el publicado. La parte de consola (`source/console/`) solo está compilada y repasada.
   - Registro de la app: `/switch/leaven_nx/app.log`, el del último arranque.
+  - Instalada por FTP a las 19:32 (`prepare.nro`, 4.164.368 bytes) y leída de vuelta igual. También el plugin recompilado, con las mismas instrucciones que el anterior. Sin ver funcionando.
