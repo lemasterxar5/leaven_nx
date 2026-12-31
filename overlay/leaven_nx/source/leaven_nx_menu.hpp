@@ -1476,6 +1476,9 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "LSFG room for two frames (Optimizations): %s\n",
             (control.optimizations & protocol::opt_two_frames) == 0  ? "off"
             : (control.optimizations & protocol::opt_one_frame) != 0 ? "on, but one frame at a time is on too"
+            : (control.optimizations & protocol::opt_start_at_once) != 0
+                ? "on (with bridge slots 1 above: the game had no memory for it, or it waits for its own drawing with "
+                  "generate at once on)"
                                                                      : "on (with bridge slots 1 above: the game had no memory for it)");
         std::fprintf(file, "LSFG start next frame early (Optimizations): %s\n",
             (control.optimizations & protocol::opt_early_start) == 0 ? "off" : "on (a shared window only)");

@@ -243,6 +243,11 @@ std::array<std::atomic<bool>, 4> g_drawn_fenced{};
 std::atomic<std::uint32_t> g_drawn_now{0};
 std::atomic<int> g_drawn_last{-1};
 std::atomic<int> g_game_sync_drawn{-1};  // for the wait on g_game_sync
+// Frames the present thread stopped there a millisecond or more, up to
+// drawn_holds_known: then the game is one that does (one_frame_wanted), for
+// the rest of the run.
+std::atomic<std::uint32_t> g_drawn_holds{0};
+constexpr std::uint32_t drawn_holds_known = 60;
 // How much later than its texture is free the game goes on, at the most, with
 // LSFG's light form (acquire_wait): what that form saves. 0: the whole chain.
 std::atomic<std::uint32_t> g_light_hold_ns{0};
@@ -919,6 +924,19 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
             || static_cast<std::uint32_t>(g_game_crop.height) < g_map.textures[0].height);
 }
 
+// opt_one_frame, or opt_start_at_once in a window of the plugin's own with a
+// game whose present thread stops until its last frame is drawn
+// (acquire_wait). A second slot never lets that one go on, and the worker
+// starts the first frame in flight only: with two, each generation waited for
+// the game's next commands and took turns with them, the GPU idle until then
+// (Sonic Colors docked at 60 Hz, in the model: 25.5 real frames, 28.1 with one
+// slot). A game that does not stop there keeps its two.
+[[nodiscard]] bool one_frame_wanted(const bool own_window) noexcept {
+    return has(g_control.optimizations, protocol::opt_one_frame)
+        || (own_window && has(g_control.optimizations, protocol::opt_start_at_once)
+            && g_drawn_holds.load(std::memory_order_relaxed) >= drawn_holds_known);
+}
+
 // The build a window of this size will want, as plan() makes it, for the
 // memory to leave it when the window's textures are made. The new window's
 // crop is not known yet: Mako is counted when the game drew into less than
@@ -943,7 +961,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
         wanted.light = light_wanted();
         wanted.agree = wanted.light && has(g_control.optimizations, protocol::opt_agree);
         wanted.compute_wait = has(g_control.optimizations, protocol::opt_compute_wait);
-        wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        wanted.one_frame = one_frame_wanted(!g_shared_window);
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
             && (wanted.upscale || g_shared_window || !game_cropped());
@@ -3639,7 +3657,8 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.light = light_wanted();
         wanted.agree = wanted.light && has(g_control.optimizations, protocol::opt_agree);
         wanted.compute_wait = has(g_control.optimizations, protocol::opt_compute_wait);
-        wanted.one_frame = has(g_control.optimizations, protocol::opt_one_frame);
+        wanted.one_frame = one_frame_wanted(
+            virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window)) && !virtual_window::shared());
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
         // A game that drew into less than its window, without Mako, may do
         // so again: this window keeps the output the draw needs, rather than
@@ -4422,7 +4441,12 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
     if (const int last = g_game_sync_drawn.load(std::memory_order_relaxed); last >= 0) {
         const std::uint64_t asked = now_ns();
         result = g_chain.sync_wait(g_drawn[static_cast<std::size_t>(last)].as<nvn::Sync>(), timeout_ns);
-        note_game_wait(now_ns() - asked);
+        const std::uint64_t waited = now_ns() - asked;
+        note_game_wait(waited);
+        if (waited >= 1'000'000ULL && g_present_thread != nullptr && armGetTls() == g_present_thread
+            && g_drawn_holds.load(std::memory_order_relaxed) < drawn_holds_known) {
+            g_drawn_holds.fetch_add(1, std::memory_order_relaxed);
+        }
         return true;
     }
     const int texture = g_game_sync_texture.load(std::memory_order_relaxed);
