@@ -1173,7 +1173,9 @@ void App::update() {
     const float wide = left.w - 64.0F;
     canvas_->text(x, left.y + 26.0F, 17.0F, "You have", soft);
     canvas_->text(x, left.y + 48.0F, 34.0F, host_.version(), ink, Align::left, true);
-    const bool newer = work.release && compare_versions(work.release->version, host_.version()) > 0;
+    const int order = work.release ? compare_versions(work.release->version, host_.version()) : 0;
+    const bool newer = order > 0;
+    const bool older = order < 0;
     if (work.release) {
         canvas_->text(x + wide * 0.5F, left.y + 26.0F, 17.0F, "Published", soft);
         canvas_->text(x + wide * 0.5F, left.y + 48.0F, 34.0F, work.release->version, newer ? accent : ink, Align::left, true);
@@ -1187,14 +1189,16 @@ void App::update() {
     case State::idle: title = "Not checked yet"; break;
     case State::checking: title = "Looking for a new version..."; break;
     case State::current:
-        title = "You have the newest version";
+        title = older ? "Yours is newer" : "You have the newest version";
         tone = good;
-        text = "You can install it again if a file is missing or broken.";
+        text = older ? "The published one is older than what you have: installing it goes back to it."
+                     : "You can install it again if a file is missing or broken.";
         break;
     case State::available:
         title = "There is a new version";
         tone = accent;
-        text = "It installs over this one. Your games' profiles, your Lossless.dll and the prepared shaders stay as they are.";
+        text = "Everything in it is installed: the plugin, the overlay, this app and SaltyNX. Your games' profiles, your "
+               "Lossless.dll and the prepared shaders stay as they are.";
         break;
     case State::downloading: title = "Downloading..."; break;
     case State::installing: title = "Installing..."; text = "Do not turn the console off."; break;
@@ -1224,8 +1228,8 @@ void App::update() {
     if (can) {
         const bool focused = cursor == 1;
         canvas_->fill(salty, 12.0F, raised);
-        canvas_->text(salty.x + 16.0F, salty.y + 10.0F, 18.0F, "Replace SaltyNX too", ink);
-        canvas_->text_in(salty.x + 16.0F, salty.y + 38.0F, 15.5F, wide - 150.0F, "Only if yours fails or is old", soft);
+        canvas_->text(salty.x + 16.0F, salty.y + 10.0F, 18.0F, "SaltyNX too", ink);
+        canvas_->text_in(salty.x + 16.0F, salty.y + 38.0F, 15.5F, wide - 150.0F, "Off: keep the one you have", soft);
         switch_mark(salty.x + salty.w - 16.0F, salty.y + 36.0F, saltynx_too_, focused);
         if (focused) {
             focus_box(salty, 12.0F);
@@ -1236,6 +1240,7 @@ void App::update() {
     }
     const char* const label = work.state == State::done ? "Open the new version"
         : work.state == State::available                ? "Install"
+        : work.state == State::current && older         ? "Go back to it"
         : work.state == State::current                  ? "Install it again"
         : busy                                          ? "Please wait"
                                                         : "Check again";
@@ -1296,9 +1301,9 @@ void App::update() {
             host_.restart();
         } else if (can) {
             const auto install = [this] { host_.install_update(saltynx_too_); };
-            if (saltynx_too_) {
-                ask("Replace SaltyNX too?", "The package's SaltyNX takes the place of yours, for every plugin that uses it. The console has to "
-                    "be restarted afterwards.", "Install", install);
+            if (older) {
+                ask("Go back to an older version?", "The plugin, the overlay and this app become those of the published version, which is "
+                    "older than yours.", "Go back", install);
             } else {
                 install();
             }

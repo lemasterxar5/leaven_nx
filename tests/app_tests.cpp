@@ -201,7 +201,7 @@ void test_newest() {
 
 void test_places() {
     using enum app::Place;
-    constexpr std::array<std::pair<std::string_view, app::Place>, 16> expected{{
+    constexpr std::array<std::pair<std::string_view, app::Place>, 20> expected{{
         {app::places::plugin, replace},
         {app::places::overlay, replace},
         {app::places::app, replace},
@@ -212,8 +212,12 @@ void test_places() {
         {saltynx_core, saltynx},
         {"switch/leaven_nx/Lossless.dll", skip},
         {"switch/leaven_nx/cache/a/manifest.bin", skip},
-        {"SaltySD/plugins/other.elf", skip},
-        {"atmosphere/config/system_settings.ini", skip},
+        {"SaltySD/plugins/other.elf", replace},
+        {"switch/.overlays/other.ovl", replace},
+        {"atmosphere/contents/0100000000001000/exefs/main.npdm", replace},
+        {"atmosphere/config/system_settings.ini", if_missing},
+        {"README.txt", skip},
+        {"bootloader/hekate_ipl.ini", skip},
         {"../boot.bin", refuse},
         {"SaltySD/../../boot.bin", refuse},
         {"/atmosphere/x", refuse},
@@ -289,6 +293,14 @@ void test_update() {
     require(result.done && result.saltynx_changed && card.get(app::places::saltynx) == "saltynx 2", "SaltyNX too, when asked");
     result = app::install(zip_of(package()), card.root(), true);
     require(result.done && !result.saltynx_changed && !result.other_saltynx, "the same SaltyNX needs no restart");
+
+    // What this version of the app has never heard of.
+    std::vector<Entry> later = package();
+    later.push_back(stored("switch/leaven_nx/models/new.bin", "new"));
+    later.push_back(stored("SaltySD/plugins/another.elf", "another"));
+    result = app::install(zip_of(later), card.root(), true);
+    require(result.done && card.get("switch/leaven_nx/models/new.bin") == "new" && card.get("SaltySD/plugins/another.elf") == "another",
+        "a later version's new files go in too: " + result.problem);
 }
 
 void test_plugin_off() {

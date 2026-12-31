@@ -173,6 +173,14 @@ Place place_of(const std::string_view path) noexcept {
         || path.starts_with("SaltySD/saltynx_")) {
         return Place::saltynx;
     }
+    // Whatever else a later version brings goes where it says, or this app
+    // could not install it whole. Settings are the player's once they are
+    // there.
+    for (const std::string_view tree : {"SaltySD/", "switch/", "atmosphere/", "config/"}) {
+        if (path.starts_with(tree)) {
+            return path.ends_with(".ini") ? Place::if_missing : Place::replace;
+        }
+    }
     return Place::skip;
 }
 

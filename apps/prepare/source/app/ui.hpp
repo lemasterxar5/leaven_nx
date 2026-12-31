@@ -110,7 +110,7 @@ private:
     scene::View view_{};
 
     float notes_scroll_{};
-    bool saltynx_too_{};
+    bool saltynx_too_{true};
     int update_cursor_{};
     std::string notes_of_;
     std::vector<Note> notes_;

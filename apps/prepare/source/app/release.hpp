@@ -40,10 +40,10 @@ struct Note {
 
 // What an update does with a file of the package.
 enum class Place : std::uint8_t {
-    skip,        // a folder, the documents, what this app does not know
-    replace,     // leaven_nx's own
+    skip,        // a folder, the documents
+    replace,     // leaven_nx's own, and what this app does not know
     if_missing,  // the player's once it is there: profiles, exceptions.txt
-    saltynx,     // SaltyNX's: only with the player's word when it is another
+    saltynx,     // SaltyNX's: unless the player keeps theirs
     first_time,  // only with a SaltyNX that was not there: its flags
     refuse,      // a path that leaves the card's folders: a broken package
 };
