@@ -111,3 +111,28 @@ target_include_directories(
     PRIVATE "${PROJECT_SOURCE_DIR}/runtime/plugin/source" "${PROJECT_SOURCE_DIR}/shaders"
 )
 add_test(NAME lsfg_mako_tests COMMAND lsfg_mako_tests)
+
+# The app's portable half.
+set(_app_source "${PROJECT_SOURCE_DIR}/apps/prepare/source")
+add_executable(
+    lsfg_app_tests
+    app_tests.cpp
+    "${_app_source}/app/install.cpp"
+    "${_app_source}/app/json.cpp"
+    "${_app_source}/app/options.cpp"
+    "${_app_source}/app/packed.cpp"
+    "${_app_source}/app/release.cpp"
+    "${_app_source}/console/profiles.cpp"
+)
+target_include_directories(lsfg_app_tests PRIVATE "${_app_source}")
+target_include_directories(lsfg_app_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/stb")
+target_link_libraries(
+    lsfg_app_tests
+    PRIVATE
+        lsfg::cache_format
+        lsfg::policy
+        lsfg::profile
+        lsfg::protocol
+        lsfg_project_options
+)
+add_test(NAME lsfg_app_tests COMMAND lsfg_app_tests)

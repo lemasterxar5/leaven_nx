@@ -60,6 +60,13 @@ El plugin incluye compilado `shaders/fsr/fsr1.comp`, que lleva código de `ffx_f
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## stb (dominio público)
+
+`third_party/stb` contiene `stb_truetype.h` 1.26 y `stb_image.h` 2.29, de Sean Barrett y colaboradores
+(https://github.com/nothings/stb), sin cambios. La app los usa para las letras, los iconos de los juegos y el paquete de las
+actualizaciones. Se distribuyen a elección como dominio público (unlicense.org) o MIT; los textos completos están al final de
+cada archivo.
+
 ## Lossless Scaling
 
 leaven_nx **no incluye** `Lossless.dll` ni ningún shader derivado de él, ni en el repositorio ni en los paquetes.

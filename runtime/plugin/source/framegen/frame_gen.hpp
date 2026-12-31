@@ -227,6 +227,10 @@ public:
     [[nodiscard]] bool ready_after_advance() const noexcept {
         return frames_since_reset_ + 1U > schedule_.warmup_frames;
     }
+    // The frames it has to be given before the first good one.
+    [[nodiscard]] std::uint32_t warmup_frames() const noexcept {
+        return schedule_.warmup_frames;
+    }
     [[nodiscard]] bool has_prepass_order() const noexcept {
         return !prepass_waves_.empty();
     }

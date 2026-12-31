@@ -72,6 +72,14 @@ if(LSFG_UAM_H2OP_TOOL)
     lsfg_runtime_shader(mako_fp16 comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fp16.comp" "${LSFG_UAM_H2OP_TOOL}")
     set(_have_mako_fp16 1)
 endif()
+# What framegen/gpu.cpp needs, for the app too (apps/prepare).
+add_library(lsfg_framegen_shaders INTERFACE)
+target_link_libraries(lsfg_framegen_shaders INTERFACE ${_runtime_shader_libraries})
+# Object libraries give what they hold only to who links them directly.
+foreach(_library IN LISTS _runtime_shader_libraries)
+    target_sources(lsfg_framegen_shaders INTERFACE "$<TARGET_OBJECTS:${_library}>")
+endforeach()
+target_compile_definitions(lsfg_framegen_shaders INTERFACE LSFG_HAVE_MAKO_FP16=${_have_mako_fp16})
 
 # The toolchain links every executable with libnx's specs.
 string(
@@ -129,7 +137,7 @@ set_target_properties(
         SUFFIX .elf
 )
 
-target_compile_definitions(lsfg_plugin PRIVATE SWITCH LSFG_HAVE_MAKO_FP16=${_have_mako_fp16})
+target_compile_definitions(lsfg_plugin PRIVATE SWITCH)
 target_include_directories(lsfg_plugin SYSTEM PRIVATE "${LSFG_SALTYNX_INCLUDE_DIR}")
 target_link_libraries(
     lsfg_plugin
@@ -144,7 +152,7 @@ target_link_libraries(
         lsfg::version
         lsfg::deko3d_interop
         lsfg_coexistence_shader
-        ${_runtime_shader_libraries}
+        lsfg_framegen_shaders
         $<IF:$<CONFIG:Debug>,deko3dd,deko3d>
 )
 

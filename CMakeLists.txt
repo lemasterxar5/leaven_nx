@@ -52,9 +52,10 @@ if(LSFG_BUILD_SWITCH_APPS)
 
     include(LsfgDeko3d)
 
-    add_subdirectory(apps/prepare)
     add_subdirectory(apps/test-pattern)
     add_subdirectory(runtime/plugin)
+    # After the plugin: its example runs the plugin's generator.
+    add_subdirectory(apps/prepare)
     add_subdirectory(overlay/leaven_nx)
     include(LsfgSaltyNXSysmodule)
     add_subdirectory(packaging)

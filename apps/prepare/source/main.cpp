@@ -1,355 +1,463 @@
-// Copyright 2026 PalindromicBreadLoaf (palindromicbreadloaf@tuta.com)
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <lsfg/backend/cache_load.hpp>
+// leaven_nx's app: prepares the shaders, chooses each game's settings and
+// updates leaven_nx, outside the games. The pages are in app/, the console
+// in console/.
 
-#include <lsfg/common/cache_store.hpp>
-#include <lsfg/common/image_graph.hpp>
-#include <lsfg/common/prepare.hpp>
-#include <lsfg/common/ring_log.hpp>
-#include <lsfg/common/sha256.hpp>
+#include "app/install.hpp"
+#include "app/ui.hpp"
+#include "console/library.hpp"
+#include "console/preview.hpp"
+#include "console/profiles.hpp"
+#include "console/screen.hpp"
+#include "console/shaders_job.hpp"
+#include "console/updater.hpp"
+
 #include <lsfg/common/version.hpp>
 
 #include <switch.h>
 
-#include <malloc.h>
-
+#include <algorithm>
 #include <array>
-#include <cstddef>
+#include <cmath>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
-#include <span>
+#include <memory>
 #include <string>
-#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 
-// Your own copy of Lossless Scaling's DLL; leaven_nx never ships it.
-constexpr const char* dll_path = "sdmc:/switch/leaven_nx/Lossless.dll";
-constexpr const char* cache_root = "sdmc:/switch/leaven_nx/cache";
+using namespace leaven;
+using namespace leaven::console;
+using lsfg::plugin::framegen::Gpu;
 
-// The extent the first target runs at in handheld mode, used only to report
-// what the chain would allocate.
-constexpr lsfg::graph::Extent handheld_extent{.width = 1280, .height = 720};
+constexpr const char* root = "sdmc:/";
+constexpr const char* app_path = "sdmc:/switch/leaven_nx/prepare.nro";
+constexpr const char* log_path = "sdmc:/switch/leaven_nx/app.log";
 
-// The configurations worth measuring against a frame budget. Every one of them
-// lands in its own cache directory since the graph options are part of the
-// cache key.
-struct Candidate {
-    const char* name;
-    lsfg::graph::Config graph;
-};
-
-constexpr std::array<Candidate, 8> candidates{{
-    {"quality 1:1", {.flow_numerator = 1, .flow_denominator = 1}},
-    {"performance 1:1", {.performance = true, .flow_numerator = 1, .flow_denominator = 1}},
-    {"quality 1:2", {.flow_numerator = 1, .flow_denominator = 2}},
-    {"performance 1:2", {.performance = true, .flow_numerator = 1, .flow_denominator = 2}},
-    {"quality 1:3", {.flow_numerator = 1, .flow_denominator = 3}},
-    {"performance 1:3", {.performance = true, .flow_numerator = 1, .flow_denominator = 3}},
-    {"quality 1:4", {.flow_numerator = 1, .flow_denominator = 4}},
-    {"performance 1:4", {.performance = true, .flow_numerator = 1, .flow_denominator = 4}},
-}};
-
-lsfg::RingLog message_log;
-
-void report_failure(const lsfg::ErrorCode error, const char* const stage) {
-    const std::string_view name = lsfg::error_name(error);
-    std::printf("\n%s failed: %.*s\n", stage, static_cast<int>(name.size()), name.data());
-    message_log.push(armGetSystemTick(), lsfg::LogLevel::error, error, stage);
-    consoleUpdate(nullptr);
-}
-
-// What this app is actually holding. The kernel's used-memory figure would not
-// move: libnx reserves the whole heap at startup, so only the allocator knows.
-std::size_t heap_in_use() {
-    return mallinfo().uordblks;
-}
-
-std::vector<std::uint8_t> read_dll() {
-    std::FILE* const file = std::fopen(dll_path, "rb");
+// What went well and what did not, for a report: this start's alone.
+[[gnu::format(printf, 1, 2)]] void note(const char* const pattern, ...) {
+    static bool first = true;
+    std::FILE* const file = std::fopen(log_path, first ? "w" : "a");
+    first = false;
     if (file == nullptr) {
-        return {};
-    }
-
-    std::fseek(file, 0, SEEK_END);
-    const long size = std::ftell(file);
-    std::fseek(file, 0, SEEK_SET);
-    if (size <= 0) {
-        std::fclose(file);
-        return {};
-    }
-
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    const std::size_t read = std::fread(bytes.data(), 1, bytes.size(), file);
-    std::fclose(file);
-
-    if (read != bytes.size()) {
-        return {};
-    }
-    return bytes;
-}
-
-// A cache is only finished when the code that has to run it says so, and this
-// is the machine whose limits decide that.
-void report_acceptance(const lsfg::cache::Loaded& cache, const lsfg::graph::Config& config) {
-    const lsfg::backend::Request request{
-        .config = config,
-        .precision = lsfg::cache::Precision::high,
-        .output = handheld_extent,
-    };
-
-    lsfg::backend::Plan plan;
-    lsfg::backend::Rejection why;
-    if (!lsfg::backend::accept(cache, request, plan, why)) {
-        std::printf(
-            "\nthe runtime would refuse this cache:\n%.*s\n",
-            static_cast<int>(why.reason.size()),
-            why.reason.data());
-        message_log.push(armGetSystemTick(), lsfg::LogLevel::error, why.code, "cache refused");
         return;
     }
-
-    std::uint32_t largest_dispatch = 0;
-    for (const lsfg::backend::DispatchPlan& dispatch : plan.dispatches) {
-        const std::uint32_t groups = dispatch.groups_x * dispatch.groups_y;
-        largest_dispatch = groups > largest_dispatch ? groups : largest_dispatch;
-    }
-
-    std::printf(
-        "\nthe runtime accepts it: %u images, %llu KiB at %ux%u\n",
-        plan.owned_images,
-        static_cast<unsigned long long>(plan.owned_image_bytes / 1024U),
-        plan.output.width,
-        plan.output.height);
-    std::printf(
-        "%u workgroups at most, %u registers, %u B scratch per warp\n",
-        largest_dispatch,
-        plan.max_registers,
-        plan.max_scratch_bytes_per_warp);
+    std::va_list list;
+    va_start(list, pattern);
+    std::vfprintf(file, pattern, list);
+    va_end(list);
+    std::fputc('\n', file);
+    std::fclose(file);
 }
 
-// One configuration's worth of preparation. Only the first reports module
-// compilation since they all would be the same.
-bool prepare_one(
-    const std::span<const std::uint8_t> image,
-    const Candidate& candidate,
-    const bool verbose) {
-    const std::size_t startup_heap = heap_in_use();
+[[nodiscard]] bool on_tv() noexcept {
+    return appletGetOperationMode() == AppletOperationMode_Console;
+}
 
-    const lsfg::prepare::Options options{.graph = candidate.graph};
-    lsfg::prepare::Result result;
+class Console final : public app::Host {
+public:
+    Console(Preview& preview, Screen& screen, const bool full_memory)
+        : preview_(preview), screen_(screen) {
+        library_.icon_side = full_memory ? 256U : 128U;
+        health_.full_memory = full_memory;
+        library_.look(true);
+    }
+    ~Console() override {
+        library_.stop();
+        updater_.stop();
+        shaders_.stop();
+        shaders_.wait();
+        appletSetAutoSleepDisabled(false);
+        if (busy_) {
+            appletUnlockExit();
+        }
+    }
 
-    // The NRO holds the DLL, the GLSL, and uam at once, and this is the only
-    // machine whose memory ceiling matters. Sampling between modules cannot see
-    // inside a compile, so the figure is a floor rather than the true peak.
-    std::size_t peak_heap = heap_in_use();
-
-    std::uint32_t compiled = 0;
-
-    const std::uint64_t started = armGetSystemTick();
-    const lsfg::ErrorCode prepared = lsfg::prepare::run(
-        image,
-        options,
-        result,
-        [&peak_heap, &compiled, verbose](const lsfg::prepare::ModuleReport& module) {
-            const std::size_t in_use = heap_in_use();
-            peak_heap = peak_heap > in_use ? peak_heap : in_use;
-
-            ++compiled;
-            if (verbose) {
-                std::printf(
-                    "%-10s %6zu B GLSL %5zu B DKSH %3u regs\n",
-                    module.name.c_str(),
-                    module.glsl_bytes,
-                    module.dksh_bytes,
-                    module.registers);
-            } else {
-                std::printf("\r  %u modules compiled", compiled);
+    // Once a frame, between the screen's begin() and draw().
+    void frame() {
+        if (std::optional<app::Health> seen = library_.health()) {
+            health_ = std::move(*seen);
+            note("saltynx %d running %d plugin %d on %d overlay %d dll %d (%s) shaders %u full memory %d", health_.saltynx,
+                health_.saltynx_running, health_.plugin, health_.plugin_on, health_.overlay, health_.dll,
+                health_.dll_version.c_str(), health_.prepared, health_.full_memory);
+        }
+        bool more = true;
+        for (int index = 0; index < 2 && more; ++index) {
+            std::optional<FoundGame> found = library_.game();
+            if (!found) {
+                more = false;
+                break;
             }
-            consoleUpdate(nullptr);
-        });
-
-    if (const std::size_t in_use = heap_in_use(); in_use > peak_heap) {
-        peak_heap = in_use;
+            const auto place = static_cast<std::uint32_t>(games_.size());
+            if (!found->icon.empty() && screen_.add_icon(place, found->icon, library_.icon_side)) {
+                found->game.icon = app::textures::first_icon + static_cast<app::Texture>(place);
+            }
+            games_.push_back(std::move(found->game));
+        }
+        if (loading_ && !more && !library_.looking()) {
+            loading_ = false;
+            note("%zu games", games_.size());
+        }
+        if (look_ && !library_.looking()) {
+            look_ = false;
+            library_.look(false);
+        }
+        const bool busy = shaders_.busy() || updater_.busy();
+        if (busy != busy_) {
+            busy_ = busy;
+            appletSetAutoSleepDisabled(busy);
+            // Closed from the HOME menu, it still ends what it is writing.
+            static_cast<void>(busy ? appletLockExit() : appletUnlockExit());
+            if (!busy) {
+                const app::ShaderWork made = shaders_.work();
+                if (made.state != app::ShaderWork::State::idle) {
+                    health_.prepared = made.prepared;
+                    note("shaders: %u on the card %s", made.prepared, made.problem.c_str());
+                    preview_.read_again();
+                }
+                const app::UpdateWork update = updater_.work();
+                if (update.state != app::UpdateWork::State::idle) {
+                    note("update: state %d %s", static_cast<int>(update.state), update.problem.c_str());
+                }
+                if (update.state == app::UpdateWork::State::done) {
+                    look_ = true;
+                }
+            }
+        }
     }
 
-    // The hash and the key are known even when a later stage refuses the DLL,
-    // and they are the first thing worth reporting about an unknown one.
-    if (verbose) {
-        std::printf("sha256    %s\n", lsfg::to_hex(result.dll_hash).data());
-        std::printf("cache key %s\n\n", lsfg::to_hex(result.key).data());
-        consoleUpdate(nullptr);
+    [[nodiscard]] const char* version() const override {
+        return LSFG_APP_VERSION;
+    }
+    [[nodiscard]] bool docked() const override {
+        return on_tv();
+    }
+    [[nodiscard]] const app::Health& health() const override {
+        return health_;
+    }
+    void look_again() override {
+        look_ = true;
+    }
+    [[nodiscard]] bool turn_plugin(const bool on) override {
+        const std::string from = std::string(root) + (on ? app::places::plugin_off : app::places::plugin);
+        const std::string to = std::string(root) + (on ? app::places::plugin : app::places::plugin_off);
+        if (app::file_exists(from)) {
+            static_cast<void>(std::remove(to.c_str()));
+            if (std::rename(from.c_str(), to.c_str()) != 0) {
+                return false;
+            }
+        }
+        health_.plugin_on = app::file_exists(std::string(root) + app::places::plugin);
+        return health_.plugin_on == on;
     }
 
-    if (!lsfg::succeeded(prepared)) {
-        report_failure(prepared, "preparation");
-        return false;
+    [[nodiscard]] const std::vector<app::Game>& games() const override {
+        return games_;
     }
-
-    const std::uint64_t elapsed_ms = armTicksToNs(armGetSystemTick() - started) / 1'000'000ULL;
-
-    std::size_t glsl_bytes = 0;
-    std::size_t dksh_bytes = 0;
-    std::uint32_t worst_gprs = 0;
-    std::uint32_t worst_scratch = 0;
-    for (const lsfg::prepare::ModuleReport& module : result.reports) {
-        glsl_bytes += module.glsl_bytes;
-        dksh_bytes += module.dksh_bytes;
-        worst_gprs = worst_gprs > module.registers ? worst_gprs : module.registers;
-        worst_scratch = worst_scratch > module.scratch_bytes ? worst_scratch : module.scratch_bytes;
+    [[nodiscard]] bool games_loading() const override {
+        return loading_;
     }
-
-    const lsfg::graph::Graph& graph = result.contents.graph;
-    const auto owned_kib = static_cast<unsigned long long>(
-        lsfg::graph::owned_memory_bytes(graph, handheld_extent) / 1024U);
-
-    if (verbose) {
-        std::printf(
-            "\n%zu modules: %zu B of GLSL, %zu B of DKSH in %llu ms\n",
-            result.reports.size(),
-            glsl_bytes,
-            dksh_bytes,
-            static_cast<unsigned long long>(elapsed_ms));
-        std::printf("most registers %u, most scratch %u B per warp\n", worst_gprs, worst_scratch);
-        std::printf(
-            "peak heap %zu KiB between modules, %zu KiB at startup\n",
-            peak_heap / 1024U,
-            startup_heap / 1024U);
-        std::printf(
-            "%zu dispatches over %zu images, %llu KiB at %ux%u\n\n",
-            graph.dispatches.size(),
-            graph.images.size(),
-            owned_kib,
-            handheld_extent.width,
-            handheld_extent.height);
-    } else {
-        std::printf(
-            "\r  %zu modules, %zu images, %llu KiB in %llu ms\n",
-            result.reports.size(),
-            graph.images.size(),
-            owned_kib,
-            static_cast<unsigned long long>(elapsed_ms));
+    [[nodiscard]] bool load(const std::uint64_t id, app::Values& out) override {
+        profiles::Loaded loaded = profiles::load(root, id);
+        out = loaded.values;
+        return loaded.readable;
     }
-    consoleUpdate(nullptr);
-
-    const std::string directory = lsfg::prepare::directory_for(cache_root, result);
-
-    // A cache already here was compiled from the same DLL by the same compiler,
-    // so this run says whether compiling twice on this console lands in the
-    // same place.
-    lsfg::cache::Loaded existing;
-    if (verbose && lsfg::succeeded(lsfg::cache::read(directory, existing))) {
-        const lsfg::cache::Comparison comparison
-            = lsfg::cache::compare(existing, result.contents);
-
-        if (comparison.identical()) {
-            std::printf("second run: all %u modules identical\n", comparison.modules);
-        } else if (!comparison.same_shape) {
-            std::printf("second run: DIFFERENT MODULES, not the same chain\n");
+    [[nodiscard]] bool save(const std::uint64_t id, const app::Values& values) override {
+        const bool saved = profiles::save(root, id, values);
+        if (saved) {
+            mark(id, values);
         } else {
-            std::printf(
-                "second run: %u of %u modules differ, %u bytes in total\n",
-                comparison.differing_modules,
-                comparison.modules,
-                comparison.differing_bytes);
+            note("the profile of %016lX was not saved", id);
         }
-
-        message_log.push(
-            armGetSystemTick(),
-            comparison.identical() ? lsfg::LogLevel::info : lsfg::LogLevel::warning,
-            lsfg::ErrorCode::ok,
-            "second run comparison");
-        consoleUpdate(nullptr);
+        return saved;
+    }
+    [[nodiscard]] bool forget(const std::uint64_t id) override {
+        const bool gone = profiles::forget(root, id);
+        if (gone) {
+            mark(id, app::Values{});
+        }
+        return gone;
     }
 
-    if (const lsfg::ErrorCode result_code = lsfg::cache::write(directory, result.contents);
-        !lsfg::succeeded(result_code)) {
-        report_failure(result_code, "writing the cache");
+    void prepare_shaders() override {
+        preview_.release();
+        shaders_.start(health_.prepared >= app::Health::configurations);
+    }
+    void stop_shaders() override {
+        shaders_.stop();
+    }
+    [[nodiscard]] app::ShaderWork shader_work() override {
+        return shaders_.work();
+    }
+
+    void check_update() override {
+        updater_.check();
+    }
+    void install_update(const bool saltynx_too) override {
+        updater_.install(saltynx_too);
+    }
+    [[nodiscard]] app::UpdateWork update_work() override {
+        return updater_.work();
+    }
+    void restart() override {
+        if (envHasNextLoad()) {
+            envSetNextLoad(app_path, app_path);
+        }
+        restart_ = true;
+    }
+    [[nodiscard]] bool restarting() const noexcept {
+        return restart_;
+    }
+
+    void preview(const app::PreviewAsk& ask) override {
+        preview_.ask(ask);
+    }
+    [[nodiscard]] const app::PreviewState& preview_state() const override {
+        return preview_.state();
+    }
+
+private:
+    void mark(const std::uint64_t id, const app::Values& values) noexcept {
+        for (app::Game& game : games_) {
+            if (game.id == id) {
+                game.generating = values.control.enabled != 0;
+                game.upscaling = values.control.upscale_docked.mode != app::protocol::UpscaleMode::off;
+            }
+        }
+    }
+
+    Preview& preview_;
+    Screen& screen_;
+    Library library_{root};
+    ShadersJob shaders_;
+    Updater updater_{root, LSFG_APP_VERSION};
+    app::Health health_;
+    std::vector<app::Game> games_;
+    bool loading_{true};
+    bool look_{};
+    bool busy_{};
+    bool restart_{};
+};
+
+class Controls {
+public:
+    Controls() {
+        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+        padInitializeDefault(&pad_);
+        // What is held from the homebrew menu is not for this app.
+        padUpdate(&pad_);
+        hidInitializeTouchScreen();
+    }
+
+    [[nodiscard]] app::Input read(const float seconds) {
+        padUpdate(&pad_);
+        const std::uint64_t down = padGetButtonsDown(&pad_);
+        const std::uint64_t held = padGetButtons(&pad_);
+        app::Input in;
+        in.seconds = seconds;
+        // Not the right stick's: it turns the model.
+        const std::array<std::pair<std::uint64_t, bool app::Input::*>, 4> ways{{
+            {HidNpadButton_Up | HidNpadButton_StickLUp, &app::Input::up},
+            {HidNpadButton_Down | HidNpadButton_StickLDown, &app::Input::down},
+            {HidNpadButton_Left | HidNpadButton_StickLLeft, &app::Input::left},
+            {HidNpadButton_Right | HidNpadButton_StickLRight, &app::Input::right},
+        }};
+        for (std::size_t index = 0; index < ways.size(); ++index) {
+            const auto& [mask, member] = ways[index];
+            if ((down & mask) != 0) {
+                in.*member = true;
+                until_[index] = 0.38F;
+            } else if ((held & mask) != 0) {
+                until_[index] -= seconds;
+                if (until_[index] <= 0.0F) {
+                    in.*member = true;
+                    until_[index] = 0.085F;
+                }
+            }
+        }
+        in.a = (down & HidNpadButton_A) != 0;
+        in.b = (down & HidNpadButton_B) != 0;
+        in.x = (down & HidNpadButton_X) != 0;
+        in.y = (down & HidNpadButton_Y) != 0;
+        in.l = (down & HidNpadButton_L) != 0;
+        in.r = (down & HidNpadButton_R) != 0;
+        in.zl = (down & HidNpadButton_ZL) != 0;
+        in.zr = (down & HidNpadButton_ZR) != 0;
+        in.plus = (down & HidNpadButton_Plus) != 0;
+        in.minus = (down & HidNpadButton_Minus) != 0;
+        const HidAnalogStickState stick = padGetStickPos(&pad_, 1);
+        in.turn_x = static_cast<float>(stick.x) / static_cast<float>(JOYSTICK_MAX);
+        in.turn_y = static_cast<float>(stick.y) / static_cast<float>(JOYSTICK_MAX);
+
+        HidTouchScreenState touch{};
+        const bool touching = hidGetTouchScreenStates(&touch, 1) != 0 && touch.count > 0;
+        if (touching) {
+            const auto x = static_cast<float>(touch.touches[0].x);
+            const auto y = static_cast<float>(touch.touches[0].y);
+            if (!touching_) {
+                start_x_ = x;
+                start_y_ = y;
+                moved_ = false;
+            } else {
+                moved_ = moved_ || std::abs(x - start_x_) > 14.0F || std::abs(y - start_y_) > 14.0F;
+                in.dragged = moved_ ? y - last_y_ : 0.0F;
+            }
+            last_y_ = y;
+            in.touching = true;
+        } else if (touching_ && !moved_) {
+            in.tapped = true;
+        }
+        in.touch_x = start_x_;
+        in.touch_y = start_y_;
+        touching_ = touching;
+        return in;
+    }
+
+private:
+    PadState pad_{};
+    std::array<float, 4> until_{};
+    bool touching_{};
+    bool moved_{};
+    float start_x_{};
+    float start_y_{};
+    float last_y_{};
+};
+
+// Sixtieths of a second that went by, whatever the screen's rate: the TV's
+// can be 120. Counted in whole refreshes, or the example would stumble.
+class Pace {
+public:
+    [[nodiscard]] unsigned ticks(const double seconds) noexcept {
+        if (seconds < 0.05) {
+            usual_ += (seconds - usual_) * 0.06;
+        }
+        const double refresh = std::abs(usual_ - 1.0 / 60.0) < 0.0022 ? 1.0 / 60.0
+            : std::abs(usual_ - 1.0 / 120.0) < 0.0015                 ? 1.0 / 120.0
+                                                                      : usual_;
+        const double refreshes = std::max(1.0, std::round(seconds / refresh));
+        owed_ += std::min(refreshes * refresh * 60.0, 6.0);
+        const double whole = std::floor(owed_ + 0.001);
+        owed_ -= whole;
+        return static_cast<unsigned>(whole);
+    }
+
+private:
+    double usual_{1.0 / 60.0};
+    double owed_{};
+};
+
+// Until the player leaves. False when the graphics could not start.
+[[nodiscard]] bool run(Gpu& gpu) {
+    Screen screen;
+    if (!screen.create(gpu.device(), on_tv())) {
+        note("the screen could not be made");
+        return false;
+    }
+    auto preview = std::make_unique<Preview>(gpu, screen);
+    if (!preview->create()) {
+        note("the example's model could not be made");
         return false;
     }
 
-    lsfg::cache::Loaded written;
-    if (const lsfg::ErrorCode result_code = lsfg::cache::read(directory, written);
-        !lsfg::succeeded(result_code)) {
-        report_failure(result_code, "reading the cache back");
-        return false;
+    app::Font font;
+    for (const PlSharedFontType type : {PlSharedFontType_Standard, PlSharedFontType_NintendoExt, PlSharedFontType_ChineseSimplified,
+             PlSharedFontType_ExtChineseSimplified, PlSharedFontType_ChineseTraditional, PlSharedFontType_KO}) {
+        PlFontData data{};
+        if (R_SUCCEEDED(plGetSharedFontByType(&data, type))) {
+            static_cast<void>(font.add(static_cast<const unsigned char*>(data.address)));
+        }
     }
-    if (!lsfg::cache::same_modules(written, result.contents)) {
-        report_failure(lsfg::ErrorCode::cache_integrity_failure, "verifying the cache");
-        return false;
-    }
+    font.scale(static_cast<float>(screen.height()) / app::screen_height);
+    app::Canvas canvas(font);
 
-    if (verbose) {
-        std::printf("\ncache written and verified:\n%s\n", directory.c_str());
-        report_acceptance(written, options.graph);
-    } else {
-        std::printf("  written and verified\n");
+    const AppletType type = appletGetAppletType();
+    Console console(*preview, screen, type == AppletType_Application || type == AppletType_SystemApplication);
+    app::App pages(console);
+    Controls controls;
+    Pace pace;
+    bool docked = on_tv();
+    note("started, %u lines", screen.height());
+
+    std::string told;
+    std::uint64_t before = armGetSystemTick();
+    while (appletMainLoop() && !pages.wants_exit() && !console.restarting()) {
+        if (docked != on_tv()) {
+            docked = on_tv();
+            if (!screen.resize(docked)) {
+                note("the screen could not change to %s", docked ? "the TV" : "handheld");
+                break;
+            }
+            font.scale(static_cast<float>(screen.height()) / app::screen_height);
+        }
+        const std::uint64_t now = armGetSystemTick();
+        const double seconds = static_cast<double>(armTicksToNs(now - before)) / 1e9;
+        before = now;
+
+        screen.begin();
+        console.frame();
+        // What was asked for in the last frame, so that this one draws the
+        // picture whose place it knows.
+        preview->update(pace.ticks(seconds));
+        pages.frame(controls.read(static_cast<float>(std::min(seconds, 0.1))), canvas);
+        screen.draw(canvas);
+
+        if (const app::PreviewState& state = preview->state(); state.problem != told) {
+            told = state.problem;
+            note("example: %s", told.empty() ? "working" : told.c_str());
+        }
     }
-    message_log.push(armGetSystemTick(), lsfg::LogLevel::info, lsfg::ErrorCode::ok, "cache written");
-    consoleUpdate(nullptr);
+    pages.leave();
+    const app::PreviewState& last = preview->state();
+    note("closed; example %ux%u from %ux%u, %.2f ms generating, %.2f ms upscaling", last.width, last.height, last.made_width,
+        last.made_height, static_cast<double>(last.generate_ms), static_cast<double>(last.upscale_ms));
     return true;
-}
-
-bool prepare_dll(PadState& pad) {
-    const std::vector<std::uint8_t> image = read_dll();
-    if (image.empty()) {
-        report_failure(lsfg::ErrorCode::io_error, "reading the DLL");
-        std::printf("Copy your own Lossless.dll to\n%s\n", dll_path);
-        return false;
-    }
-
-    std::printf("size      %zu bytes\n", image.size());
-    std::printf("sha256    %s\n\n", lsfg::to_hex(lsfg::sha256(image)).data());
-    std::printf("%zu configurations to prepare, + to stop after the current one\n\n",
-        candidates.size());
-    consoleUpdate(nullptr);
-
-    std::uint32_t prepared = 0;
-    for (std::size_t index = 0; index < candidates.size(); ++index) {
-        const Candidate& candidate = candidates[index];
-
-        std::printf("[%zu/%zu] %s\n", index + 1U, candidates.size(), candidate.name);
-        consoleUpdate(nullptr);
-
-        if (!prepare_one(image, candidate, index == 0)) {
-            std::printf("  giving up on %s\n", candidate.name);
-            consoleUpdate(nullptr);
-            continue;
-        }
-        ++prepared;
-
-        padUpdate(&pad);
-        if ((padGetButtonsDown(&pad) & HidNpadButton_Plus) != 0U) {
-            std::printf("\nstopped after %u of %zu\n", prepared, candidates.size());
-            break;
-        }
-    }
-
-    std::printf("\n%u of %zu configurations prepared into\n%s\n",
-        prepared, candidates.size(), cache_root);
-    return prepared != 0;
 }
 
 } // namespace
 
+extern "C" void userAppInit() {
+    socketInitializeDefault();
+    plInitialize(PlServiceType_User);
+}
+
+extern "C" void userAppExit() {
+    plExit();
+    socketExit();
+}
+
 int main() {
+    bool started = false;
+    {
+        auto gpu = std::make_unique<Gpu>();
+        const lsfg::ErrorCode made = gpu->create();
+        if (lsfg::succeeded(made)) {
+            started = run(*gpu);
+        } else {
+            const std::string_view name = lsfg::error_name(made);
+            note("the graphics could not start: %.*s", static_cast<int>(name.size()), name.data());
+        }
+        // The plugin's never ends with the game's process still there; an
+        // app gives the device back to the homebrew menu's.
+        const DkDevice device = gpu->device();
+        gpu.reset();
+        if (device != nullptr) {
+            dkDeviceDestroy(device);
+        }
+    }
+    if (started) {
+        return 0;
+    }
     consoleInit(nullptr);
+    std::printf("leaven_nx could not start its graphics.\n\nClose any open game and try again.\n"
+                "What happened is in /switch/leaven_nx/app.log\n\nPress + to exit.\n");
+    PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-
-    PadState pad{};
     padInitializeDefault(&pad);
-
-    std::printf("LSFG-NX preparation app\n\n");
-    std::printf("file      %s\n", dll_path);
-    consoleUpdate(nullptr);
-
-    static_cast<void>(prepare_dll(pad));
-
-    std::printf("\nPress + to exit.\n");
-
     while (appletMainLoop()) {
         padUpdate(&pad);
         if ((padGetButtonsDown(&pad) & HidNpadButton_Plus) != 0U) {
@@ -357,7 +465,6 @@ int main() {
         }
         consoleUpdate(nullptr);
     }
-
     consoleExit(nullptr);
     return 0;
 }

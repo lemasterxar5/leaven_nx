@@ -1,7 +1,9 @@
 # Reference clones (lsfg-nx, renut, FPSLocker, SaltyNX): read-only, never
-# committed. uam-bridge is built, so it is.
+# committed. uam-bridge and stb (the app's fonts, icons and packages) are
+# built, so they are.
 /third_party/*
 !/third_party/uam-bridge/
+!/third_party/stb/
 
 # Build cache and IDE tools
 /build/

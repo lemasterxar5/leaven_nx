@@ -1,0 +1,77 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+// Every setting of a game's profile, by the names the overlay gives them:
+// its values, what it does in a few sentences, and what the preview has to
+// show for it.
+
+#include <lsfg/common/protocol.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace leaven::app {
+
+namespace protocol = lsfg::protocol;
+
+// What a profile keeps that can be changed here.
+struct Values {
+    protocol::ControlBlock control{};
+    std::uint32_t reserve_mb{};
+    bool reserve_running{};
+    // What was set aside before the start when "from the running game" was
+    // turned on: what turning it off goes back to. Not in the profile.
+    std::uint32_t reserve_start_mb{};
+};
+
+// What the preview compares for an option.
+enum class Example : std::uint8_t {
+    none,       // it changes no picture
+    motion,     // the game's frames alone, and with the generated ones
+    generated,  // a frame really drawn, and the generated one in its place
+    upscaler,   // the game's picture stretched, and upscaled
+};
+
+// The part of the model it is best seen in.
+enum class Focus : std::uint8_t { middle, sails, sign };
+
+// Which screen the option is for: both, or one of them.
+enum class Screen : std::uint8_t { any, docked, handheld };
+
+struct Effect {
+    const char* text;
+    bool good;
+};
+
+struct Option {
+    const char* name;
+    const char* text;
+    Example example{Example::none};
+    Focus focus{Focus::middle};
+    Screen screen{Screen::any};
+    std::vector<Effect> effects;  // of turning it on, or up
+    // Its values in words, the one it has and how to set another. Two values
+    // named Off and On make a switch.
+    std::vector<std::string> (*names)(const Values&);
+    std::size_t (*get)(const Values&);
+    void (*set)(Values&, std::size_t);
+    // A line about the value it has; empty for none.
+    std::string (*note)(const Values&){};
+    bool slider{};
+
+    [[nodiscard]] bool is_switch(const Values& values) const;
+};
+
+struct Group {
+    const char* name;
+    std::vector<Option> options;
+};
+
+[[nodiscard]] std::span<const Group> groups();
+
+} // namespace leaven::app

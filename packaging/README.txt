@@ -22,13 +22,21 @@ INSTALL
      the folders.
   3. Copy your Lossless.dll to /switch/leaven_nx/Lossless.dll
   4. Restart the console.
-  5. Open the homebrew menu with full memory (hold R while opening a game) and
-     run "Prepare LSFG shaders". Wait for "8 of 8 configurations prepared" and
-     press +. This is done only once.
+  5. Open the homebrew menu with full memory (hold R while opening a game),
+     run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
+     configurations prepared". This is done only once.
 
   Coming from "lsfg switch"? First delete SaltySD/plugins/lsfg-switch.elf and
   "switch/.overlays/lsfg switch.ovl", and rename the folders
   SaltySD/plugins/lsfg-switch and switch/lsfg-switch to leaven_nx.
+
+THE APP
+  leaven_nx in the homebrew menu does outside the games what the overlay does
+  inside: Frame Generation and every setting of each game, explained and with a
+  live example. It also turns the plugin off for all games, and installs new
+  versions ("Update", with the console connected to the internet). What you
+  change there starts with the game. The TV's refresh and troubleshooting are
+  only in the overlay.
 
 USE
   1. Open a game, open the overlay menu and choose leaven_nx.
@@ -59,12 +67,12 @@ NO FRAMES ARE GENERATED
       start, turn on "Take it from the running game".
   "Cannot generate: see Troubleshooting"
       The whole message is in Advanced > Troubleshooting. If it says "no shader
-      cache", run "Prepare LSFG shaders" again and restart the game.
+      cache", choose "Prepare LSFG shaders" in the app and restart the game.
   "Starting", and it stays so with no "Game resolution"
       The game probably does not draw with NVN. Those games are not supported.
 
-  "Prepare LSFG shaders" ends with "shader_set_unknown": your Lossless.dll is
-  not a version leaven_nx can read. Use 3.2.2.
+  "leaven_nx cannot read this Lossless.dll", in the app: yours is another
+  version. Use 3.2.2.
 
   Still nothing? In Advanced > Image quality lower the height, save the
   profile and restart. Then delete the game's profile (see below) and start
