@@ -61,7 +61,7 @@ struct Uniforms {
     Mat4 to_clip;
     Mat4 model;
     float road[4];  // how far the street has gone by, in metres
-    float eye[4];
+    float eye[4];   // and the height of a pixel, one metre away
 };
 
 struct Frame {
@@ -69,7 +69,8 @@ struct Frame {
     Mat4 to_clip;
 };
 
-// Everything as it stands at that time, in seconds.
-[[nodiscard]] Frame at(double seconds, float aspect, const View& view) noexcept;
+// Everything as it stands at that time, in seconds, for a picture of that
+// size.
+[[nodiscard]] Frame at(double seconds, float width, float height, const View& view) noexcept;
 
 } // namespace leaven::app::scene

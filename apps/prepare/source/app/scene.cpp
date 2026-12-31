@@ -424,7 +424,7 @@ Mesh build() {
     return mesh;
 }
 
-Frame at(const double seconds, const float aspect, const View& view) noexcept {
+Frame at(const double seconds, const float width, const float height, const View& view) noexcept {
     // Everything comes back to where it was: a long session loses no
     // precision, and the street repeats where nobody can tell.
     const auto wave = [seconds](const double every) {
@@ -442,8 +442,9 @@ Frame at(const double seconds, const float aspect, const View& view) noexcept {
         + Vec3{std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)} * distance;
     eye.y = std::max(eye.y, 0.35F);
 
+    constexpr float high = 36.0F * pi / 180.0F;
     Frame frame;
-    frame.to_clip = Mat4::perspective(36.0F * pi / 180.0F, aspect, 0.8F, 320.0F, view.shift) * Mat4::look_at(eye, target);
+    frame.to_clip = Mat4::perspective(high, width / height, 0.8F, 320.0F, view.shift) * Mat4::look_at(eye, target);
     for (std::size_t part = 0; part < draws; ++part) {
         Uniforms& uniforms = frame.parts[part];
         uniforms.to_clip = frame.to_clip;
@@ -455,7 +456,7 @@ Frame at(const double seconds, const float aspect, const View& view) noexcept {
         uniforms.eye[0] = eye.x;
         uniforms.eye[1] = eye.y;
         uniforms.eye[2] = eye.z;
-        uniforms.eye[3] = 0.0F;
+        uniforms.eye[3] = 2.0F * std::tan(high * 0.5F) / height;
     }
     for (std::size_t index = 0; index < streets; ++index) {
         frame.parts[index].model = Mat4::translate({0, 0, (static_cast<float>(index) - 1.0F) * stretch - gone});

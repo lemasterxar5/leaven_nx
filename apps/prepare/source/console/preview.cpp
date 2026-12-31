@@ -265,7 +265,7 @@ void Preview::draw_scene(const DkCmdBuf commands, const OwnImage& target, const 
     app::Mat4& clip) noexcept {
     const auto width = static_cast<float>(target.width());
     const auto height = static_cast<float>(target.height());
-    const scene::Frame frame = scene::at(time, width / height, running_.view);
+    const scene::Frame frame = scene::at(time, width, height, running_.view);
     clip = frame.to_clip;
 
     DkImageView colour_view;
@@ -401,7 +401,7 @@ void Preview::start_job() {
     if (!own && running_.example == app::Example::generated) {
         draw_scene(commands, now.other, depth_->image, now.time + 0.5 * game_frame, now.made_clip);
     } else if (!own) {
-        now.made_clip = scene::at(now.time + 0.5 * game_frame, static_cast<float>(width_) / static_cast<float>(height_),
+        now.made_clip = scene::at(now.time + 0.5 * game_frame, static_cast<float>(width_), static_cast<float>(height_),
             running_.view).to_clip;
     }
     draw_scene(commands, fed.real, depth_->image, time, fed.real_clip);

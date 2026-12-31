@@ -25,7 +25,6 @@ void main()
     vec4 colour = in_colour;
     // How the picture moves from pixel to pixel, before any branch.
     vec2 step_x = dFdx(in_uv);
-    vec2 step_y = dFdy(in_uv);
 
     if (kind == 1) {
         colour.a *= textureLod(picture, in_uv, 0.0).r;
@@ -44,6 +43,11 @@ void main()
         colour.a *= cover;
         if (kind == 2) {
             // Four samples: a picture shown smaller keeps its thin lines.
+            // Pictures keep their shape, so down is as many texels as across.
+            // (dFdy is always 0 here: uam multiplies it by a constant deko3d
+            // never sets.)
+            vec2 texels = vec2(textureSize(picture, 0));
+            vec2 step_y = vec2(0.0, step_x.x * texels.x / texels.y);
             vec3 sum = textureLod(picture, in_uv + 0.25 * step_x + 0.25 * step_y, 0.0).rgb;
             sum += textureLod(picture, in_uv - 0.25 * step_x + 0.25 * step_y, 0.0).rgb;
             sum += textureLod(picture, in_uv + 0.25 * step_x - 0.25 * step_y, 0.0).rgb;

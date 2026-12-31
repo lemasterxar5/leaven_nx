@@ -1,13 +1,18 @@
 lsfg_require_saltynx()
 
 find_program(LSFG_UAM_TOOL NAMES uam REQUIRED)
+find_program(LSFG_PYTHON NAMES python3 python REQUIRED)
+# What every shader goes through once compiled: some of the instruction pairs
+# this uam makes go wrong on the console.
+set(_settle_script "${PROJECT_SOURCE_DIR}/scripts/settle-shader-timing.py")
 
 set(_coexistence_shader "${CMAKE_CURRENT_SOURCE_DIR}/shaders/coexistence.comp")
 set(_coexistence_dksh "${CMAKE_CURRENT_BINARY_DIR}/coexistence.dksh")
 add_custom_command(
     OUTPUT "${_coexistence_dksh}"
     COMMAND "${LSFG_UAM_TOOL}" -s comp -o "${_coexistence_dksh}" "${_coexistence_shader}"
-    DEPENDS "${_coexistence_shader}"
+    COMMAND "${LSFG_PYTHON}" "${_settle_script}" "${_coexistence_dksh}"
+    DEPENDS "${_coexistence_shader}" "${_settle_script}"
     COMMENT "Compiling deko3d coexistence probe shader"
     VERBATIM
 )
@@ -19,7 +24,11 @@ dkp_add_embedded_binary_library(lsfg_coexistence_shader lsfg_coexistence_dksh)
 set(LSFG_UAM_H2OP_TOOL "" CACHE FILEPATH
     "A uam with renut's patches 15 and 19 (dk_h2op), to build Mako's FP16 form")
 set(_runtime_shader_libraries "")
+# --all: every pair apart, for the shaders asked to.
+set(_settle_arguments "")
 function(lsfg_runtime_shader name stage source)
+    # Again: the app calls this from its own directory.
+    set(_settle_script "${PROJECT_SOURCE_DIR}/scripts/settle-shader-timing.py")
     set(_dksh "${CMAKE_CURRENT_BINARY_DIR}/${name}.dksh")
     set(_tool "${LSFG_UAM_TOOL}")
     if(ARGN)
@@ -28,7 +37,8 @@ function(lsfg_runtime_shader name stage source)
     add_custom_command(
         OUTPUT "${_dksh}"
         COMMAND "${_tool}" -s ${stage} -o "${_dksh}" "${source}"
-        DEPENDS "${source}"
+        COMMAND "${LSFG_PYTHON}" "${_settle_script}" ${_settle_arguments} "${_dksh}"
+        DEPENDS "${source}" "${_settle_script}"
         COMMENT "Compiling ${name}"
         VERBATIM
     )
@@ -65,8 +75,11 @@ lsfg_runtime_shader(light_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/light.fr
 lsfg_runtime_shader(mako_fast comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fast.comp")
 lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
 lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/mako/mako_edges.comp")
+# FSR's gathers were what those pairs broke. It costs them 1 %.
+set(_settle_arguments --all)
 lsfg_expanded_shader(fsr1 "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp")
 lsfg_expanded_shader(fsr1_edges "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp" LSFG_EDGES)
+set(_settle_arguments "")
 set(_have_mako_fp16 0)
 if(LSFG_UAM_H2OP_TOOL)
     lsfg_runtime_shader(mako_fp16 comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fp16.comp" "${LSFG_UAM_H2OP_TOOL}")

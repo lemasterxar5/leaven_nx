@@ -18,7 +18,7 @@ layout(std140, binding = 0) uniform Scene {
     mat4 to_clip;
     mat4 model;
     vec4 road;  // metres gone by; between lamps; a lamp's x and y
-    vec4 eye;
+    vec4 eye;   // and the height of a pixel, one metre away
 } s;
 
 const vec3 lamp_colour = vec3(1.0, 0.80, 0.56);
@@ -101,7 +101,10 @@ void main()
         vec2 in_cell = fract(at);
         bool front = abs(normal.y) < 0.5;
         // Far away a window is less than a pixel: their average instead.
-        vec2 size = fwidth(at);
+        // Not fwidth: uam multiplies dFdy by a constant deko3d never sets, and
+        // it is 0. The walls are upright, so how far they are is enough.
+        vec2 size = abs(dFdx(at));
+        size.y += s.eye.w / (gl_FragCoord.w * 3.1);
         float sharp = 1.0 - clamp(max(size.x, size.y) * 2.2 - 0.5, 0.0, 1.0);
         float pane = smoothstep(0.14 - size.x, 0.14 + size.x, in_cell.x) * smoothstep(0.86 + size.x, 0.86 - size.x, in_cell.x)
             * smoothstep(0.24 - size.y, 0.24 + size.y, in_cell.y) * smoothstep(0.82 + size.y, 0.82 - size.y, in_cell.y);
