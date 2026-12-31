@@ -1,4 +1,4 @@
-leaven_nx 0.1.2 (pre-release)
+leaven_nx 0.1.3 (pre-release)
 =============================
 
 LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
@@ -26,8 +26,9 @@ INSTALL
      run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
      configurations prepared". This is done only once.
 
-  Updating from 0.1.0 or 0.1.1 is optional, but recommended. These three files
-  over the old ones are enough, with no game open; the shaders and your
+  Updating is optional, but recommended. From 0.1.2, open leaven_nx in the
+  homebrew menu and choose "Update". By hand, from any version, these three
+  files over the old ones are enough, with no game open; the shaders and your
   profiles stay:
     SaltySD/plugins/leaven_nx.elf
     switch/.overlays/leaven_nx.ovl
@@ -86,6 +87,21 @@ NO FRAMES ARE GENERATED
 
   "leaven_nx cannot read this Lossless.dll", in the app: yours is another
   version. Use 3.2.2.
+
+  Breath of the Wild needs a profile written by hand. In
+  /SaltySD/plugins/leaven_nx/profiles/01007EF00011E000/profile.ini put:
+
+    [title]
+    title_id = 01007EF00011E000
+
+    [presentation]
+    reserve_mb = 28
+    reserve_when = running
+    ask_game = true
+
+    [lsfg]
+    enabled = true
+    memory_mb = 32
 
   Still nothing? In Advanced > Image quality lower the height, save the
   profile and restart. Then delete the game's profile (see below) and start
