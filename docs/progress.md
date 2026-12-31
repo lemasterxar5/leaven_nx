@@ -374,4 +374,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Ahora 18 y 26 MB, y si no los hay, 10 y 18, usando en la ventana las texturas del propio juego. Con FXAA, 2 MB más. La ventana del juego queda como último recurso.
   - En el simulador, los mismos fps y el mismo retraso que con las texturas de antes. En el paso de 10 MB pierden fps los juegos que esperan a su textura con la CPU (de 60 a 50-52). Apagarlo a mitad de partida no baja los fps.
   - Comprobado: 16 pruebas en PC, 132 partidas al azar (24 con la opción apagada: las mismas llamadas a NVN que antes), 140 más comparando el generador con la versión anterior (2 de 70 sin memoria en las dos) y el código real de la ventana con funciones de NVN fingidas.
-  - Instalado por FTP a las 21:53 (plugin 928.504 bytes; overlay y app no cambian), leído de vuelta e igual. **Falta verlo y medirlo en la consola.**
+  - Instalado por FTP a las 17:31 (plugin 928.504 bytes; overlay y app no cambian), leído de vuelta e igual. **Falta verlo y medirlo en la consola.**
