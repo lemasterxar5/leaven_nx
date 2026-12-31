@@ -203,6 +203,6 @@ Generador y puente, en KiB, con ventana de 1080 líneas y flujo 1/4:
 | 540 | 8.752 | 7.960 |
 | 512 | 6.624 | 6.552 |
 
-640 líneas entra en la lista que prueba la altura automática: son bloques enteros de NVN y cuesta 1,8 MB menos que 648. En Breath
+640 líneas entra en la lista que se prueba, de mayor a menor, cuando la altura pedida no cabe (nunca sube de la pedida): son bloques enteros de NVN y cuesta 1,8 MB menos que 648. En Breath
 of the Wild quedan unos 11.377 KiB para el generador y el puente, según el volcado del 2026-12-31: caben 640 líneas donde ahora
 usa 540, un 40 % más de píxeles.

@@ -33,6 +33,8 @@ INSTALL
     SaltySD/plugins/leaven_nx.elf
     switch/.overlays/leaven_nx.ovl
     switch/leaven_nx/prepare.nro
+  For Breath of the Wild, copy too, if you have none for it:
+    SaltySD/plugins/leaven_nx/profiles/01007EF00011E000
 
   Coming from "lsfg switch"? First delete SaltySD/plugins/lsfg-switch.elf and
   "switch/.overlays/lsfg switch.ovl", and rename the folders
@@ -88,20 +90,9 @@ NO FRAMES ARE GENERATED
   "leaven_nx cannot read this Lossless.dll", in the app: yours is another
   version. Use 3.2.2.
 
-  Breath of the Wild needs a profile written by hand. In
-  /SaltySD/plugins/leaven_nx/profiles/01007EF00011E000/profile.ini put:
-
-    [title]
-    title_id = 01007EF00011E000
-
-    [presentation]
-    reserve_mb = 28
-    reserve_when = running
-    ask_game = true
-
-    [lsfg]
-    enabled = true
-    memory_mb = 32
+  Breath of the Wild: its profile is in this package, with Frame Generation
+  off. Turn it on, close the game and open it again. Keep "Take it from the
+  running game" on there: with memory set aside before its start, it closes.
 
   Still nothing? In Advanced > Image quality lower the height, save the
   profile and restart. Then delete the game's profile (see below) and start
