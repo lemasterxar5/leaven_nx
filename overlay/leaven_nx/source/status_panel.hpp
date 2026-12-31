@@ -70,6 +70,7 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
     const auto fps = [](const std::uint32_t millis) { return static_cast<double>(millis) / 1000.0; };
     const bool generating = status.active_mode != protocol::GenerationMode::off;
     const bool upscaling = (status.flags & protocol::status_upscale_active) != 0;
+    const bool smoothing = (status.flags & (protocol::status_fxaa | protocol::status_smaa)) != 0;
 
     if (notice != nullptr) {
         out.tone = Tone::warning;
@@ -85,8 +86,11 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
         }
     } else {
         const bool on = generating && status.generated_fps_millis != 0;
-        out.tone = on ? Tone::good : Tone::quiet;
-        put(out.state, "%s", on ? tr("Generating") : enabled ? tr("Starting") : tr("Generation is off"));
+        out.tone = on || (smoothing && !enabled) ? Tone::good : Tone::quiet;
+        put(out.state, "%s", on ? tr("Generating")
+                : enabled       ? tr("Starting")
+                : smoothing     ? tr("Only antialiasing")
+                                : tr("Generation is off"));
         put(out.place, tr("%s, %u Hz"), (status.flags & protocol::status_docked) != 0 ? tr("Docked") : tr("Handheld"),
             u(status.output_refresh_hz));
     }
@@ -111,10 +115,10 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
     }
 
     // All the plugin gives the GPU for a real frame: the generation, the
-    // upscaler and the copies, averaged over about the last 128.
+    // upscaler, the antialiasing and the copies, averaged over about the last 128.
     const std::uint32_t list_us = counter(protocol::diag_gpu_list_avg_us);
     const std::uint32_t cost_us = list_us != 0 ? list_us : status.generation_time_avg_us;
-    if ((generating || upscaling) && cost_us != 0) {
+    if ((generating || upscaling || smoothing) && cost_us != 0) {
         put(out.rows[cost].value, tr("%u.%02u ms a frame"), u(cost_us / 1000U), u((cost_us % 1000U) / 10U));
     }
     const std::uint32_t taken = counter(protocol::diag_heap_bytes);  // KiB

@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Включится со следующего запуска игры, он длится на 5–8 секунд дольше."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "Выключено: работает только сглаживание."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "Выключено: игра работает, как будто leaven_nx нет."
 
@@ -374,6 +378,10 @@ msgstr "Сглаживает лесенки на краях всего, что �
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "В этой игре выключено: пример показывает, что сделал бы SMAA."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Работает и с выключенной генерацией кадров. Включится со следующего запуска игры."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

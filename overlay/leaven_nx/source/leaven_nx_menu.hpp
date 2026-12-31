@@ -253,7 +253,7 @@ struct ProfileReserve {
     // Taken from the running game, mb at the most, not set aside before it
     // starts (reserve_when = running).
     bool running{};
-    bool enabled{};
+    bool enabled{};  // generation or the antialiasing: the plugin does something in it
     bool readable{};
     char name[64]{};
 };
@@ -274,7 +274,8 @@ inline ProfileReserve profile_reserve(const std::uint64_t title_id) {
     out.readable = true;
     out.mb = parsed.presentation.reserve_mb;
     out.running = out.mb != 0 && parsed.presentation.reserve_running;
-    out.enabled = parsed.has_settings && parsed.settings.enabled != 0;
+    out.enabled = parsed.has_settings
+        && (parsed.settings.enabled != 0 || parsed.settings.antialiasing != protocol::Antialiasing::off);
     const std::string_view name = parsed.name_view();
     std::snprintf(out.name, sizeof(out.name), "%.*s", static_cast<int>(name.size()), name.data());
     return out;
@@ -448,8 +449,10 @@ inline std::string antialiasing_text() {
     }
     std::string text(protocol::antialiasing_name(g_control.antialiasing));
     protocol::StatusBlock status;
-    if (g_control.enabled != 0 && read_status(status)) {
-        if ((status.flags & protocol::status_antialiasing_no_memory) != 0) {
+    if (read_status(status)) {
+        if ((status.flags & protocol::status_antialiasing_off_at_start) != 0) {
+            text += tr(" (restart the game)");
+        } else if ((status.flags & protocol::status_antialiasing_no_memory) != 0) {
             text += tr(" (no memory)");
         } else if ((status.flags & protocol::status_antialiasing_no_format) != 0) {
             text += tr(" (not in this game)");
@@ -648,12 +651,26 @@ public:
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
         // The game's own picture, smoothed before it is upscaled, generated
-        // from and shown: FXAA or SMAA 1x.
+        // from and shown: FXAA or SMAA 1x. With generation off too, and saved
+        // at once as that is: what is on when a game starts decides whether
+        // it can run in it.
         list->addItem(new tsl::elm::CategoryHeader(tr("Jagged edges (more GPU)")));
-        smoothing_ = cycle_item(tr("Antialiasing"), [] { return antialiasing_text(); }, [] {
+        smoothing_ = new tsl::elm::ListItem(tr("Antialiasing"), antialiasing_text());
+        smoothing_->setClickListener([this](const u64 keys) {
+            if ((keys & HidNpadButton_A) == 0) {
+                return false;
+            }
             static constexpr protocol::Antialiasing kinds[] = {
                 protocol::Antialiasing::off, protocol::Antialiasing::fxaa, protocol::Antialiasing::smaa};
             g_control.antialiasing = next_of(g_control.antialiasing, kinds);
+            push_control();
+            if (!change_profile(title_id_, [](protocol::ControlBlock& settings) {
+                    settings.antialiasing = g_control.antialiasing;
+                })) {
+                g_unsaved = true;
+            }
+            smoothing_->setValue(antialiasing_text());
+            return true;
         });
         list->addItem(smoothing_);
         // LSFG's light form: the chain ends at the motion field, and the
@@ -940,8 +957,9 @@ public:
         if (!read_status(status)) {
             return;
         }
-        // The plugin's ask, while generation is on here and none was set.
-        const std::uint32_t needed = g_control.enabled != 0 ? status.reserve_needed_mb : 0U;
+        // The plugin's ask, while something is on here and none was set.
+        const bool on = g_control.enabled != 0 || g_control.antialiasing != protocol::Antialiasing::off;
+        const std::uint32_t needed = on ? status.reserve_needed_mb : 0U;
         reserve_->asked = needed;
         if (!asked_ && needed != needed_mb_) {
             needed_mb_ = needed;
@@ -1277,6 +1295,7 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             : (status.flags & protocol::status_fxaa) != 0                       ? "FXAA"
             : (status.flags & protocol::status_antialiasing_no_memory) != 0     ? "left out, no memory for it"
             : (status.flags & protocol::status_antialiasing_no_format) != 0     ? "left out, the window's format"
+            : (status.flags & protocol::status_antialiasing_off_at_start) != 0  ? "from the game's next start"
                                                                                 : "not running",
             static_cast<unsigned>(link()->diag.counters[protocol::diag_gpu_aa_avg_us]));
         std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));

@@ -280,7 +280,7 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     const char*& why, const std::uint32_t format, const std::uint32_t outputs, const std::uint32_t slots,
     const std::uint32_t scaled_width, const std::uint32_t scaled_height, const std::uint32_t drawn) noexcept {
     destroy();
-    if (outputs == 0 || outputs > max_outputs) {
+    if (outputs > max_outputs) {
         why = "unexpected output count";
         return false;
     }

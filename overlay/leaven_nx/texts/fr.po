@@ -83,6 +83,10 @@ msgid "Always"
 msgstr "Toujours"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (restart the game)"
+msgstr " (relancez le jeu)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (no memory)"
 msgstr " (pas de mémoire)"
 
@@ -504,6 +508,10 @@ msgid "Restart the game to start generating"
 msgstr "Relancez le jeu pour générer"
 
 #: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game for the antialiasing"
+msgstr "Relancez le jeu pour l'anticrénelage"
+
+#: overlay/leaven_nx/source/main.cpp
 msgid "Not enough memory: Advanced, Memory"
 msgstr "Mémoire insuffisante : Avancé, Mémoire"
 
@@ -712,6 +720,10 @@ msgstr "Génération active"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Starting"
 msgstr "Démarrage"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Only antialiasing"
+msgstr "Anticrénelage seul"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Generation is off"

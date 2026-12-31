@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Activée au prochain démarrage du jeu, qui prend 5 à 8 secondes de plus."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "Désactivée : seul l'anticrénelage fonctionne."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "Désactivée : le jeu tourne comme si leaven_nx n'était pas là."
 
@@ -374,6 +378,10 @@ msgstr "Lisse les marches d'escalier sur les bords de tout ce que le jeu dessine
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "Désactivé dans ce jeu : l'exemple montre ce que ferait SMAA."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Fonctionne aussi sans la génération d'images. Activé au prochain démarrage du jeu."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

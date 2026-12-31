@@ -181,6 +181,7 @@ void Library::look_for_games() {
         const profiles::Loaded profile = profiles::load(root_, record.application_id);
         found.game.generating = profile.values.control.enabled != 0;
         found.game.upscaling = profile.values.control.upscale_docked.mode != app::protocol::UpscaleMode::off;
+        found.game.smoothing = profile.values.control.antialiasing != app::protocol::Antialiasing::off;
         if (found.game.name.empty()) {
             found.game.name = profile.name;
         }

@@ -167,7 +167,9 @@ public:
     [[nodiscard]] bool scaled_refused() const noexcept {
         return scaled_refused_;
     }
-    // A slot's window-sized images, the capture's among them.
+    // A slot's window-sized images, the capture's among them: alone without
+    // outputs, when the real frame goes back from it and nothing is generated
+    // (the antialiasing by itself).
     [[nodiscard]] static constexpr std::uint32_t images_per_slot(const std::uint32_t outputs, const bool scaled) noexcept {
         return 1U + outputs - (scaled && outputs == 1U ? 1U : 0U);
     }

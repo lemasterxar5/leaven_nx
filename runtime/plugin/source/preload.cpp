@@ -303,6 +303,17 @@ void set_extra(const std::size_t bytes) noexcept {
     g_extra_wanted = bytes;
 }
 
+void reserve_extra() noexcept {
+    if (g_extra_wanted == 0 || g_data != nullptr || g_extra != nullptr || SaltySDCore_ReserveMemory == nullptr
+        || SaltySDCore_GetReservedMemory == nullptr || !SaltySDCore_ReserveMemory(g_extra_wanted)) {
+        return;
+    }
+    std::size_t size = 0;
+    g_extra = reinterpret_cast<std::uint8_t*>(SaltySDCore_GetReservedMemory(&size));
+    g_extra_size = g_extra != nullptr ? size : 0;
+    SaltySDCore_printf("leaven_nx: reserved %lu KiB for the plugin's pool\n", static_cast<unsigned long>(size >> 10));
+}
+
 void* take_extra(std::size_t& size) noexcept {
     size = g_extra_size;
     void* const extra = g_extra;

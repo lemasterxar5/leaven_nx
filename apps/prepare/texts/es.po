@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Activa desde el próximo arranque del juego, que tarda de 5 a 8 segundos más."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "Apagada: solo funciona el antialiasing."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "Apagada: el juego va como si leaven_nx no estuviera."
 
@@ -374,6 +378,10 @@ msgstr "Suaviza los dientes de sierra en los bordes de todo lo que dibuja el jue
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "Apagado en este juego: el ejemplo muestra lo que haría SMAA."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Funciona también con la generación de fotogramas apagada. Encendido desde el próximo inicio del juego."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

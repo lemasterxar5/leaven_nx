@@ -187,6 +187,8 @@ private:
         const bool on = leaven_nx::g_control.enabled != 0;
         const char* const notice = save_failed_                         ? tr("Applied, but it could not be saved")
             : on && (status.flags & protocol::status_off_at_start) != 0 ? tr("Restart the game to start generating")
+            : (status.flags & protocol::status_antialiasing_off_at_start) != 0
+            ? tr("Restart the game for the antialiasing")
             : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
             ? tr("Not enough memory: Advanced, Memory")
             : nullptr;

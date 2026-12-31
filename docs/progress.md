@@ -363,3 +363,10 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - No entra: MSAA (el plugin solo ve la imagen acabada) ni SMAA x2/x4 (el usuario prefirió dejarlo como estaba planteado).
   - Corregido en la app: el escalador decía funcionar con Frame Generation apagado, y no es así.
   - Instalado por FTP a las 16:52 (plugin 928.024 bytes, overlay 942.136, app 4.516.966), leído de vuelta e igual. **Falta verlo y medirlo en la consola.** No está en la 0.1.3 publicada.
+- 2026-12-31: el «Antialiasing» ya no depende de Frame Generation. Pedido por el usuario: «haz que sea una opcion independiente de el framen gen».
+  - El plugin trabaja si el perfil tiene uno de los dos encendido. Solo con el antialiasing no lee los shaders de LSFG ni crea el generador: a 1080 líneas usa la captura (8,3 MB), las marcas (1,3 o 3,3 MB) y dos o tres texturas de ventana. La memoria apartada del perfil se respeta igual.
+  - Si el juego arrancó con todo apagado, hay que reiniciarlo una vez para encenderlo; el overlay lo dice. El overlay guarda esta opción al pulsarla. El panel dice «Only antialiasing» y enseña lo que gasta. Textos nuevos en los diez idiomas.
+  - En el simulador, con la GPU libre, los mismos fps que sin plugin y el mismo retraso en los juegos de 60 que no esperan con la CPU; en los demás, uno o dos refrescos más. Detalle en `docs/optimizaciones-gpu.md`.
+  - Comprobado: 16 pruebas en PC, unas 180 partidas al azar (30 de ellas con la opción apagada: las mismas llamadas a NVN que antes) y las páginas de la app en los diez idiomas.
+  - No entra: el escalador sigue necesitando Frame Generation.
+  - Instalado por FTP a las 17:17 (plugin 928.248 bytes, overlay 942.136, app 4.521.062), leído de vuelta e igual. **Falta verlo y medirlo en la consola.** No está en la 0.1.3 publicada.

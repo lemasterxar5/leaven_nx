@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "从游戏下次启动起生效，启动会多花 5 到 8 秒。"
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "关闭：仅抗锯齿运行。"
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "关闭：游戏运行时就像没有 leaven_nx 一样。"
 
@@ -374,6 +378,10 @@ msgstr "平滑游戏所绘制一切内容边缘的锯齿，菜单和文字也包
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "此游戏中已关闭：示例显示 SMAA 的效果。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "关闭帧生成时也能使用。从游戏下次启动起生效。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

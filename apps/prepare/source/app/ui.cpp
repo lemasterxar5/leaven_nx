@@ -768,7 +768,7 @@ void App::games() {
         // The others make room.
         const float push = away > 1.0F && n == 0.0F ? 9.0F * std::clamp(2.0F - away / 170.0F, 0.0F, 1.0F) / away : 0.0F;
         const Cell self{where[0] + far_x * push, area.y + where[1] + far_y * push - games_scroll_, r,
-            game.generating || game.upscaling ? Cell::Tone::real : Cell::Tone::asleep};
+            game.generating || game.upscaling || game.smoothing ? Cell::Tone::real : Cell::Tone::asleep};
         if (r < 6.0F) {
             return;
         }
@@ -779,7 +779,7 @@ void App::games() {
         canvas_->cell(young, {self}, 0.11F);
         const float cover = r - 9.0F * whole;
         const Rect picture{self.x - cover, self.y - cover, 2.0F * cover, 2.0F * cover};
-        const float bright = game.generating || game.upscaling ? mix(0.90F, 1.0F, n) : mix(0.42F, 1.0F, n);
+        const float bright = game.generating || game.upscaling || game.smoothing ? mix(0.90F, 1.0F, n) : mix(0.42F, 1.0F, n);
         if (game.icon != textures::none) {
             const auto level = static_cast<std::uint8_t>(255.0F * bright);
             canvas_->image(game.icon, picture, {0, 0, 1, 1}, cover, {level, level, level, 255});

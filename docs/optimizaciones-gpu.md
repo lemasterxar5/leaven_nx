@@ -1112,7 +1112,34 @@ primero de **Image**, con su ejemplo. En el perfil, `antialiasing = off | fxaa |
   generador parten todos de él. También suaviza menús y letras, porque el plugin solo ve la imagen acabada.
 - SMAA 1x con los ajustes HIGH del original. FXAA, con la fórmula de renut.
 - Con él encendido no se usa «Smooth edges»: ya los ha suavizado.
-- Necesita Frame Generation encendido, como el escalador.
+- No necesita Frame Generation: funciona con él apagado (ver «Sin Frame Generation»). El escalador sí lo necesita.
+
+## Sin Frame Generation
+
+Basta con que el perfil tenga uno de los dos encendido para que el plugin trabaje. Solo con el antialiasing no se leen los
+shaders de LSFG ni se crea nada del generador.
+
+- **Memoria a 1080 líneas:** la captura (8,3 MB), las marcas (1,3 MB en SMAA, 3,3 en FXAA) y texturas de ventana.
+- **Ventana** (`virtual_window::Kind::pair`): el juego dibuja en dos de sus texturas y la ventana tiene tres; con un juego de
+  tres se crean dos, con uno de dos, tres. Así dibuja el siguiente cuadro mientras la GPU suaviza el anterior. Si no hay
+  memoria para ellas, se suaviza en la ventana del juego y su CPU espera a la GPU.
+- **Retraso** (`start_smoothed_frame`): el cuadro que se está suavizando recibe su textura cuando el juego pide la siguiente, y
+  el juego sigue cuando la pantalla la suelta. Dándosela al presentar, cada cuadro salía un refresco más tarde.
+- **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Si arrancó
+  con los dos apagados, hay que reiniciarlo (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el
+  juego arrancó sin Frame Generation, también desde el próximo inicio.
+
+Simulador del PC (no es la consola), pantalla a 60 Hz, 1,8 ms de SMAA; fps y retraso del juego que pide su textura nada más
+presentar:
+
+| GPU / CPU del juego | Sin plugin | SMAA solo | SMAA en la ventana del juego |
+|---|---|---|---|
+| 8 / 5 ms | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 34 ms |
+| 10 / 12 ms | 60,0 · 38 ms | 60,0 · 38 ms | 47,5 · 17 ms |
+| 14 / 6 ms | 60,0 · 44 ms | 58,6 · 45 ms | 49,9 · 23 ms |
+
+El retraso sube un refresco (17 ms) en los juegos que esperan a su textura con la CPU (de 21-28 ms a 38-45) y en los de
+30 fps; en los que son las dos cosas, dos.
 
 ## Por qué gasta poco
 

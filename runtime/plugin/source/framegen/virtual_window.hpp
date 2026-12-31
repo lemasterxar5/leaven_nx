@@ -41,6 +41,19 @@ inline constexpr std::uint32_t min_textures = 4;
 // out. One texture more than the game's in all (Splatoon 2: 8.5 MiB at
 // 1080p), where a window of the runtime's own takes four or five.
 inline constexpr std::uint32_t shared_textures = 3;
+// What the antialiasing needs without generation, one present a frame: the
+// one on screen, the one queued behind it and the one the next frame goes into.
+inline constexpr std::uint32_t pair_textures = 3;
+
+// Which textures the game draws into, and which the window shows.
+enum class Kind : std::uint8_t {
+    own,     // the game's all drawn into, the window's all the runtime's
+    shared,  // the game's first drawn into, its others in the window (shared_textures)
+    // The game's first two drawn into, a third one in the window
+    // (pair_textures): it draws its next frame while the last one is still on
+    // the GPU, as with a window of its own, for as few textures as that takes.
+    pair,
+};
 
 // Why the last extend() gave none, for the overlay's dump.
 enum class Failure : std::uint8_t {
@@ -60,11 +73,11 @@ enum class Failure : std::uint8_t {
 // layout, and true is returned; the builder then gets those. leave: what
 // the plugin's pool must keep free after them (the build that follows):
 // the most textures that leave it, else the most that could be made.
-// shared: a window of shared_textures with the game's own but the first
+// kind: in a shared or a pair one the window has as many as those say
 // (wanted is not used).
 [[nodiscard]] bool extend(const NvnProcs& procs, const nvn::WindowBuilder* builder, nvn::Texture* const* game,
     std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
-    nvn::Texture* const*& textures, std::uint32_t& count, std::size_t leave = 0, bool shared = false) noexcept;
+    nvn::Texture* const*& textures, std::uint32_t& count, std::size_t leave = 0, Kind kind = Kind::own) noexcept;
 
 // The memory extend() takes from the plugin's pool for count textures of its
 // own of layout (the overlay's suggested reserve counts it).

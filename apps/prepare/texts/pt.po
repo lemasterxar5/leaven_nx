@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Ligada a partir do próximo início do jogo, que demora de 5 a 8 segundos a mais."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "Desligada: só o antialiasing funciona."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "Desligada: o jogo roda como se o leaven_nx não existisse."
 
@@ -374,6 +378,10 @@ msgstr "Suaviza o serrilhado nas bordas de tudo o que o jogo desenha, também me
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "Desligado neste jogo: o exemplo mostra o que o SMAA faria."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Funciona também com a geração de quadros desligada. Ligado a partir do próximo início do jogo."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

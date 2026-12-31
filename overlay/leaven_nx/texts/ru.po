@@ -83,6 +83,10 @@ msgid "Always"
 msgstr "Всегда"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (restart the game)"
+msgstr " (перезапустите игру)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (no memory)"
 msgstr " (нет памяти)"
 
@@ -504,6 +508,10 @@ msgid "Restart the game to start generating"
 msgstr "Перезапустите игру для генерации"
 
 #: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game for the antialiasing"
+msgstr "Перезапустите игру для сглаживания"
+
+#: overlay/leaven_nx/source/main.cpp
 msgid "Not enough memory: Advanced, Memory"
 msgstr "Не хватает памяти: Дополнительно"
 
@@ -712,6 +720,10 @@ msgstr "Генерация"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Starting"
 msgstr "Запуск"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Only antialiasing"
+msgstr "Только сглаживание"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Generation is off"

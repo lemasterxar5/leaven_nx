@@ -216,6 +216,10 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "다음 게임 시작부터 켜지며, 시작이 5~8초 더 걸립니다."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the antialiasing runs."
+msgstr "끔: 안티앨리어싱만 작동합니다."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: the game runs as if leaven_nx was not there."
 msgstr "끔: leaven_nx가 없는 것처럼 게임이 실행됩니다."
 
@@ -374,6 +378,10 @@ msgstr "게임이 그리는 모든 것의 가장자리 계단 현상을 다듬�
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "이 게임에서는 꺼져 있습니다. 예시는 SMAA의 효과를 보여 줍니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "프레임 생성이 꺼져 있어도 작동합니다. 다음 게임 시작부터 켜집니다."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

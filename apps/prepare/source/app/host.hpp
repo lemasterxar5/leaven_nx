@@ -41,6 +41,7 @@ struct Game {
     Texture icon{textures::none};
     bool generating{};  // Frame Generation is on in it
     bool upscaling{};
+    bool smoothing{};   // its Antialiasing is on, which needs no Frame Generation
     bool open{};        // it is the one suspended behind this app
 };
 

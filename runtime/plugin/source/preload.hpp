@@ -32,6 +32,9 @@ unsigned load(std::size_t room = usual_room) noexcept;
 // plugin's pool (the profile's reserve_mb). If the whole reservation is
 // refused, load() reserves only the caches' part.
 void set_extra(std::size_t bytes) noexcept;
+// That memory alone, in place of load(): for a game with nothing to generate,
+// whose caches nobody reads.
+void reserve_extra() noexcept;
 // What the reservation has past the caches (their unused part and the
 // profile's), taken once whole for the pool; null without it.
 [[nodiscard]] void* take_extra(std::size_t& size) noexcept;

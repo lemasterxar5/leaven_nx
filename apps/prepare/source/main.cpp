@@ -259,6 +259,7 @@ private:
             if (game.id == id) {
                 game.generating = values.control.enabled != 0;
                 game.upscaling = values.control.upscale_docked.mode != app::protocol::UpscaleMode::off;
+                game.smoothing = values.control.antialiasing != app::protocol::Antialiasing::off;
             }
         }
     }

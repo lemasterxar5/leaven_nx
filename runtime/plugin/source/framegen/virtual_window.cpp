@@ -82,10 +82,10 @@ struct State {
     std::array<NvnObject, max_textures> own{};
     std::array<bool, max_textures> own_ready{};
     std::uint32_t made{};
-    // The window's: those, or in a shared one the game's others, then those.
+    // The window's: those, or first the game's that it does not draw into.
     std::array<nvn::Texture*, max_textures> textures{};
     std::uint32_t count{};
-    bool shared{};
+    Kind kind{};
 
     // Each texture in a pool of its own: five 1080p textures were one block
     // of 44 MiB the plugin's pool could not have in one piece.
@@ -267,7 +267,7 @@ bool keeps(const instrument::TextureRecord& layout, bool& shared) noexcept {
     if (g_state.made == 0 || !same_layout(g_state.layout, layout)) {
         return false;
     }
-    shared = g_state.shared;
+    shared = g_state.kind == Kind::shared;
     return true;
 }
 
@@ -286,18 +286,22 @@ std::size_t bytes_if_shared() noexcept {
 
 bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
     const std::uint32_t game_count, std::uint32_t wanted, const instrument::TextureRecord& layout,
-    nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave, const bool shared) noexcept {
+    nvn::Texture* const*& textures, std::uint32_t& count, const std::size_t leave, const Kind kind) noexcept {
     State& s = g_state;
     g_failure = Failure::none;
-    wanted = shared ? shared_textures : std::min(wanted, max_textures);
+    const bool exact = kind != Kind::own;
+    wanted = kind == Kind::shared ? shared_textures : kind == Kind::pair ? pair_textures : std::min(wanted, max_textures);
     if (!procs.complete()) {
         g_failure = Failure::procs;
         return false;
     }
-    // The game's that stay in the window: in a shared one all but the first.
-    const std::uint32_t kept = shared && game_count > 1U ? game_count - 1U : 0U;
+    // The game's it draws into, and those after them, which stay in the window.
+    const std::uint32_t drawn = kind == Kind::shared ? std::min(game_count, 1U)
+        : kind == Kind::pair                         ? std::min(game_count, 2U)
+                                                     : game_count;
+    const std::uint32_t kept = game_count - drawn;
     if (game == nullptr || game_count == 0 || game_count > max_game_textures
-        || (shared ? kept : game_count) >= wanted) {
+        || (exact ? kept : game_count) >= wanted) {
         g_failure = Failure::game_textures;
         return false;
     }
@@ -308,12 +312,12 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
     }
     // A rebuilt window of the same layout keeps the textures; the old window
     // is finalized by then. A game with little memory to spare gets fewer,
-    // down to what x2 needs (three plus one generated). A shared one gets
-    // exactly those it lacks.
+    // down to what x2 needs (three plus one generated). One with textures of
+    // the game's gets exactly those it lacks.
     const std::uint32_t own = wanted - kept;
-    if (s.made == 0 || s.shared != shared || (shared ? s.made != own : s.made > own)
+    if (s.made == 0 || s.kind != kind || (exact ? s.made != own : s.made > own)
         || !same_layout(s.layout, layout)) {
-        const std::uint32_t fewest = shared ? own : std::max(game_count + 1U, min_textures);
+        const std::uint32_t fewest = exact ? own : std::max(game_count + 1U, min_textures);
         // The most that leave the build its memory; failing that, the fewest
         // that could be made (the estimate is on the safe side, and the build
         // then says memory is short, not that the window has too few
@@ -356,13 +360,13 @@ bool extend(const NvnProcs& procs, const nvn::WindowBuilder* const builder, nvn:
         }
     }
     // The textures the game draws into, and those the window shows.
-    s.shared = shared;
-    s.game_count = shared ? 1U : game_count;
+    s.kind = kind;
+    s.game_count = drawn;
     for (std::uint32_t index = 0; index < s.game_count; ++index) {
         s.game[index] = game[index];
     }
     s.count = 0;
-    for (std::uint32_t index = 1; index <= kept; ++index) {
+    for (std::uint32_t index = drawn; index < game_count; ++index) {
         s.textures[s.count++] = game[index];
     }
     for (std::uint32_t index = 0; index < s.made; ++index) {
@@ -402,7 +406,7 @@ bool owns(const nvn::Window* const window) noexcept {
 }
 
 bool shared() noexcept {
-    return g_state.bound && g_state.shared;
+    return g_state.bound && g_state.kind == Kind::shared;
 }
 
 std::uint32_t window_texture_count() noexcept {

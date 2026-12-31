@@ -46,7 +46,7 @@ void seed_window_textures(std::uint8_t setting) noexcept;
 // enable it): none of its memory was set aside, so turning generation on
 // from the overlay builds nothing until the profile is saved and the game
 // restarted.
-void seed_started_off(bool off) noexcept;
+void seed_start(bool generating, bool smoothing) noexcept;
 
 // From nvnWindowBuilderSetTextures: when generation needs more textures than
 // the game gave, the window's own (virtual_window.hpp).

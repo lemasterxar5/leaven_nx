@@ -78,9 +78,9 @@ constexpr std::uint32_t trace_report_period = 1800;
 
 std::array<char, lsfg::profile::max_text_size> g_profile_text{};
 lsfg::profile::Profile g_profile{};
-// The title's profile turns generation on: only then does the plugin do more
-// in the game than watch its window.
-bool g_generating{};
+// The title's profile turns generation or the antialiasing on: only then does
+// the plugin do more in the game than watch its window.
+bool g_working{};
 bool g_reporting_enabled{};
 bool g_verbose_trace{};
 bool g_run_coexistence_probe{};
@@ -196,7 +196,7 @@ void install_hooks() {
 
     // Both are for the runtime's own GPU channel: a game without one keeps
     // its driver calls as they are.
-    if (g_generating || g_reporting_enabled) {
+    if (g_working || g_reporting_enabled) {
         // The memory for the game's nvdrv session, before nnMain initialises it.
         const bool nv_armed = lsfg::plugin::nv_memory::arm();
         lsfg::plugin::runtime_log::line("leaven_nx: nvdrv memory %s", nv_armed ? "armed" : "not armed");
@@ -283,12 +283,16 @@ int main() {
     // generation asks for the profile to be saved and the game restarted.
     // The rest of the plugin stays out of such a game too: no thread, no lock
     // around its queues' calls, nothing on its driver's session or channels.
+    // The antialiasing works without generation as well: the same plugin with
+    // no shader caches and fewer window textures.
     const bool generating = profiled && control.enabled != 0;
-    g_generating = generating;
+    const bool smoothing = profiled && control.antialiasing != lsfg::protocol::Antialiasing::off;
+    const bool working = generating || smoothing;
+    g_working = working;
     lsfg::plugin::framegen::seed(control);
-    lsfg::plugin::framegen::seed_started_off(!generating);
-    lsfg::plugin::framegen::seed_window_textures(generating ? g_profile.presentation.window_textures
-                                                            : lsfg::profile::Presentation::window_textures_off);
+    lsfg::plugin::framegen::seed_start(generating, smoothing);
+    lsfg::plugin::framegen::seed_window_textures(working ? g_profile.presentation.window_textures
+                                                         : lsfg::profile::Presentation::window_textures_off);
     if (lsfg::plugin::link::prepare()) {
         lsfg::plugin::link::seed_control(control);
     } else {
@@ -299,19 +303,19 @@ int main() {
     if (!lsfg::plugin::game_heap::can_map_while_running() && !lsfg::plugin::startup_heap::possible()) {
         lsfg::plugin::link::set(lsfg::protocol::diag_mapped_refused, lsfg::protocol::mapped_unavailable);
     }
-    if (generating) {
+    if (working) {
         register_exit();
     }
     // The shader caches, while SaltyNX's core can still read the SD card:
     // once the game runs, it may leave the plugin no session to do so.
     {
         // The memory set aside only for a game the profile enables: one where
-        // generation never runs keeps all of its own (Animal Crossing did not
-        // start with 60 MB taken; tester's report).
-        const bool reserving = generating;
+        // nothing of the plugin's runs keeps all of its own (Animal Crossing
+        // did not start with 60 MB taken; tester's report).
+        const bool reserving = working;
         if (profiled && !reserving
             && (g_profile.presentation.reserve_mb != 0 || g_profile.presentation.nv_memory_mb != 0)) {
-            SaltySDCore_printf("leaven_nx: %u MB not set aside: generation is off in the profile\n",
+            SaltySDCore_printf("leaven_nx: %u MB not set aside: nothing is on in the profile\n",
                 static_cast<unsigned>(g_profile.presentation.reserve_mb + g_profile.presentation.nv_memory_mb));
         }
         const std::size_t nv_bytes
@@ -335,11 +339,14 @@ int main() {
         }
         const std::size_t asked = running ? 0U : amount;
         lsfg::plugin::preload::set_extra(asked + nv_bytes);
-        // Nor the caches' room: only a build reads them.
-        const unsigned files = reserving
+        // Nor the caches' room: only a generator's build reads them.
+        const unsigned files = generating
             ? lsfg::plugin::preload::load(
                   running ? lsfg::plugin::preload::least_room : lsfg::plugin::preload::usual_room)
             : 0U;
+        if (!generating && asked + nv_bytes != 0) {
+            lsfg::plugin::preload::reserve_extra();
+        }
         std::size_t extra = 0;
         auto* reserved = static_cast<std::uint8_t*>(lsfg::plugin::preload::take_extra(extra));
         // The nvdrv session's part first (page aligned, as the reservation's
@@ -367,7 +374,7 @@ int main() {
     // The runtime's own log while the game runs, with SaltyNX's log.flag. Its
     // thread asks for a session of the process, which has one to itself (the
     // game's to sm:): not in a game with nothing to log.
-    lsfg::plugin::runtime_log::enable(generating && flag_present("sdmc:/SaltySD/flags/log.flag"));
+    lsfg::plugin::runtime_log::enable(working && flag_present("sdmc:/SaltySD/flags/log.flag"));
     lsfg::plugin::runtime_log::line("leaven_nx: runtime log for %016llX", static_cast<unsigned long long>(title_id));
 
     // NX-FPS starts after the plugins: map the shared memory now, while the
@@ -386,13 +393,13 @@ int main() {
     }
 
     // The runtime's deko3d device shares the game's nvdrv session.
-    if (generating || g_reporting_enabled) {
+    if (working || g_reporting_enabled) {
         const lsfg::plugin::nv_session::ArmResult capture = lsfg::plugin::nv_session::arm();
         SaltySDCore_printf("leaven_nx: nvdrv capture %s value=0x%08x\n",
             capture.armed ? "armed" : "unavailable",
             static_cast<unsigned>(capture.value));
     } else {
-        SaltySDCore_printf("leaven_nx: generation is off for this run, the game's window is only watched\n");
+        SaltySDCore_printf("leaven_nx: nothing is on for this run, the game's window is only watched\n");
     }
     g_run_coexistence_probe = g_reporting_enabled && flag_present(coexistence_flag);
 

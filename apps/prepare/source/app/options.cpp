@@ -131,7 +131,9 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         [](Values& v, const std::size_t on) { v.control.enabled = on != 0 ? 1 : 0; },
         [](const Values& v) {
             return std::string(v.control.enabled != 0 ? tr("On from the game's next start, which takes 5 to 8 seconds longer.")
-                                                      : tr("Off: the game runs as if leaven_nx was not there."));
+                    : v.control.antialiasing != protocol::Antialiasing::off
+                    ? tr("Off: only the antialiasing runs.")
+                    : tr("Off: the game runs as if leaven_nx was not there."));
         }});
     main.options.push_back({"Docked height",
         "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. "
@@ -224,7 +226,8 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         [](Values& v, const std::size_t at) { v.control.antialiasing = static_cast<protocol::Antialiasing>(at); },
         [](const Values& v) {
             return std::string(v.control.antialiasing == protocol::Antialiasing::off
-                    ? tr("Off in this game: the example shows what SMAA would do.") : "");
+                    ? tr("Off in this game: the example shows what SMAA would do.")
+                    : tr("Works with Frame Generation off too. On from the game's next start."));
         }});
     image.options.push_back(optimization<protocol::opt_light>("Light form",
         "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the "

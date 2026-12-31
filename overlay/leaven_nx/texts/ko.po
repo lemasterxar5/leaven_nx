@@ -83,6 +83,10 @@ msgid "Always"
 msgstr "항상"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (restart the game)"
+msgstr " (게임 다시 시작)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (no memory)"
 msgstr " (메모리 부족)"
 
@@ -504,6 +508,10 @@ msgid "Restart the game to start generating"
 msgstr "생성하려면 게임을 다시 시작"
 
 #: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game for the antialiasing"
+msgstr "안티앨리어싱: 게임을 다시 시작"
+
+#: overlay/leaven_nx/source/main.cpp
 msgid "Not enough memory: Advanced, Memory"
 msgstr "메모리 부족: 고급, 메모리"
 
@@ -712,6 +720,10 @@ msgstr "생성 중"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Starting"
 msgstr "시작 중"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Only antialiasing"
+msgstr "안티앨리어싱만"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Generation is off"

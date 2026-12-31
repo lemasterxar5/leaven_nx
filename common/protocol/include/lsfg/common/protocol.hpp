@@ -308,6 +308,9 @@ enum StatusFlag : std::uint32_t {
     status_smaa = 1U << 18U,
     status_antialiasing_no_memory = 1U << 19U,
     status_antialiasing_no_format = 1U << 20U,
+    // Or turned on in a game that started with everything off: from its next
+    // start.
+    status_antialiasing_off_at_start = 1U << 21U,
 };
 
 // Written by the runtime, read by the overlay.

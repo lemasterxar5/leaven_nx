@@ -83,6 +83,10 @@ msgid "Always"
 msgstr "常に"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (restart the game)"
+msgstr "（ゲームを再起動）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (no memory)"
 msgstr "（メモリ不足）"
 
@@ -504,6 +508,10 @@ msgid "Restart the game to start generating"
 msgstr "ゲームを再起動すると生成します"
 
 #: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game for the antialiasing"
+msgstr "再起動でアンチエイリアス有効"
+
+#: overlay/leaven_nx/source/main.cpp
 msgid "Not enough memory: Advanced, Memory"
 msgstr "メモリ不足：詳細設定、メモリ"
 
@@ -712,6 +720,10 @@ msgstr "生成中"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Starting"
 msgstr "開始中"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Only antialiasing"
+msgstr "アンチエイリアスのみ"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Generation is off"
