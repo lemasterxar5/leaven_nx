@@ -347,3 +347,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - 15 pruebas bien, sin avisos al compilar.
   - Instalado por FTP a las 14:08 (plugin 842.968 bytes, overlay 938.040, `prepare.nro` 4.435.046), leído de vuelta e igual. Falta verlo y medirlo en la consola.
 - 2026-12-31: preparada la versión preliminar 0.1.3 (`v0.1.3`), a petición del usuario: menos ghosting, menos memoria y GPU, Mako y FSR 1 más baratos y Breath of the Wild. Las notas parten de las de la 0.1.2 publicadas en GitHub, con su misma estructura.
+  - Publicada como preliminar en `c99f290`, descargada de vuelta e igual. En la consola quedan puestos a las 14:25 el plugin, el overlay y la app de la 0.1.2, para que el usuario pruebe el actualizador. Ensayado en PC con la respuesta real de GitHub y el mismo código: encuentra la 0.1.3, la descarga cuadra, la instala y conserva perfiles y `Lossless.dll`.
