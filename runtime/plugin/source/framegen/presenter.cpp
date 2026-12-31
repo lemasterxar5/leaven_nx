@@ -170,8 +170,11 @@ NvnProcs g_procs{};
 std::uint8_t g_window_textures{profile::Presentation::window_textures_auto};
 // The game's window was made sharing its textures (virtual_window's shared).
 bool g_shared_window{};
-// The window got no textures for want of memory, with the memory bar set.
+// The window got no textures for want of memory.
 bool g_window_short{};
+// A higher bar gives it to them: it was in the way, or the game's memory is
+// mapped while it runs, as much as the bar says.
+bool g_window_over_bar{};
 NvnChain g_chain{};
 bool g_configured{};
 // Generation was off when the game started: nothing is built, whatever the
@@ -291,6 +294,16 @@ void note_short(const std::size_t more) noexcept {
     std::uint32_t seen = g_reserve_needed_mb.load(std::memory_order_relaxed);
     while (mb > seen && !g_reserve_needed_mb.compare_exchange_weak(seen, mb, std::memory_order_relaxed)) {
     }
+}
+
+// The window got no textures because the game has no memory to give (Breath of
+// the Wild): a higher bar brings none, only what is set aside before it starts.
+[[nodiscard]] const char* window_needs_aside() noexcept {
+    static std::array<char, protocol::message_capacity> message{};
+    std::snprintf(message.data(), message.size(),
+        "this game gives no memory once it runs: set %u MB aside for its next start",
+        static_cast<unsigned>(g_reserve_needed_mb.load(std::memory_order_relaxed)));
+    return message.data();
 }
 
 // What a wait that ran out of time was for. A black screen is not taken
@@ -3247,14 +3260,15 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         static_cast<void>(
             room_for(expected, policy::Extent{layout.width, layout.height}, layout.format, 0, 0, why));
     }
+    const bool over_bar = game_heap::limit() != 0 && game_heap::refused() == protocol::memory_over_bar;
     if (!added && game_heap::limit() != 0) {
         game_heap::trim();
     }
     // Without them the window is the game's own, as with none asked for.
     g_shared_window = shared && added;
     g_bar_shared = by_bar && shared && added;
-    g_window_short = !added && game_heap::limit() != 0
-        && virtual_window::last_failure() == virtual_window::Failure::memory;
+    g_window_short = !added && virtual_window::last_failure() == virtual_window::Failure::memory;
+    g_window_over_bar = g_window_short && (over_bar || game_heap::maps_while_running());
     link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
             | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
@@ -3549,8 +3563,9 @@ bool planned(const nvn::Window* const window) noexcept {
     if (textures < 3) {
         generated = 0;
         if (mode != GenerationMode::off) {
-            g_failure = g_window_short ? "no memory for the window: raise the memory bar, save and restart the game"
-                                       : "too few window textures";
+            g_failure = !g_window_short ? "too few window textures"
+                : g_window_over_bar ? "no memory for the window: raise the memory bar, save and restart the game"
+                                    : window_needs_aside();
         }
     }
     if (generated == 0) {

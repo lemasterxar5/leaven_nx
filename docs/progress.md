@@ -329,3 +329,6 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - La app dice ahora que FSR 1 tarda más del doble que Mako (antes, un 60 % más), en los diez idiomas.
   - `lsfg_mako_tests` ejecuta los propios shaders compilados como C++; 15 pruebas bien; sin avisos al compilar.
   - Instalado por FTP a las 12:48 (plugin 816.680 bytes, `prepare.nro` 4.414.566), leído de vuelta e igual; el overlay no cambia. Falta verlo y medirlo en la consola.
+- 2026-12-31: Breath of the Wild (`01007EF00011E000`) no genera: «no memory for the window: raise the memory bar». Su perfil decía `reserve_when = running` y este juego no deja coger memoria en marcha (registro: «this game maps no memory while it runs, the 28 MB are not taken»), así que no se apartaba nada en ningún arranque.
+  - Dos fallos nuestros, corregidos: «Plugin asks for» del overlay guardaba lo pedido conservando «Take it from the running game», imposible aquí; ahora lo aparta antes del arranque. Y el mensaje mandaba subir la barra, que en este juego no da nada; ahora dice cuántos MB apartar.
+  - Pide 28 MB como mínimo (360 líneas): la ventana es de 1920x1080 con 2 texturas y el plugin pone otras dos. **No se sabe aún si el juego arranca con esa memoria apartada**; en marcha le quedan 14.980 KiB sin asignar.

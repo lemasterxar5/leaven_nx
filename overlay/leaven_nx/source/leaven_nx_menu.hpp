@@ -868,7 +868,12 @@ public:
             if ((keys & HidNpadButton_A) == 0 || needed_mb_ == 0) {
                 return false;
             }
-            const bool done = reserve_->set(needed_mb_, profile_reserve(title_id_).running);
+            // Before the start where nothing can be taken later (Breath of the
+            // Wild), whatever was chosen: kept, it would bring nothing again.
+            const protocol::LinkBlock* const plugin = link();
+            const bool never_later = plugin != nullptr
+                && plugin->diag.counters[protocol::diag_mapped_refused] == protocol::mapped_unavailable;
+            const bool done = reserve_->set(needed_mb_, !never_later && profile_reserve(title_id_).running);
             suggested_->setValue(done ? format(tr("%s set, restart the game"), reserve_text(needed_mb_).c_str()) : std::string(tr("Failed")));
             asked_ = done;
             return true;
