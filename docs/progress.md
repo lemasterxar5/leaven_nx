@@ -345,3 +345,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Memoria: ~1 MB fijo menos, 0,7 MB más a 540 líneas en juegos con ventana propia, y cuentas más exactas. Altura nueva de 640 líneas en la automática: en Breath of the Wild debería pasar de 540 a 640.
   - Las dos opciones, encendidas de fábrica también en los perfiles que no las nombran, están en el overlay y en la app, en los diez idiomas.
   - 15 pruebas bien, sin avisos al compilar.
+  - Instalado por FTP a las 14:08 (plugin 842.968 bytes, overlay 938.040, `prepare.nro` 4.435.046), leído de vuelta e igual. Falta verlo y medirlo en la consola.
