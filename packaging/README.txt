@@ -26,6 +26,13 @@ INSTALL
      run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
      configurations prepared". This is done only once.
 
+  Updating from 0.1.0 or 0.1.1 is optional, but recommended. These three files
+  over the old ones are enough, with no game open; the shaders and your
+  profiles stay:
+    SaltySD/plugins/leaven_nx.elf
+    switch/.overlays/leaven_nx.ovl
+    switch/leaven_nx/prepare.nro
+
   Coming from "lsfg switch"? First delete SaltySD/plugins/lsfg-switch.elf and
   "switch/.overlays/lsfg switch.ovl", and rename the folders
   SaltySD/plugins/lsfg-switch and switch/lsfg-switch to leaven_nx.
