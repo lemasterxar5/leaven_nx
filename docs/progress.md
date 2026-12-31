@@ -328,3 +328,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - El plugin ocupa unos 90 KB más de código, y «Smooth edges» encendido, 177 KB más de 720 a 1080 líneas.
   - La app dice ahora que FSR 1 tarda más del doble que Mako (antes, un 60 % más), en los diez idiomas.
   - `lsfg_mako_tests` ejecuta los propios shaders compilados como C++; 15 pruebas bien; sin avisos al compilar.
+  - Instalado por FTP a las 12:48 (plugin 816.680 bytes, `prepare.nro` 4.414.566), leído de vuelta e igual; el overlay no cambia. Falta verlo y medirlo en la consola.
