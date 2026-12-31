@@ -1,0 +1,1386 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: pt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: apps/prepare/source/app/help.cpp
+msgid "First steps"
+msgstr "Primeiros passos"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. Copy your Lossless.dll to /switch/leaven_nx/ and prepare the shaders here. You do this once.\n"
+"\n"
+"2. In Games, choose one and turn on Frame Generation.\n"
+"\n"
+"3. Open the game. If it was open, close it first: it reads its settings when it starts.\n"
+"\n"
+"While you play, the overlay (Ultrahand or Tesla, leaven_nx) changes the same settings and shows how it is going."
+msgstr ""
+"1. Copie sua Lossless.dll para /switch/leaven_nx/ e prepare os shaders aqui. Só é preciso uma vez.\n"
+"\n"
+"2. Em Jogos, escolha um e ligue a Geração de quadros.\n"
+"\n"
+"3. Abra o jogo. Se já estava aberto, feche antes: ele lê os ajustes ao iniciar.\n"
+"\n"
+"Enquanto joga, o overlay (Ultrahand ou Tesla, leaven_nx) muda os mesmos ajustes e mostra como está indo."
+
+#: apps/prepare/source/app/help.cpp
+msgid "It does not generate frames"
+msgstr "Não gera quadros"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open the overlay inside the game and read the first line of its panel.\n"
+"\n"
+"The plugin is not in this game: 32-bit games cannot load it. Otherwise check that SaltyNX is running.\n"
+"\n"
+"Restart the game to start generating: close it and open it again.\n"
+"\n"
+"Not enough memory: raise Memory for the generator a little at a time, here or in the overlay.\n"
+"\n"
+"Starting, and it never ends: the game probably does not draw with NVN, and it is not supported."
+msgstr ""
+"Abra o overlay dentro do jogo e leia a primeira linha do painel.\n"
+"\n"
+"O plugin não está neste jogo: jogos de 32 bits não podem carregá-lo. Se não for isso, veja se o SaltyNX está funcionando.\n"
+"\n"
+"Reinicie o jogo para gerar: feche e abra de novo.\n"
+"\n"
+"Falta memória: aumente a Memória do gerador aos poucos, aqui ou no overlay.\n"
+"\n"
+"Iniciando, e nunca termina: provavelmente o jogo não desenha com NVN e não é compatível."
+
+#: apps/prepare/source/app/help.cpp
+msgid "A game closes or does not start"
+msgstr "Um jogo fecha ou não inicia"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
+"\n"
+"2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
+"\n"
+"3. If it goes on, choose Back to defaults in its Main page. The game starts with everything off.\n"
+"\n"
+"4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
+msgstr ""
+"1. Se fecha ao iniciar, diminua Reservada para este jogo, na página Memória.\n"
+"\n"
+"2. Se fecha enquanto joga, deixe a Memória do gerador em Auto e diminua a altura.\n"
+"\n"
+"3. Se continuar, escolha Restaurar padrões na página Geral. O jogo inicia com tudo desligado.\n"
+"\n"
+"4. Se ainda fechar, desligue o plugin na primeira página deste app e tente de novo. Se fechar mesmo assim, a causa não é o leaven_nx."
+
+#: apps/prepare/source/app/help.cpp
+msgid "The picture looks wrong"
+msgstr "A imagem está estranha"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Turn off Light form, in Image, and then the Upscaler. Change one thing at a time to know which one it was.\n"
+"\n"
+"While you play, the overlay's Emergency bypass, in Advanced, Troubleshooting, turns everything off at once."
+msgstr ""
+"Desligue a Forma leve, em Imagem, e depois o Upscaler. Mude uma coisa de cada vez para saber qual era.\n"
+"\n"
+"Enquanto joga, Desligar tudo, no overlay, em Avançado, Solução de problemas, desliga tudo na hora."
+
+#: apps/prepare/source/app/help.cpp
+msgid "It is not smooth"
+msgstr "Não está fluido"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Lower the height: 512, 480, 360. It is what costs the most.\n"
+"\n"
+"On a 60 Hz screen, which handheld always is, there is room for 30 real and 30 generated frames: it helps games that run at 30 fps or less. A 60 fps game needs the dock at 120 Hz, which the overlay turns on with no game open: Advanced, Docked refresh."
+msgstr ""
+"Diminua a altura: 512, 480, 360. É o que mais pesa.\n"
+"\n"
+"Em uma tela de 60 Hz, e a do modo portátil sempre é, cabem 30 quadros reais e 30 gerados: ajuda jogos que rodam a 30 fps ou menos. Um jogo de 60 fps precisa da dock a 120 Hz, que se liga no overlay sem nenhum jogo aberto: Avançado, Taxa na dock."
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
+"\n"
+"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+msgstr ""
+"É uma parte do Lossless Scaling, um programa de PC vendido na Steam. O leaven_nx não o inclui: use sua própria cópia.\n"
+"\n"
+"Só a versão 3.2.2 foi testada. A 3.3 e as seguintes não trazem os shaders na forma que o leaven_nx lê. Em um PC, clique com o botão direito no arquivo, Propriedades, Detalhes, para ver a versão."
+
+#: apps/prepare/source/app/help.cpp
+msgid "Report a problem"
+msgstr "Relatar um problema"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you had changed.\n"
+"\n"
+"Attach the newest file in /atmosphere/crash_reports/ after a crash, the file made by the overlay's Save a dump now, and /SaltySD/leaven_nx.log."
+msgstr ""
+"Abra uma issue em github.com/lemasterxar5/leaven_nx com o jogo e sua versão, se era na dock ou portátil, e o que você tinha mudado.\n"
+"\n"
+"Anexe o arquivo mais novo de /atmosphere/crash_reports/ se fechou, o que é criado por Salvar um dump no overlay, e /SaltySD/leaven_nx.log."
+
+#: apps/prepare/source/app/help.cpp
+msgid "Credits"
+msgstr "Créditos"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and FPSLocker by masagrator, deko3d by fincs and libultrahand by ppkantorski.\n"
+"\n"
+"Lossless Scaling belongs to its authors. The street in the examples was made for this app."
+msgstr ""
+"leaven_nx é software livre, GPL-3.0 ou posterior. Ele se apoia em lsfg-nx de PalindromicBreadLoaf, renut de ChanseyIsTheBest, Cemu-nx de NaGaa95, MAKO de eugeniosegala, FidelityFX Super Resolution da AMD, SaltyNX e FPSLocker de masagrator, deko3d de fincs e libultrahand de ppkantorski.\n"
+"\n"
+"Lossless Scaling pertence aos seus autores. A rua dos exemplos foi feita para este app."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is not whole."
+msgstr "O pacote não está completo."
+
+#: apps/prepare/source/app/install.cpp
+msgid "This is not a leaven_nx package."
+msgstr "Este não é um pacote do leaven_nx."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package has a file with a wrong path."
+msgstr "O pacote tem um arquivo com um caminho errado."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is broken: %s"
+msgstr "O pacote está danificado: %s"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The card is full or could not be written. Nothing was changed."
+msgstr "O cartão está cheio ou não pôde ser gravado. Nada foi mudado."
+
+#: apps/prepare/source/app/install.cpp
+msgid "A file could not be replaced: %s. Everything was left as it was."
+msgstr "Não foi possível substituir um arquivo: %s. Tudo ficou como estava."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Off"
+msgstr "Desligado"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On"
+msgstr "Ligado"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Main"
+msgstr "Geral"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation"
+msgstr "Geração de quadros"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Puts a new frame between every two of the game, so 30 fps look like 60. The game does not run faster: it looks smoother, and what you press takes a little longer to show. A game that already runs at 60 needs a TV at 120 Hz."
+msgstr "Coloca um quadro novo entre cada dois do jogo, então 30 fps parecem 60. O jogo não roda mais rápido: fica mais fluido, e o que você aperta demora um pouco mais para aparecer. Um jogo que já roda a 60 precisa de uma TV a 120 Hz."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Much smoother"
+msgstr "Muito mais fluido"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses GPU"
+msgstr "Usa GPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A little more delay"
+msgstr "Um pouco mais de atraso"
+
+#: apps/prepare/source/app/options.cpp
+msgid "On from the game's next start, which takes 5 to 8 seconds longer."
+msgstr "Ligada a partir do próximo início do jogo, que demora de 5 a 8 segundos a mais."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: the game runs as if leaven_nx was not there."
+msgstr "Desligada: o jogo roda como se o leaven_nx não existisse."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Docked height"
+msgstr "Altura na dock"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. The game's own frames never change. If the game stutters with Frame Generation on, lower this first."
+msgstr "Quantas linhas os quadros gerados têm na TV. Mais linhas guardam mais detalhe e gastam mais GPU e memória. Os quadros do próprio jogo nunca mudam. Se o jogo engasga com a geração ligada, diminua isto primeiro."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Sharper"
+msgstr "Mais nítido"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More GPU"
+msgstr "Mais GPU"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More memory"
+msgstr "Mais memória"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u lines"
+msgstr "%u linhas"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Handheld height"
+msgstr "Altura no portátil"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for the console's own screen, which has 720 lines. In handheld mode the GPU runs slower, so the usual value is lower; on a screen this small it is hard to tell."
+msgstr "O mesmo para a tela do console, que tem 720 linhas. No modo portátil a GPU é mais lenta, por isso o valor normal é menor; em uma tela tão pequena quase não se nota."
+
+#: apps/prepare/source/app/options.cpp
+msgid "More battery"
+msgstr "Mais bateria"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Upscaler"
+msgstr "Upscaler"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mode"
+msgstr "Modo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "Para jogos que desenham menos pixels do que a tela tem. Em vez de esticar a imagem, ele reconstrói as bordas. Funciona com a geração ligada ou não. Auto só o usa quando a imagem do jogo é menor que a tela."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Auto"
+msgstr "Auto"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Always"
+msgstr "Sempre"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what it would do."
+msgstr "Desligado neste jogo: o exemplo mostra o que ele faria."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Filter"
+msgstr "Filtro"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes about 60 % longer. Bilinear is a plain stretch, the cheapest of the three."
+msgstr "Como a imagem é reconstruída. Mako dá o melhor resultado pelo que custa. FSR 1 é da AMD: um pouco mais nítido, e demora cerca de 60 % mais. Bilinear só estica a imagem, o mais barato dos três."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Bilinear"
+msgstr "Bilinear"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Sharpness"
+msgstr "Nitidez"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How much the edges stand out. Too much draws a halo around them and brings out noise. It costs nothing, so choose what looks best to you."
+msgstr "Quanto as bordas se destacam. Demais desenha um halo em volta delas e traz ruído. Não custa nada, então escolha o que parecer melhor para você."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooth edges"
+msgstr "Suavizar bordas"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Straightens the staircase on slanted edges before upscaling. For games that draw without antialiasing; in one that already smooths its edges it only takes GPU time. With Mako and FSR 1."
+msgstr "Endireita os degraus das bordas inclinadas antes do upscaler. Para jogos que desenham sem antialiasing; em um que já suaviza as bordas, só gasta GPU. Com Mako e FSR 1."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer jagged edges"
+msgstr "Menos serrilhado"
+
+#: apps/prepare/source/app/options.cpp
+msgid "It does nothing with the Bilinear filter."
+msgstr "Não faz nada com o filtro Bilinear."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Skip flat areas"
+msgstr "Pular áreas lisas"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses a plain filter where there is nearly no detail, such as a clear sky, to save GPU time. The higher it is, the more it skips, and faint textures start to look soft."
+msgstr "Usa um filtro simples onde quase não há detalhe, como um céu limpo, para poupar GPU. Quanto maior, mais áreas pula, e texturas fracas começam a ficar borradas."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less GPU"
+msgstr "Menos GPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Softer textures"
+msgstr "Texturas mais suaves"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako with numbers of half the size, which this GPU works out faster, where the package brings that form. Leave it on. Smooth edges always uses full size numbers."
+msgstr "Mako com números da metade do tamanho, que esta GPU calcula mais rápido, quando o pacote traz essa forma. Deixe ligado. Suavizar bordas sempre usa números completos."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Image"
+msgstr "Imagem"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Light form"
+msgstr "Forma leve"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off."
+msgstr "Um jeito mais curto de fazer cada quadro gerado, com cerca de metade da GPU e 4 MB a menos. A imagem não é igual à completa, embora em nossos testes tenha ficado tão perto do quadro real quanto ela. Se algo em movimento parecer errado, tente desligar."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Half the GPU time"
+msgstr "Metade do tempo de GPU"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less memory"
+msgstr "Menos memória"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Preset"
+msgstr "Predefinição"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, which costs about twice the GPU time and rarely looks better."
+msgstr "A rede que segue o que se move. Desempenho é a leve. Equilibrado e Conservador usam a completa, que custa cerca do dobro de GPU e raramente fica melhor."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Performance"
+msgstr "Desempenho"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Balanced"
+msgstr "Equilibrado"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Conservative"
+msgstr "Conservador"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Flow scale"
+msgstr "Escala do fluxo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The size at which movement is looked for. 1/4 is the fastest and follows fast movement best. 1/1 looks at every detail and can cost more than twice as much."
+msgstr "O tamanho em que o movimento é procurado. 1/4 é o mais rápido e o que melhor segue movimentos rápidos. 1/1 olha cada detalhe e pode custar mais que o dobro."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Scale generated frame once"
+msgstr "Escalar uma só vez"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
+msgstr "Leva o quadro gerado até a tela em um passo em vez de dois. Poupa GPU e memória quando a altura é menor que a tela. O filtro é outro, então o quadro não é idêntico até o último pixel."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Pacing"
+msgstr "Ritmo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steady pace"
+msgstr "Ritmo constante"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Keeps every frame on screen for the same time, even when the game's speed goes up and down a little. Off, each one is shown as soon as it is ready."
+msgstr "Mantém cada quadro na tela pelo mesmo tempo, mesmo que a velocidade do jogo suba e desça um pouco. Desligado, cada um aparece assim que fica pronto."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smoother"
+msgstr "Mais fluido"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Low latency under 30 fps"
+msgstr "Menos latência abaixo de 30 fps"
+
+#: apps/prepare/source/app/options.cpp
+msgid "When the game runs below 30 fps, it waits for its last frame to be on screen before preparing the next one. What you press shows sooner and the pace is steadier."
+msgstr "Quando o jogo roda abaixo de 30 fps, ele espera o último quadro estar na tela antes de preparar o próximo. O que você aperta aparece antes e o ritmo é mais estável."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less delay"
+msgstr "Menos atraso"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steadier"
+msgstr "Mais estável"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Max generation time"
+msgstr "Tempo máximo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "If making a frame takes longer than this, that frame is left out and only the game's is shown. Useful in scenes where the GPU cannot keep up. Off: every generated frame is shown."
+msgstr "Se fazer um quadro demora mais que isto, ele é descartado e só aparece o do jogo. Útil em cenas onde a GPU não dá conta. Desligado: todos os quadros gerados aparecem."
+
+#: apps/prepare/source/app/options.cpp
+msgid "%u ms"
+msgstr "%u ms"
+
+#: apps/prepare/source/app/options.cpp
+msgid "One frame at a time"
+msgstr "Um quadro de cada vez"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game waits for each generated frame before it goes on. There is less delay and the pace is steadier, but the GPU needs time to spare or the game loses fps."
+msgstr "O jogo espera cada quadro gerado antes de seguir. Há menos atraso e o ritmo é mais estável, mas a GPU precisa de tempo sobrando ou o jogo perde fps."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Needs spare GPU"
+msgstr "Precisa de GPU livre"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for two frames"
+msgstr "Espaço para dois quadros"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for a second frame, taken from the game's own memory, so the game does not stop while one is generated. For games that lose fps although the GPU is not busy. One frame at a time wins over it."
+msgstr "Espaço para um segundo quadro, tirado da memória do próprio jogo, para que ele não pare enquanto um é gerado. Para jogos que perdem fps mesmo com a GPU livre. Um quadro de cada vez tem prioridade sobre isto."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More fps"
+msgstr "Mais fps"
+
+#: apps/prepare/source/app/options.cpp
+msgid "More delay"
+msgstr "Mais atraso"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Start next frame early"
+msgstr "Adiantar o próximo quadro"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Lets the game prepare its next frame while the last one is generated. Only for the few games that share their own screen memory, such as Super Mario Odyssey. In the others it does nothing."
+msgstr "Deixa o jogo preparar o próximo quadro enquanto o último é gerado. Só para os poucos jogos que compartilham a memória da própria tela, como Super Mario Odyssey. Nos outros não faz nada."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Some games only"
+msgstr "Só alguns jogos"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Generate at once"
+msgstr "Gerar na hora"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Starts to generate as soon as the game's frame is drawn. It helps a few games that wait with the GPU free. If the picture breaks or the game closes, turn it off."
+msgstr "Começa a gerar assim que o quadro do jogo é desenhado. Ajuda alguns jogos que esperam com a GPU livre. Se a imagem quebrar ou o jogo fechar, desligue."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less waiting"
+msgstr "Menos espera"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory"
+msgstr "Memória"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory for the generator"
+msgstr "Memória do gerador"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The most memory the generator may take while you play. Auto takes what the height needs. If the overlay says Not enough memory, go up a little at a time: too much can close the game."
+msgstr "O máximo de memória que o gerador pode usar enquanto você joga. Auto usa o que a altura precisa. Se o overlay disser Falta memória, aumente aos poucos: demais pode fechar o jogo."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u MB"
+msgstr "%u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Set aside for this game"
+msgstr "Reservada para este jogo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory kept for the plugin before the game starts, for games that have none to spare. The overlay says how much is missing. The game gets that much less: if it no longer starts, lower this here."
+msgstr "Memória guardada para o plugin antes de o jogo iniciar, para jogos que não têm sobra. O overlay diz quanto falta. O jogo fica com essa memória a menos: se parar de iniciar, diminua aqui."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation can run"
+msgstr "A geração pode funcionar"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game has less"
+msgstr "O jogo tem menos"
+
+#: apps/prepare/source/app/options.cpp
+msgid "up to %u MB"
+msgstr "até %u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Take it from the running game"
+msgstr "Tirar do jogo já aberto"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes that memory once the game is running, not before it starts. For games that do not start with less, such as Tears of the Kingdom. Not every game allows it."
+msgstr "Pega essa memória com o jogo já rodando, não antes de iniciar. Para jogos que não iniciam com menos, como Tears of the Kingdom. Nem todo jogo permite."
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game starts"
+msgstr "O jogo inicia"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Speed"
+msgstr "Velocidade"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Recorded lists"
+msgstr "Listas gravadas"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Writes the GPU's orders once and repeats them in every frame. It saves a little CPU. The picture is the same."
+msgstr "Escreve as ordens da GPU uma vez e as repete em cada quadro. Poupa um pouco de CPU. A imagem é a mesma."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less CPU"
+msgstr "Menos CPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Waves"
+msgstr "Ondas"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
+msgstr "Ordena os passos do gerador para a GPU parar metade das vezes entre eles. A imagem é a mesma."
+
+#: apps/prepare/source/app/options.cpp
+msgid "2D blit copies"
+msgstr "Cópias 2D"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Copies pictures with the GPU's 2D engine, which is faster. The picture is the same."
+msgstr "Copia as imagens com o motor 2D da GPU, que é mais rápido. A imagem é a mesma."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Direct output"
+msgstr "Saída direta"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The last step writes the generated frame straight to its place, with no copy after it. It is checked in each game and used only if the picture is the same."
+msgstr "O último passo escreve o quadro gerado direto no lugar dele, sem cópia depois. É verificado em cada jogo e só é usado se a imagem for a mesma."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Base-level samplers"
+msgstr "Amostragem no nível base"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Reads pictures at one level of detail only. The picture is the same and the difference is small: leave it off unless you want to try."
+msgstr "Lê as imagens em um só nível de detalhe. A imagem é a mesma e a diferença é pequena: deixe desligado, a não ser que queira testar."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, RGBA games"
+msgstr "Mako direto, jogos RGBA"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako writes the game's frame straight to its place, with no copy after it. For games whose screen is in RGBA order. The picture is the same."
+msgstr "Mako escreve o quadro do jogo direto no lugar dele, sem cópia depois. Para jogos com a tela na ordem RGBA. A imagem é a mesma."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, BGRA games"
+msgstr "Mako direto, jogos BGRA"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for games whose screen is in BGRA order."
+msgstr "O mesmo para jogos com a tela na ordem BGRA."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This could not be saved to the card"
+msgstr "Não foi possível salvar no cartão"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 gerados"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "Jogos mais fluidos e nítidos no seu Switch"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is missing: open Update to install it"
+msgstr "Falta o SaltyNX: abra Atualizar para instalar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is missing: open Update to install it"
+msgstr "Falta o plugin: abra Atualizar para instalar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: copy your Lossless.dll to /switch/leaven_nx/"
+msgstr "Agora: copie sua Lossless.dll para /switch/leaven_nx/"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: prepare the shaders, just once"
+msgstr "Agora: prepare os shaders, só uma vez"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is not running: restart the console"
+msgstr "SaltyNX não está funcionando: reinicie o console"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for your games..."
+msgstr "Procurando seus jogos..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found"
+msgstr "Nenhum jogo encontrado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, none with Frame Generation on yet"
+msgstr "%u jogos, nenhum com geração ainda"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, %u with Frame Generation on"
+msgstr "%u jogos, %u com geração ligada"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Ready"
+msgstr "Pronto"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u prepared"
+msgstr "%u de %u preparadas"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your Lossless.dll is here: ready to prepare"
+msgstr "Sua Lossless.dll está aqui: pronto para preparar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your own Lossless.dll is needed"
+msgstr "É preciso sua própria Lossless.dll"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Games"
+msgstr "Jogos"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare LSFG shaders"
+msgstr "Preparar os shaders do LSFG"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Update"
+msgstr "Atualizar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s"
+msgstr "Versão %s"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Plugin"
+msgstr "Plugin"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not on the card"
+msgstr "Não está no cartão"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, as you chose in each game"
+msgstr "Ligado, conforme cada jogo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off in every game"
+msgstr "Desligado em todos os jogos"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Language"
+msgstr "Idioma"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Help"
+msgstr "Ajuda"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What to do when something goes wrong"
+msgstr "O que fazer quando algo dá errado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Overlay"
+msgstr "Overlay"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Shaders"
+msgstr "Shaders"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Live: a 30 fps game on the left, the same with Frame Generation on the right"
+msgstr "Ao vivo: à esquerda um jogo a 30 fps, à direita o mesmo com geração"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "A game at 30 fps"
+msgstr "Um jogo a 30 fps"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On or off"
+msgstr "Ligar ou desligar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open"
+msgstr "Abrir"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Exit"
+msgstr "Sair"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is on: games load it when they start"
+msgstr "Plugin ligado: os jogos o carregam ao iniciar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is off in every game from its next start"
+msgstr "Plugin desligado em todos os jogos a partir do próximo início"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin's file could not be renamed"
+msgstr "Não foi possível renomear o arquivo do plugin"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose one to turn Frame Generation on and adjust it"
+msgstr "Escolha um para ligar a geração de quadros e ajustá-la"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "Todos  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On  %u"
+msgstr "Ligados  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open now"
+msgstr "Aberto"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, with upscaler"
+msgstr "Sim, com upscaler"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaler on"
+msgstr "Upscaler ligado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No game has Frame Generation on yet"
+msgstr "Nenhum jogo está com a geração ligada ainda"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found on this console"
+msgstr "Nenhum jogo encontrado neste console"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "Escolher"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "Voltar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Reading names and icons..."
+msgstr "Lendo nomes e ícones..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading the example..."
+msgstr "Carregando o exemplo..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This option does not change the picture"
+msgstr "Esta opção não muda a imagem"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaled"
+msgstr "Com upscaler"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stretched"
+msgstr "Esticado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Really drawn"
+msgstr "Desenhado de verdade"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Generated"
+msgstr "Gerado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "With your settings"
+msgstr "Com seus ajustes"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "Carregando..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Default: %s"
+msgstr "Padrão: %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
+msgstr "Este jogo está aberto: as mudanças valem na próxima vez que você o abrir. O overlay muda tudo na hora."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Changes are saved by themselves and start with the game"
+msgstr "As mudanças são salvas sozinhas e valem quando o jogo inicia"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "Não é possível ler o perfil deste jogo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
+msgstr "Algo está errado em /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini. Você pode consertar em um PC, ou apagar e começar de novo com os padrões."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults"
+msgstr "Restaurar padrões"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete this game's profile?"
+msgstr "Apagar o perfil deste jogo?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The game starts with everything off, as if you had never changed anything."
+msgstr "O jogo inicia com tudo desligado, como se você nunca tivesse mudado nada."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete"
+msgstr "Apagar"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "The profile could not be deleted"
+msgstr "Não foi possível apagar o perfil"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
+msgstr "%s: de %ux%u para %ux%u, %.1f ms de GPU aqui"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "TV"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "Portátil"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: generated at %ux%u, %.1f ms of GPU here"
+msgstr "%s: gerado a %ux%u, %.1f ms de GPU aqui"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Whole"
+msgstr "Inteira"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 1x"
+msgstr "Zoom 1x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 2x"
+msgstr "Zoom 2x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 4x"
+msgstr "Zoom 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
+msgstr "Apaga o perfil deste jogo. O jogo inicia com tudo desligado, como se você nunca tivesse mudado nada. É a primeira coisa a tentar quando um jogo fecha ou não inicia."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Saving..."
+msgstr "Salvando..."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Page"
+msgstr "Página"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Default"
+msgstr "Padrão"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Change"
+msgstr "Mudar"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on"
+msgstr "Continuar"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Stop"
+msgstr "Parar"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom"
+msgstr "Zoom"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults?"
+msgstr "Restaurar padrões?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This deletes what you chose for %s. The game starts with everything off."
+msgstr "Isto apaga o que você escolheu para %s. O jogo inicia com tudo desligado."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Needed once. Games read them when they start"
+msgstr "É preciso uma vez. Os jogos os leem ao iniciar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Frame Generation works with the shaders of Lossless Scaling, a PC program you buy on Steam. leaven_nx does not include them: it makes them here from your own copy of Lossless.dll."
+msgstr "A geração de quadros funciona com os shaders do Lossless Scaling, um programa de PC comprado na Steam. O leaven_nx não os inclui: ele os faz aqui a partir da sua própria cópia da Lossless.dll."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Lossless.dll is on the card"
+msgstr "Lossless.dll está no cartão"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Copy your Lossless.dll"
+msgstr "Copie sua Lossless.dll"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "In /switch/leaven_nx/"
+msgstr "Em /switch/leaven_nx/"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
+msgstr "Versão %s. Só a 3.2.2 foi testada, e a 3.3 e seguintes não podem ser lidas."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s, the one that is tested"
+msgstr "Versão %s, a que foi testada"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
+msgstr "Do seu PC para /switch/leaven_nx/Lossless.dll. Tem que ser a versão 3.2.2."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The shaders are ready"
+msgstr "Os shaders estão prontos"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare the shaders"
+msgstr "Prepare os shaders"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You only need to do it again if you change your Lossless.dll."
+msgstr "Só é preciso repetir se você trocar sua Lossless.dll."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u configurations are on the card."
+msgstr "%u de %u configurações estão no cartão."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It takes a few minutes. You can stop and go on later."
+msgstr "Leva alguns minutos. Você pode parar e continuar depois."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open your game"
+msgstr "Abra seu jogo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "If one was open, close it first."
+msgstr "Se havia um aberto, feche antes."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "of %u configurations prepared"
+msgstr "de %u configurações preparadas"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off or close the app. If you stop, it finishes the configuration it is on first."
+msgstr "Não desligue o console nem feche o app. Se parar, ele termina antes a configuração em que está."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Preparing..."
+msgstr "Preparando..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopping after this configuration"
+msgstr "Vai parar depois desta configuração"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It could not finish"
+msgstr "Não foi possível terminar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything is ready"
+msgstr "Tudo está pronto"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopped"
+msgstr "Parado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Now choose a game in Games and turn on Frame Generation. The examples there show the real thing, made by this console."
+msgstr "Agora escolha um jogo em Jogos e ligue a geração de quadros. Os exemplos de lá são de verdade, feitos por este console."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on when you want: what is prepared stays."
+msgstr "Continue quando quiser: o que foi preparado fica."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There may not be enough memory"
+msgstr "Pode faltar memória"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You opened the homebrew menu from the album, which gives apps little memory. If it fails, open the menu by holding R while you open any game, and try again."
+msgstr "Você abriu o menu homebrew pelo álbum, que dá pouca memória aos apps. Se falhar, abra o menu segurando R enquanto abre qualquer jogo, e tente de novo."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare them again"
+msgstr "Preparar de novo"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare"
+msgstr "Preparar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "Procurar de novo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
+msgstr "De github.com/lemasterxar5/leaven_nx, pela conexão de internet do console"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have"
+msgstr "Você tem a"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Published"
+msgstr "Publicada"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not checked yet"
+msgstr "Ainda não verificado"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for a new version..."
+msgstr "Procurando uma versão nova..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Yours is newer"
+msgstr "A sua é mais nova"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have the newest version"
+msgstr "Você tem a versão mais nova"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The published one is older than what you have: installing it goes back to it."
+msgstr "A publicada é mais antiga que a sua: se instalar, você volta para ela."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You can install it again if a file is missing or broken."
+msgstr "Você pode instalar de novo se um arquivo faltar ou estiver danificado."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There is a new version"
+msgstr "Há uma versão nova"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything in it is installed: the plugin, the overlay, this app and SaltyNX. Your games' profiles, your Lossless.dll and the prepared shaders stay as they are."
+msgstr "Tudo o que ela traz é instalado: o plugin, o overlay, este app e o SaltyNX. Os perfis dos seus jogos, sua Lossless.dll e os shaders preparados ficam como estão."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Downloading..."
+msgstr "Baixando..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installing..."
+msgstr "Instalando..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off."
+msgstr "Não desligue o console."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installed"
+msgstr "Instalada"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX changed too: restart the console before you play."
+msgstr "O SaltyNX também mudou: reinicie o console antes de jogar."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin. The package has another SaltyNX than yours: yours was kept."
+msgstr "Feche qualquer jogo aberto para ele carregar o plugin novo. O pacote traz outro SaltyNX, diferente do seu: o seu foi mantido."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin."
+msgstr "Feche qualquer jogo aberto para ele carregar o plugin novo."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It did not work"
+msgstr "Não funcionou"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%.1f of %.1f MB"
+msgstr "%.1f de %.1f MB"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX too"
+msgstr "SaltyNX também"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off: keep the one you have"
+msgstr "Desligado: fica o que você tem"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open the new version"
+msgstr "Abrir a versão nova"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install"
+msgstr "Instalar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to it"
+msgstr "Voltar para ela"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install it again"
+msgstr "Instalar de novo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Please wait"
+msgstr "Aguarde"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Check again"
+msgstr "Verificar de novo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What is new"
+msgstr "Novidades"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It shows here once it is checked"
+msgstr "Aparecem aqui depois de verificar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The app stays here until it finishes"
+msgstr "O app fica aqui até terminar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Right stick: read on"
+msgstr "Analógico direito: continuar lendo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to an older version?"
+msgstr "Voltar para uma versão antiga?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin, the overlay and this app become those of the published version, which is older than yours."
+msgstr "O plugin, o overlay e este app passam a ser os da versão publicada, que é mais antiga que a sua."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back"
+msgstr "Voltar"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "For this app and for the overlay inside the games"
+msgstr "Para este app e para o overlay dentro dos jogos"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Automatic"
+msgstr "Automático"
+
+#: apps/prepare/source/app/ui.cpp
+msgid ""
+"Automatic follows the console's language when it is one of these. If it is not, everything is in English.\n"
+"\n"
+"The overlay reads this each time you open it.\n"
+"\n"
+"What is new in each version, and the reports for GitHub, are always in English.\n"
+"\n"
+"If a text reads badly in your language, tell us at github.com/lemasterxar5/leaven_nx."
+msgstr ""
+"Automático segue o idioma do console quando é um destes. Se não for, tudo aparece em inglês.\n"
+"\n"
+"O overlay lê isto cada vez que você o abre.\n"
+"\n"
+"As novidades de cada versão e os relatórios para o GitHub são sempre em inglês.\n"
+"\n"
+"Se um texto estiver ruim no seu idioma, avise em github.com/lemasterxar5/leaven_nx."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The same steps are in the package's README.txt"
+msgstr "Os mesmos passos estão no README.txt do pacote"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "Prepare the shaders to see the generated frames here"
+msgstr "Prepare os shaders para ver aqui os quadros gerados"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the generated frames"
+msgstr "Não há memória suficiente para os quadros gerados"
+
+#: apps/prepare/source/console/preview.cpp
+#: apps/prepare/source/console/preview.cpp
+msgid "This cannot be shown here: %s"
+msgstr "Isto não pode ser mostrado aqui: %s"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the example"
+msgstr "Não há memória suficiente para o exemplo"
+
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "Não houve memória suficiente. Abra o menu homebrew segurando R enquanto abre qualquer jogo, e tente de novo."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The card could not be written. Look at the space left on it."
+msgstr "O cartão não pôde ser gravado. Veja o espaço que resta nele."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "leaven_nx cannot read this Lossless.dll (%s). Use version 3.2.2."
+msgstr "O leaven_nx não consegue ler esta Lossless.dll (%s). Use a versão 3.2.2."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Reading Lossless.dll"
+msgstr "Lendo Lossless.dll"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "There was not enough memory to start."
+msgstr "Não houve memória suficiente para começar."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Lossless.dll is not in /switch/leaven_nx/ or cannot be read."
+msgstr "Lossless.dll não está em /switch/leaven_nx/ ou não pode ser lida."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Performance network, flow 1/%u"
+msgstr "Rede de desempenho, fluxo 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Full network, flow 1/%u"
+msgstr "Rede completa, fluxo 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The shader compiler stopped: %s"
+msgstr "O compilador de shaders parou: %s"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to use the network."
+msgstr "Não há memória suficiente para usar a rede."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "O GitHub não responde. O console está conectado à internet?"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "O GitHub pede para esperar: muitas verificações desta rede. Tente de novo em uma hora."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "O GitHub respondeu com um erro (%s)."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "Não foi possível verificar a conexão segura. Veja a data e a hora do console."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The connection failed: %s."
+msgstr "A conexão falhou: %s."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is no published version to install."
+msgstr "Não há nenhuma versão publicada para instalar."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "Não foi possível ler a resposta do GitHub."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "Não há memória suficiente para procurar."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The download is not the published file. Nothing was changed: try again."
+msgstr "O download não é o arquivo publicado. Nada foi mudado: tente de novo."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to download it."
+msgstr "Não há memória suficiente para baixar."

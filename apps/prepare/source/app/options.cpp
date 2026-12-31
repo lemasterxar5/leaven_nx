@@ -3,6 +3,7 @@
 
 #include "options.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/policy.hpp>
 
 #include <algorithm>
@@ -11,10 +12,13 @@
 namespace leaven::app {
 namespace {
 
+using lsfg::language::format;
+using lsfg::language::tr;
+
 using Names = std::vector<std::string>;
 
 [[nodiscard]] Names off_on(const Values&) {
-    return {"Off", "On"};
+    return {tr("Off"), tr("On")};
 }
 
 // The values to choose from, with the one it has now among them: a profile
@@ -61,10 +65,10 @@ constexpr std::array<std::uint32_t, 6> time_limits{0, 6000, 8000, 10000, 12000, 
 constexpr std::array<std::uint32_t, 11> sharp_steps{0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000};
 constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128};
 
-[[nodiscard]] Names numbers(const Stops& values, const char* const zero, const char* const unit, const std::uint32_t divide = 1) {
+[[nodiscard]] Names numbers(const Stops& values, const char* const zero, const char* const pattern, const std::uint32_t divide = 1) {
     Names names;
     for (const std::uint32_t value : values) {
-        names.push_back(value == 0 ? std::string(zero) : std::to_string(value / divide) + unit);
+        names.push_back(value == 0 ? std::string(zero) : format(pattern, static_cast<unsigned>(value / divide)));
     }
     return names;
 }
@@ -126,21 +130,21 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         off_on, [](const Values& v) -> std::size_t { return v.control.enabled != 0 ? 1U : 0U; },
         [](Values& v, const std::size_t on) { v.control.enabled = on != 0 ? 1 : 0; },
         [](const Values& v) {
-            return std::string(v.control.enabled != 0 ? "On from the game's next start, which takes 5 to 8 seconds longer."
-                                                      : "Off: the game runs as if leaven_nx was not there.");
+            return std::string(v.control.enabled != 0 ? tr("On from the game's next start, which takes 5 to 8 seconds longer.")
+                                                      : tr("Off: the game runs as if leaven_nx was not there."));
         }});
     main.options.push_back({"Docked height",
         "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. "
         "The game's own frames never change. If the game stutters with Frame Generation on, lower this first.",
         Example::generated, Focus::street, Screen::docked, {{"Sharper", true}, {"More GPU", false}, {"More memory", false}},
-        [](const Values& v) { return numbers(docked_stops(v), "", " lines"); },
+        [](const Values& v) { return numbers(docked_stops(v), "", tr("%u lines")); },
         [](const Values& v) { return place(docked_stops(v), height_of(v, true)); },
         [](Values& v, const std::size_t at) { v.control.height_docked = static_cast<std::uint16_t>(docked_stops(v)[at]); }, nullptr, true});
     main.options.push_back({"Handheld height",
         "The same for the console's own screen, which has 720 lines. In handheld mode the GPU runs slower, so the usual "
         "value is lower; on a screen this small it is hard to tell.",
         Example::generated, Focus::street, Screen::handheld, {{"Sharper", true}, {"More GPU", false}, {"More battery", false}},
-        [](const Values& v) { return numbers(handheld_stops(v), "", " lines"); },
+        [](const Values& v) { return numbers(handheld_stops(v), "", tr("%u lines")); },
         [](const Values& v) { return place(handheld_stops(v), height_of(v, false)); },
         [](Values& v, const std::size_t at) { v.control.height_handheld = static_cast<std::uint16_t>(handheld_stops(v)[at]); }, nullptr, true});
     out.push_back(std::move(main));
@@ -151,19 +155,19 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. "
         "It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen.",
         Example::upscaler, Focus::letters, Screen::any, {{"Sharper", true}, {"More GPU", false}},
-        [](const Values&) { return Names{"Off", "Auto", "Always"}; },
+        [](const Values&) { return Names{tr("Off"), tr("Auto"), tr("Always")}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).mode); },
         [](Values& v, const std::size_t at) {
             change_upscale(v, [at](protocol::UpscaleSettings& s) { s.mode = static_cast<protocol::UpscaleMode>(at); });
         },
         [](const Values& v) {
-            return std::string(upscale(v).mode == protocol::UpscaleMode::off ? "Off in this game: the example shows what it would do." : "");
+            return std::string(upscale(v).mode == protocol::UpscaleMode::off ? tr("Off in this game: the example shows what it would do.") : "");
         }});
     upscaler.options.push_back({"Filter",
         "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes "
         "about 60 % longer. Bilinear is a plain stretch, the cheapest of the three.",
         Example::upscaler, Focus::letters, Screen::any, {},
-        [](const Values&) { return Names{"Mako", "FSR 1", "Bilinear"}; },
+        [](const Values&) { return Names{"Mako", "FSR 1", tr("Bilinear")}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).filter); },
         [](Values& v, const std::size_t at) {
             change_upscale(v, [at](protocol::UpscaleSettings& s) { s.filter = static_cast<protocol::UpscaleFilter>(at); });
@@ -172,7 +176,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "How much the edges stand out. Too much draws a halo around them and brings out noise. It costs nothing, so choose "
         "what looks best to you.",
         Example::upscaler, Focus::letters, Screen::any, {},
-        [](const Values& v) { return numbers(sharp_stops(v), "0%", "%", 10); },
+        [](const Values& v) { return numbers(sharp_stops(v), "0%", "%u%%", 10); },
         [](const Values& v) { return place(sharp_stops(v), upscale(v).sharpness_milli); },
         [](Values& v, const std::size_t at) {
             const auto value = static_cast<std::uint16_t>(sharp_stops(v)[at]);
@@ -187,13 +191,13 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
             change_upscale(v, [on](protocol::UpscaleSettings& s) { s.smooth_edges = on != 0 ? 1 : 0; });
         },
         [](const Values& v) {
-            return std::string(upscale(v).filter == protocol::UpscaleFilter::bilinear ? "It does nothing with the Bilinear filter." : "");
+            return std::string(upscale(v).filter == protocol::UpscaleFilter::bilinear ? tr("It does nothing with the Bilinear filter.") : "");
         }});
     upscaler.options.push_back({"Skip flat areas",
         "Uses a plain filter where there is nearly no detail, such as a clear sky, to save GPU time. The higher it is, the "
         "more it skips, and faint textures start to look soft.",
         Example::upscaler, Focus::middle, Screen::any, {{"Less GPU", true}, {"Softer textures", false}},
-        [](const Values& v) { return numbers(flat_stops(v), "Off", ""); },
+        [](const Values& v) { return numbers(flat_stops(v), tr("Off"), "%u"); },
         [](const Values& v) { return place(flat_stops(v), upscale(v).flat_milli); },
         [](Values& v, const std::size_t at) {
             const auto value = static_cast<std::uint16_t>(flat_stops(v)[at]);
@@ -217,7 +221,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, "
         "which costs about twice the GPU time and rarely looks better.",
         Example::generated, Focus::street, Screen::any, {},
-        [](const Values&) { return Names{"Performance", "Balanced", "Conservative"}; },
+        [](const Values&) { return Names{tr("Performance"), tr("Balanced"), tr("Conservative")}; },
         [](const Values& v) { return std::size_t{2} - std::min<std::size_t>(static_cast<std::size_t>(v.control.preset), 2U); },
         [](Values& v, const std::size_t at) { v.control.preset = static_cast<protocol::QualityPreset>(2U - at); }});
     image.options.push_back({"Flow scale",
@@ -250,7 +254,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     pacing.options.push_back({"Max generation time",
         "If making a frame takes longer than this, that frame is left out and only the game's is shown. Useful in scenes "
         "where the GPU cannot keep up. Off: every generated frame is shown.",
-        Example::none, Focus::middle, Screen::any, {}, [](const Values& v) { return numbers(time_stops(v), "Off", " ms", 1000); },
+        Example::none, Focus::middle, Screen::any, {}, [](const Values& v) { return numbers(time_stops(v), tr("Off"), tr("%u ms"), 1000); },
         [](const Values& v) { return place(time_stops(v), v.control.max_generation_time_us); },
         [](Values& v, const std::size_t at) { v.control.max_generation_time_us = time_stops(v)[at]; }});
     pacing.options.push_back(optimization<protocol::opt_one_frame>("One frame at a time",
@@ -277,7 +281,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "The most memory the generator may take while you play. Auto takes what the height needs. If the overlay says Not "
         "enough memory, go up a little at a time: too much can close the game.",
         Example::none, Focus::middle, Screen::any, {},
-        [](const Values& v) { return numbers(memory_stops(v), "Auto", " MB"); },
+        [](const Values& v) { return numbers(memory_stops(v), tr("Auto"), tr("%u MB")); },
         [](const Values& v) { return place(memory_stops(v), v.control.memory_mb); },
         [](Values& v, const std::size_t at) { v.control.memory_mb = static_cast<std::uint16_t>(memory_stops(v)[at]); }, nullptr, true});
     memory.options.push_back({"Set aside for this game",
@@ -285,13 +289,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "missing. The game gets that much less: if it no longer starts, lower this here.",
         Example::none, Focus::middle, Screen::any, {{"Frame Generation can run", true}, {"The game has less", false}},
         [](const Values& v) {
-            Names names = numbers(reserve_stops(v), "Off", " MB");
-            if (v.reserve_running) {
-                for (std::string& name : names) {
-                    name.insert(0, "up to ");
-                }
-            }
-            return names;
+            return numbers(reserve_stops(v), tr("Off"), v.reserve_running ? tr("up to %u MB") : tr("%u MB"));
         },
         [](const Values& v) { return place(reserve_stops(v), v.reserve_mb); },
         [](Values& v, const std::size_t at) { v.reserve_mb = reserve_stops(v)[at]; }, nullptr, true});
@@ -345,9 +343,8 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
 
 } // namespace
 
-bool Option::is_switch(const Values& values) const {
-    const std::vector<std::string> all = names(values);
-    return all.size() == 2 && all[0] == "Off" && all[1] == "On";
+bool Option::is_switch() const noexcept {
+    return names == &off_on;
 }
 
 std::span<const Group> groups() {

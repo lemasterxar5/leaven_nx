@@ -15,6 +15,7 @@ add_executable(
     lsfg_prepare
     source/main.cpp
     source/app/canvas.cpp
+    source/app/help.cpp
     source/app/install.cpp
     source/app/json.cpp
     source/app/options.cpp
@@ -57,6 +58,8 @@ target_link_libraries(
         "${LSFG_ZLIB_LIBRARY}"
         lsfg_project_options
 )
+
+lsfg_add_texts(lsfg_prepare app_texts "${CMAKE_CURRENT_SOURCE_DIR}/texts")
 
 # The name and picture the homebrew menu shows.
 nx_generate_nacp(

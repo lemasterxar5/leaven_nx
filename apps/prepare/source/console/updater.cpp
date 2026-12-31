@@ -5,6 +5,7 @@
 
 #include "../app/install.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/sha256.hpp>
 
 #include <curl/curl.h>
@@ -16,6 +17,9 @@
 
 namespace leaven::console {
 namespace {
+
+using lsfg::language::english;
+using lsfg::language::format;
 
 constexpr const char* releases = "https://api.github.com/repos/lemasterxar5/leaven_nx/releases?per_page=20";
 constexpr std::size_t most_text = 4U << 20U;
@@ -49,7 +53,7 @@ struct Updater::Transfer {
 std::string Updater::fetch(const std::string& url, std::string& out, const std::size_t most, const bool progress) {
     CURL* const curl = curl_easy_init();
     if (curl == nullptr) {
-        return "There is not enough memory to use the network.";
+        return english("There is not enough memory to use the network.");
     }
     Transfer transfer{this, &out, most, progress};
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
@@ -81,16 +85,17 @@ std::string Updater::fetch(const std::string& url, std::string& out, const std::
     case CURLE_COULDNT_RESOLVE_HOST:
     case CURLE_COULDNT_CONNECT:
     case CURLE_OPERATION_TIMEDOUT:
-        return "GitHub does not answer. Is the console connected to the internet?";
+        return english("GitHub does not answer. Is the console connected to the internet?");
     case CURLE_HTTP_RETURNED_ERROR:
-        return answer == 403 || answer == 429 ? "GitHub asks to wait: too many checks from this network. Try again in an hour."
-                                              : "GitHub answered with an error (" + std::to_string(answer) + ").";
+        return answer == 403 || answer == 429
+            ? english("GitHub asks to wait: too many checks from this network. Try again in an hour.")
+            : format(english("GitHub answered with an error (%s)."), std::to_string(answer).c_str());
     case CURLE_SSL_CONNECT_ERROR:
     case CURLE_PEER_FAILED_VERIFICATION:
     case CURLE_SSL_CACERT_BADFILE:
-        return "The secure connection could not be checked. Look at the console's date and time.";
+        return english("The secure connection could not be checked. Look at the console's date and time.");
     default:
-        return std::string("The connection failed: ").append(curl_easy_strerror(code)).append(".");
+        return format(english("The connection failed: %s."), curl_easy_strerror(code));
     }
 }
 
@@ -119,7 +124,7 @@ void Updater::check() {
         bool known = false;
         std::optional<app::Release> found = app::newest(answer, known);
         if (!known || !found) {
-            fail(known ? "There is no published version to install." : "GitHub's answer could not be read.");
+            fail(english(known ? "There is no published version to install." : "GitHub's answer could not be read."));
             return;
         }
         const bool newer = app::compare_versions(found->version, version_) > 0;
@@ -129,7 +134,7 @@ void Updater::check() {
         });
     });
     if (!started) {
-        fail("There is not enough memory to look.");
+        fail(english("There is not enough memory to look."));
     }
 }
 
@@ -159,7 +164,7 @@ void Updater::install(const bool saltynx_too) {
         const lsfg::DigestHex digest = lsfg::to_hex(lsfg::sha256(bytes));
         if ((release.size != 0 && release.size != package.size())
             || (!release.sha256.empty() && release.sha256 != std::string_view{digest.data()})) {
-            fail("The download is not the published file. Nothing was changed: try again.");
+            fail(english("The download is not the published file. Nothing was changed: try again."));
             return;
         }
         change([](app::UpdateWork& work) { work.state = app::UpdateWork::State::installing; });
@@ -176,13 +181,13 @@ void Updater::install(const bool saltynx_too) {
         });
     });
     if (!started) {
-        fail("There is not enough memory to download it.");
+        fail(english("There is not enough memory to download it."));
     }
 }
 
 app::UpdateWork Updater::work() {
     if (worker_.failed()) {
-        fail("There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again.");
+        fail(english("There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."));
     }
     const std::lock_guard lock(mutex_);
     return work_;

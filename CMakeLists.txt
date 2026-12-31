@@ -38,6 +38,7 @@ target_compile_options(
 
 include(LsfgDependencies)
 include(LsfgSpirvCross)
+include(LsfgLanguage)
 
 if(LSFG_BUILD_UAM)
     include(LsfgUam)

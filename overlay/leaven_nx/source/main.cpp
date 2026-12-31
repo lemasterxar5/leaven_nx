@@ -10,7 +10,14 @@
 
 #include "saltynx_client.hpp"
 
+#include <lsfg/common/language.hpp>
+
 #include <cstdint>
+#include <cstring>
+#include <string>
+
+// The translations in texts/ (cmake/LsfgLanguage.cmake).
+[[nodiscard]] const lsfg::language::Table& overlay_texts() noexcept;
 
 // SaltyNX's shared memory, mapped once at start: the runtime's link block is
 // in it. leaven_nx_menu.hpp reads it through this name.
@@ -21,7 +28,9 @@ inline SharedMemory _sharedmemory{};
 #include "start_notice.hpp"
 #include "status_panel.hpp"
 
+namespace language = lsfg::language;
 namespace protocol = lsfg::protocol;
+using language::tr;
 
 namespace {
 
@@ -54,6 +63,37 @@ void find_game() {
     }
 }
 
+// What the console is set to, "es-419" for one; it changes with a restart.
+std::string g_console_language;
+
+// The language chosen in the app, or the console's.
+std::size_t wanted_language() {
+    return language::pick(language::read_choice(language::choice_file), g_console_language);
+}
+
+void speak(const std::size_t wanted) {
+    language::use(wanted);
+    // The library's own words for these.
+    ult::ON = tr("On");
+    ult::OFF = tr("Off");
+    ult::BACK = tr("Back");
+}
+
+// With sm at hand.
+void start_language() {
+    std::uint64_t code = 0;
+    if (R_SUCCEEDED(setInitialize())) {
+        if (R_SUCCEEDED(setGetSystemLanguage(&code))) {
+            char text[sizeof(code) + 1]{};
+            std::memcpy(text, &code, sizeof(code));
+            g_console_language = text;
+        }
+        setExit();
+    }
+    language::start(overlay_texts());
+    speak(wanted_language());
+}
+
 bool runtime_answers() {
     return g_mapped && leaven_nx::link() != nullptr;
 }
@@ -61,9 +101,9 @@ bool runtime_answers() {
 } // namespace
 
 inline void leaven_nx::add_console_items(tsl::elm::List* const list) {
-    list->addItem(new tsl::elm::CategoryHeader("Console"));
-    list->addItem(leaven_nx::page_item<leaven_nx::refresh::RefreshGui>("Docked refresh (up to 120 Hz)", g_game_running));
-    list->addItem(leaven_nx::page_item<leaven_nx::ReservesGui>("Memory set aside per game"));
+    list->addItem(new tsl::elm::CategoryHeader(tr("Console")));
+    list->addItem(leaven_nx::page_item<leaven_nx::refresh::RefreshGui>(tr("Docked refresh (up to 120 Hz)"), g_game_running));
+    list->addItem(leaven_nx::page_item<leaven_nx::ReservesGui>(tr("Memory set aside per game")));
 }
 
 namespace {
@@ -72,7 +112,7 @@ namespace {
 class ConsoleGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Advanced");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Advanced"));
         auto* const list = new tsl::elm::List();
         leaven_nx::add_console_items(list);
         frame->setContent(list);
@@ -91,16 +131,16 @@ public:
         g_runtime = runtime_answers();
         settable_ = g_salty && g_game_running && g_runtime;
         if (!g_salty) {
-            list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
+            list->addItem(new tsl::elm::ListItem(tr("SaltyNX is not running")));
         } else if (!g_game_running) {
             // After a crash: the plugin's block stays in SaltyNX's shared
             // memory until the next game, and is what the crash left.
             if (g_runtime) {
                 leaven_nx::write_dump(false, 0, "sdmc:/switch/leaven_nx/last-game-dump.txt");
             }
-            list->addItem(new tsl::elm::ListItem("Open a game first"));
+            list->addItem(new tsl::elm::ListItem(tr("Open a game first")));
         } else if (!g_runtime) {
-            list->addItem(new tsl::elm::ListItem("The plugin is not in this game"));
+            list->addItem(new tsl::elm::ListItem(tr("The plugin is not in this game")));
         } else {
             leaven_nx::load_control();
             leaven_nx::write_dump(true, g_title_id);
@@ -109,16 +149,16 @@ public:
                 leaven_nx::status_panel::draw(panel_, renderer, x, y, w);
             }), leaven_nx::status_panel::height);
             auto* const generation
-                = new tsl::elm::ToggleListItem("Frame Generation", leaven_nx::g_control.enabled != 0);
+                = new tsl::elm::ToggleListItem(tr("Frame Generation"), leaven_nx::g_control.enabled != 0);
             generation->setStateChangedListener([this](const bool state) {
                 save_failed_ = !leaven_nx::turn_generation(g_title_id, state);
                 refresh_panel();
             });
             list->addItem(generation);
-            list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>("Upscaler", g_title_id));
+            list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>(tr("Upscaler"), g_title_id));
         }
-        list->addItem(settable_ ? leaven_nx::page_item<leaven_nx::AdvancedGui>("Advanced", g_title_id)
-                                : leaven_nx::page_item<ConsoleGui>("Advanced"));
+        list->addItem(settable_ ? leaven_nx::page_item<leaven_nx::AdvancedGui>(tr("Advanced"), g_title_id)
+                                : leaven_nx::page_item<ConsoleGui>(tr("Advanced")));
 
         frame->setContent(list);
         return frame;
@@ -145,10 +185,10 @@ private:
             return false;
         }
         const bool on = leaven_nx::g_control.enabled != 0;
-        const char* const notice = save_failed_                         ? "Applied, but it could not be saved"
-            : on && (status.flags & protocol::status_off_at_start) != 0 ? "Restart the game to start generating"
+        const char* const notice = save_failed_                         ? tr("Applied, but it could not be saved")
+            : on && (status.flags & protocol::status_off_at_start) != 0 ? tr("Restart the game to start generating")
             : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
-            ? "Not enough memory: Advanced, Memory"
+            ? tr("Not enough memory: Advanced, Memory")
             : nullptr;
         leaven_nx::status_panel::describe(panel_, status, plugin->diag, on, notice);
         return true;
@@ -163,6 +203,7 @@ private:
 class LeavenNxOverlay : public tsl::Overlay {
 public:
     void initServices() override {
+        start_language();
         g_salty = leaven_nx::saltynx::available();
         if (g_salty) {
             g_mapped = map_shared_memory();
@@ -189,7 +230,18 @@ public:
     // frame once", and with it the memory to generate. Every page made
     // again, from the game that is open now.
     void onShow() override {
-        if (leaven_nx::game_process() == g_process && runtime_answers() == g_runtime) {
+        // Another language chosen in the app since: the pages are made again
+        // too. The notice's thread asks for texts, so it waits.
+        const std::size_t wanted = wanted_language();
+        const bool other_language = wanted != language::current();
+        if (other_language) {
+            leaven_nx::start_notice::stop();
+            speak(wanted);
+            if (g_mapped) {
+                leaven_nx::start_notice::start();
+            }
+        }
+        if (!other_language && leaven_nx::game_process() == g_process && runtime_answers() == g_runtime) {
             return;
         }
         tsl::hlp::doWithSmSession([] { find_game(); });

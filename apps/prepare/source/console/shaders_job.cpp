@@ -9,6 +9,7 @@
 
 #include <lsfg/common/cache_store.hpp>
 #include <lsfg/common/image_graph.hpp>
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/prepare.hpp>
 #include <lsfg/common/sha256.hpp>
 
@@ -23,24 +24,26 @@
 namespace leaven::console {
 namespace {
 
+using lsfg::language::english;
+using lsfg::language::format;
+
 constexpr const char* cache_root = "sdmc:/switch/leaven_nx/cache";
 
 struct Configuration {
-    const char* name;
     bool performance;
     std::uint32_t flow;
 };
 
 // What most games use first: stopped halfway, those can already generate.
 constexpr std::array<Configuration, app::Health::configurations> configurations{{
-    {"Performance network, flow 1/4", true, 4},
-    {"Performance network, flow 1/2", true, 2},
-    {"Performance network, flow 1/1", true, 1},
-    {"Performance network, flow 1/3", true, 3},
-    {"Full network, flow 1/4", false, 4},
-    {"Full network, flow 1/2", false, 2},
-    {"Full network, flow 1/1", false, 1},
-    {"Full network, flow 1/3", false, 3},
+    {true, 4},
+    {true, 2},
+    {true, 1},
+    {true, 3},
+    {false, 4},
+    {false, 2},
+    {false, 1},
+    {false, 3},
 }};
 
 [[nodiscard]] bool is_for(const lsfg::cache::ManifestHeader& header, const Configuration& wanted) noexcept {
@@ -62,12 +65,12 @@ constexpr std::array<Configuration, app::Health::configurations> configurations{
 [[nodiscard]] std::string words_for(const lsfg::ErrorCode code) {
     switch (code) {
     case lsfg::ErrorCode::out_of_memory:
-        return "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again.";
+        return english("There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again.");
     case lsfg::ErrorCode::io_error:
-        return "The card could not be written. Look at the space left on it.";
+        return english("The card could not be written. Look at the space left on it.");
     default:
-        return std::string("leaven_nx cannot read this Lossless.dll (").append(lsfg::error_name(code))
-            .append("). Use version 3.2.2.");
+        return format(english("leaven_nx cannot read this Lossless.dll (%s). Use version 3.2.2."),
+            std::string(lsfg::error_name(code)).c_str());
     }
 }
 
@@ -89,12 +92,12 @@ void ShadersJob::start(const bool again) {
     change([](app::ShaderWork& work) {
         work = app::ShaderWork{};
         work.state = app::ShaderWork::State::running;
-        work.doing = "Reading Lossless.dll";
+        work.doing = english("Reading Lossless.dll");
     });
     if (!worker_.start([this, again] { run(again); })) {
         change([](app::ShaderWork& work) {
             work.state = app::ShaderWork::State::failed;
-            work.problem = "There was not enough memory to start.";
+            work.problem = english("There was not enough memory to start.");
         });
     }
 }
@@ -105,7 +108,7 @@ void ShadersJob::run(const bool again) {
     try {
         const std::vector<std::uint8_t> dll = app::read_file(dll_path);
         if (dll.empty()) {
-            problem = "Lossless.dll is not in /switch/leaven_nx/ or cannot be read.";
+            problem = english("Lossless.dll is not in /switch/leaven_nx/ or cannot be read.");
         } else {
             const lsfg::Digest hash = lsfg::sha256(dll);
             const std::vector<lsfg::cache::ManifestHeader> before = on_the_card();
@@ -117,7 +120,8 @@ void ShadersJob::run(const bool again) {
                     [&](const lsfg::cache::ManifestHeader& h) { return is_for(h, each) && h.dll_hash == hash; });
                 if (!there || again) {
                     change([&each](app::ShaderWork& work) {
-                        work.doing = each.name;
+                        work.doing = format(
+                            english(each.performance ? "Performance network, flow 1/%u" : "Full network, flow 1/%u"), each.flow);
                         work.modules = 0;
                     });
                     lsfg::prepare::Options options;
@@ -161,7 +165,7 @@ void ShadersJob::run(const bool again) {
     } catch (const std::bad_alloc&) {
         problem = words_for(lsfg::ErrorCode::out_of_memory);
     } catch (const std::exception& error) {
-        problem = std::string("The shader compiler stopped: ").append(error.what());
+        problem = format(english("The shader compiler stopped: %s"), error.what());
     }
     const unsigned on_card = prepared_configurations();
     change([&](app::ShaderWork& work) {

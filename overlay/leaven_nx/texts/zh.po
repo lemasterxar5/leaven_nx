@@ -1,0 +1,765 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: zh\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Off"
+msgstr "关"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "up to %u MB"
+msgstr "最多 %u MB"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u MB"
+msgstr "%u MB"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", %u taken"
+msgstr "，已取 %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", not in this game"
+msgstr "，此游戏不行"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", the game has none left"
+msgstr "，游戏没有剩余"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s, restart the game"
+msgstr "%s，请重启游戏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Failed"
+msgstr "失败"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "为此游戏预留"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Take it from the running game"
+msgstr "从运行中的游戏获取"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not in this game"
+msgstr "此游戏不行"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Performance"
+msgstr "性能"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Balanced"
+msgstr "均衡"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Conservative"
+msgstr "保守"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Auto"
+msgstr "自动"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Always"
+msgstr "始终"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "unavailable"
+msgstr "不可用"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "off"
+msgstr "关"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "warming up"
+msgstr "准备中"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "generating"
+msgstr "生成中"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "degraded"
+msgstr "受限"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "error"
+msgstr "错误"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory for the generator"
+msgstr "生成器内存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Image quality"
+msgstr "画质"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame's height (A more, Y less)"
+msgstr "生成帧的高度（A 增加，Y 减少）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "底座"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "掌机"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Motion estimation"
+msgstr "运动估计"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Preset"
+msgstr "预设"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Flow scale"
+msgstr "光流比例"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less GPU, slightly different image"
+msgstr "更少 GPU，画面略有不同"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Light form"
+msgstr "轻量模式"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Scale generated frame once"
+msgstr "生成帧只缩放一次"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pacing and latency"
+msgstr "节奏与延迟"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pace"
+msgstr "节奏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Steady pace"
+msgstr "稳定节奏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Low latency under 30 fps"
+msgstr "低于 30 fps 时降低延迟"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Max generation time"
+msgstr "最长生成时间"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%u ms"
+msgstr "%u 毫秒"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less delay (needs spare GPU)"
+msgstr "延迟更低（需要空闲 GPU）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "One frame at a time"
+msgstr "一次只做一帧"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "More fps, more delay (takes game memory)"
+msgstr "fps 更高，延迟更高（占用游戏内存）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Room for two frames"
+msgstr "容纳两帧"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less waiting (some games only)"
+msgstr "等待更少（仅部分游戏）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Start next frame early"
+msgstr "提前开始下一帧"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generate at once"
+msgstr "立即生成"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Optimizations"
+msgstr "优化"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Frame Generation (same image)"
+msgstr "帧生成（画面相同）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Recorded lists"
+msgstr "录制命令列表"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Waves"
+msgstr "分波执行"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "2D blit copies"
+msgstr "2D 复制"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output"
+msgstr "直接输出"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Base-level samplers"
+msgstr "基础层级采样"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mako upscaler (same image)"
+msgstr "Mako 超分（画面相同）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, RGBA games"
+msgstr "直接输出，RGBA 游戏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, BGRA games"
+msgstr "直接输出，BGRA 游戏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "超分"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mode"
+msgstr "模式"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Filter"
+msgstr "滤镜"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Sharpness"
+msgstr "锐度"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Skip flat areas"
+msgstr "跳过平坦区域"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Smooth edges (Mako, FSR 1)"
+msgstr "平滑边缘（Mako、FSR 1）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Docked and handheld (saved by itself)"
+msgstr "底座和掌机（自动保存）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Applied, but it could not be saved"
+msgstr "已应用，但无法保存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory"
+msgstr "内存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "While the game runs (left less, right more)"
+msgstr "游戏运行时（左减少，右增加）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Too much can close the game: go up slowly"
+msgstr "过多会让游戏闪退：请慢慢提高"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "From the next start (A more, Y less)"
+msgstr "从下次启动起（A 增加，Y 减少）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Plugin asks for"
+msgstr "插件需要"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "none"
+msgstr "无"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s set, restart the game"
+msgstr "已设 %s，请重启游戏"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (A: set)"
+msgstr "%s（A：设置）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Troubleshooting"
+msgstr "故障排除"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save a dump now"
+msgstr "保存转储"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved: dump %u"
+msgstr "已保存：转储 %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not saved"
+msgstr "未保存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "If the picture looks wrong"
+msgstr "如果画面不正常"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Emergency bypass"
+msgstr "全部停用"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Tests"
+msgstr "测试"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Show generated frames only"
+msgstr "只显示生成帧"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "A/B check"
+msgstr "A/B 检查"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Runtime: not answering"
+msgstr "插件：没有响应"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "docked"
+msgstr "底座"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "handheld"
+msgstr "掌机"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Real %.1f + gen %.1f = %.1f fps, %u Hz"
+msgstr "真实 %.1f + 生成 %.1f = %.1f fps，%u Hz"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Gen %.2f ms (max %.2f) at %ux%u"
+msgstr "生成 %.2f 毫秒（最大 %.2f），%ux%u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "All %.2f ms, %u barriers"
+msgstr "全部 %.2f 毫秒，%u 个屏障"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", A/B %u/%u same"
+msgstr "，A/B %u/%u 相同"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s%s from %ux%u, %.2f ms%s"
+msgstr "%s%s 自 %ux%u，%.2f 毫秒%s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " edges"
+msgstr " 边缘"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", no copy"
+msgstr "，无复制"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame %s"
+msgstr "生成帧%s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "stored by LSFG (no draw)"
+msgstr "由 LSFG 写入（无绘制）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "drawn"
+msgstr "已绘制"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Advanced"
+msgstr "高级"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "This game (changes work at once)"
+msgstr "此游戏（立即生效）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save to this game's profile"
+msgstr "保存到此游戏的配置"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved"
+msgstr "已保存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Memory set aside per game"
+msgstr "各游戏的预留内存"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "At each game's next start (A more, Y less)"
+msgstr "从各游戏下次启动起（A 增加，Y 减少）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (generation off)"
+msgstr "%s（帧生成已关）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "No game sets memory aside"
+msgstr "没有游戏预留内存"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "On"
+msgstr "开"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Back"
+msgstr "返回"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Console"
+msgstr "主机"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Docked refresh (up to 120 Hz)"
+msgstr "底座刷新率（最高 120 Hz）"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "SaltyNX is not running"
+msgstr "SaltyNX 没有运行"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Open a game first"
+msgstr "请先打开游戏"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "The plugin is not in this game"
+msgstr "插件不在此游戏中"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "帧生成"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game to start generating"
+msgstr "重启游戏后开始生成"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Not enough memory: Advanced, Memory"
+msgstr "内存不足：高级、内存"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Nothing made yet: if it stays so, save this game's profile and restart the game"
+msgstr "还没有生成：如果一直这样，请保存此游戏的配置并重启游戏"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Generation is off in this game"
+msgstr "此游戏的帧生成已关闭"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Does not fit: %u MB at least, %u for %u lines"
+msgstr "放不下：至少 %u MB，%u MB 可达 %u 行"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u of %u lines, %u MB taken"
+msgstr "%u / %u 行，占用 %u MB"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "The game has no more memory to give"
+msgstr "游戏没有更多内存可给"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "It gives none while it runs: set it aside"
+msgstr "运行时不给内存：请提前预留"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "All %u lines need %u MB"
+msgstr "全部 %u 行需要 %u MB"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Save the profile and restart: %u MB is enough"
+msgstr "保存配置并重启：%u MB 就够"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Bar at %u MB, save the profile and restart"
+msgstr "滑块设为 %u MB，保存配置并重启"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "unknown"
+msgstr "未知"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz was refused by SaltyNX.\n"
+"Back at %u Hz."
+msgstr ""
+"SaltyNX 拒绝了 %u Hz。\n"
+"已恢复 %u Hz。"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh test"
+msgstr "底座刷新率测试"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"Not confirmed: back at %u Hz.\n"
+"\n"
+"%u Hz stays locked for this display."
+msgstr ""
+"未确认：已恢复 %u Hz。\n"
+"\n"
+"%u Hz 对此屏幕保持锁定。"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"The display is at %u Hz.\n"
+"\n"
+"If the picture is fine, press ZL + ZR together to keep it.\n"
+"\n"
+"Going back in %u s. B goes back now."
+msgstr ""
+"屏幕现在是 %u Hz。\n"
+"\n"
+"如果画面正常，请同时按 ZL + ZR 保留。\n"
+"\n"
+"%u 秒后恢复。按 B 立即恢复。"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: installed"
+msgstr "sys-dock：已安装"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: not installed (needed on OLED)"
+msgstr "sys-dock：未安装（OLED 需要）"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh"
+msgstr "底座刷新率"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Now %u Hz at %dp. Display reports %u Hz, %s."
+msgstr "现在 %u Hz，%dp。屏幕报告 %u Hz，%s。"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only in the dock"
+msgstr "仅限底座模式"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only at 720p or 1080p"
+msgstr "仅限 720p 或 1080p"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlocked: set now"
+msgstr "已解锁：立即设置"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "%u Hz"
+msgstr "%u Hz"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "now"
+msgstr "当前"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "set"
+msgstr "已设置"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "refused"
+msgstr "被拒绝"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlock: 10 s to confirm"
+msgstr "解锁：10 秒内确认"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Close the game to unlock more"
+msgstr "关闭游戏后可解锁更多"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Try %u Hz"
+msgstr "尝试 %u Hz"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Reset"
+msgstr "重置"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Lock this display to 50 and 60 Hz"
+msgstr "把此屏幕锁定为 50 和 60 Hz"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "done"
+msgstr "完成"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "failed"
+msgstr "失败"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz kept and allowed for this display.\n"
+"\n"
+"B goes back."
+msgstr ""
+"已为此屏幕保留并允许 %u Hz。\n"
+"\n"
+"按 B 返回。"
+
+#: overlay/leaven_nx/source/start_notice.hpp
+msgid "Generating: %u lines, %u MB"
+msgstr "正在生成：%u 行，%u MB"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "帧率"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Real + generated"
+msgstr "真实 + 生成"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Game resolution"
+msgstr "游戏分辨率"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generated frames"
+msgstr "生成帧"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "插件 GPU 时间"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin memory"
+msgstr "插件内存"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "主机 GPU"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console CPU / RAM"
+msgstr "主机 CPU / RAM"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Cannot generate: see Troubleshooting"
+msgstr "无法生成：请看“故障排除”"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generating"
+msgstr "正在生成"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Starting"
+msgstr "正在启动"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generation is off"
+msgstr "帧生成已关闭"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s, %u Hz"
+msgstr "%s，%u Hz"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s to %ux%u"
+msgstr "%s 到 %ux%u"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "每帧 %u.%02u 毫秒"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u MB (%u in use)"
+msgstr "%u MB（已用 %u）"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u%% at %u MHz"
+msgstr "%u%%，%u MHz"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u / %u MHz"
+msgstr "%u / %u MHz"
+
+msgid "waiting for the game's swapchain"
+msgstr "正在等待游戏的窗口"
+
+msgid "the GPU fell behind: generation paused until it caught up"
+msgstr "GPU 跟不上：生成已暂停，直到它赶上"
+
+msgid "making the generator for these settings"
+msgstr "正在按这些设置制作生成器"
+
+msgid "off when the game started: save this game's profile and restart it"
+msgstr "游戏启动时是关闭的：保存此游戏的配置并重启"
+
+msgid "the memory bar is too low: %u MB at least"
+msgstr "内存滑块太低：至少 %u MB"
+
+msgid "this game gives no memory once it runs: set %u MB aside for its next start"
+msgstr "此游戏运行时不给内存：请为下次启动预留 %u MB"
+
+msgid "the game cannot spare the %u MB the generator needs"
+msgstr "游戏无法让出生成器需要的 %u MB"
+
+msgid "no memory for the window: raise the memory bar, save and restart the game"
+msgstr "窗口内存不足：提高内存滑块，保存并重启游戏"
+
+msgid "not enough memory for generation: move the overlay's memory bar"
+msgstr "生成所需内存不足：请移动悬浮窗的内存滑块"
+
+msgid "no shader cache: run the prepare app with your own Lossless.dll"
+msgstr "没有着色器：请用你自己的 Lossless.dll 运行 leaven_nx 应用"
+
+msgid "the game's window was not seen being created"
+msgstr "没有看到游戏窗口的创建"
+
+msgid "no frame reached the screen: generation off until restart"
+msgstr "没有帧到达屏幕：生成已关闭，直到重启"
+
+msgid "the plugin's memory ran low: frame shown without generation"
+msgstr "插件内存不足：此帧未生成直接显示"
+
+msgid "not enough memory left after the build: raise reserve_mb in the profile"
+msgstr "制作后内存不足：请提高为此游戏预留的内存"
+
+msgid "no memory for the upscaled image"
+msgstr "超分图像的内存不足"
+
+msgid "Bilinear"
+msgstr "双线性"

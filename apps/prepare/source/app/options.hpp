@@ -48,6 +48,7 @@ struct Effect {
     bool good;
 };
 
+// The texts are in English here: tr() when they are shown.
 struct Option {
     const char* name;
     const char* text;
@@ -55,8 +56,8 @@ struct Option {
     Focus focus{Focus::middle};
     Screen screen{Screen::any};
     std::vector<Effect> effects;  // of turning it on, or up
-    // Its values in words, the one it has and how to set another. Two values
-    // named Off and On make a switch.
+    // Its values in words, those of the language in use; the one it has and how
+    // to set another.
     std::vector<std::string> (*names)(const Values&);
     std::size_t (*get)(const Values&);
     void (*set)(Values&, std::size_t);
@@ -64,7 +65,8 @@ struct Option {
     std::string (*note)(const Values&){};
     bool slider{};
 
-    [[nodiscard]] bool is_switch(const Values& values) const;
+    // Off and On, and nothing else.
+    [[nodiscard]] bool is_switch() const noexcept;
 };
 
 struct Group {

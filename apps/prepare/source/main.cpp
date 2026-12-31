@@ -14,6 +14,7 @@
 #include "console/shaders_job.hpp"
 #include "console/updater.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/version.hpp>
 
 #include <switch.h>
@@ -24,13 +25,19 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+// The translations in texts/ (cmake/LsfgLanguage.cmake).
+[[nodiscard]] const lsfg::language::Table& app_texts() noexcept;
+
 namespace {
 
+namespace language = lsfg::language;
 using namespace leaven;
 using namespace leaven::console;
 using lsfg::plugin::framegen::Gpu;
@@ -59,6 +66,19 @@ constexpr const char* log_path = "sdmc:/switch/leaven_nx/app.log";
     return appletGetOperationMode() == AppletOperationMode_Console;
 }
 
+// The language the console is set to, "es-419" for one.
+[[nodiscard]] std::string console_language() {
+    std::uint64_t code = 0;
+    if (R_FAILED(setInitialize())) {
+        return {};
+    }
+    const bool known = R_SUCCEEDED(setGetSystemLanguage(&code));
+    setExit();
+    std::array<char, sizeof(code) + 1U> text{};
+    std::memcpy(text.data(), &code, sizeof(code));
+    return known ? std::string(text.data()) : std::string{};
+}
+
 class Console final : public app::Host {
 public:
     Console(Preview& preview, Screen& screen, const bool full_memory)
@@ -66,6 +86,10 @@ public:
         library_.icon_side = full_memory ? 256U : 128U;
         health_.full_memory = full_memory;
         library_.look(true);
+        language::start(app_texts());
+        language::use(language::pick(language_, console_language_));
+        note("language: %s, the console in %s, chosen %s", language::all[language::current()].code.data(),
+            console_language_.c_str(), language_.empty() ? "none" : language_.c_str());
     }
     ~Console() override {
         library_.stop();
@@ -136,6 +160,14 @@ public:
     }
     [[nodiscard]] bool docked() const override {
         return on_tv();
+    }
+    [[nodiscard]] std::string language() const override {
+        return language_;
+    }
+    [[nodiscard]] bool speak(const std::string_view code) override {
+        language_ = code;
+        language::use(language::pick(language_, console_language_));
+        return language::write_choice(language::choice_file, code);
     }
     [[nodiscard]] const app::Health& health() const override {
         return health_;
@@ -237,6 +269,8 @@ private:
     ShadersJob shaders_;
     Updater updater_{root, LSFG_APP_VERSION};
     app::Health health_;
+    std::string language_{language::read_choice(language::choice_file)};
+    const std::string console_language_{console_language()};
     std::vector<app::Game> games_;
     bool loading_{true};
     bool look_{};
@@ -365,6 +399,7 @@ private:
     }
 
     app::Font font;
+    constexpr std::size_t simplified_face = 2;  // its place among these
     for (const PlSharedFontType type : {PlSharedFontType_Standard, PlSharedFontType_NintendoExt, PlSharedFontType_ChineseSimplified,
              PlSharedFontType_ExtChineseSimplified, PlSharedFontType_ChineseTraditional, PlSharedFontType_KO}) {
         PlFontData data{};
@@ -400,6 +435,8 @@ private:
         const std::uint64_t now = armGetSystemTick();
         const double seconds = static_cast<double>(armTicksToNs(now - before)) / 1e9;
         before = now;
+
+        font.eastern(language::all[language::current()].code == "zh" ? simplified_face : 0U);
 
         screen.begin();
         console.frame();

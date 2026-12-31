@@ -108,6 +108,11 @@ add_library(lsfg::policy ALIAS lsfg_policy)
 target_include_directories(lsfg_policy PUBLIC policy/include)
 target_link_libraries(lsfg_policy PUBLIC lsfg::protocol lsfg_project_options)
 
+add_library(lsfg_language STATIC language/src/language.cpp)
+add_library(lsfg::language ALIAS lsfg_language)
+target_include_directories(lsfg_language PUBLIC language/include)
+target_link_libraries(lsfg_language PUBLIC lsfg_project_options)
+
 add_library(lsfg_cache_format STATIC cache-format/src/cache_format.cpp)
 add_library(lsfg::cache_format ALIAS lsfg_cache_format)
 target_include_directories(lsfg_cache_format PUBLIC cache-format/include)

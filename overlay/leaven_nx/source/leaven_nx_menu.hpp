@@ -14,6 +14,7 @@
 #include "memory_bar.hpp"
 #include "thread_check.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
@@ -27,13 +28,18 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
+#include <vector>
 
 #include "gpu_services.hpp"
 
 namespace leaven_nx {
 
 namespace protocol = lsfg::protocol;
+using lsfg::language::format;
+using lsfg::language::said;
+using lsfg::language::tr;
 
 inline protocol::ControlBlock g_control{};
 // The process of the game g_control was read from: each start has its own.
@@ -312,7 +318,7 @@ inline std::uint32_t reserve_step(const std::uint32_t mb, const bool up, const b
 }
 
 inline std::string reserve_text(const std::uint32_t mb, const bool running = false) {
-    return mb == 0 ? std::string("Off") : (running ? "up to " : "") + std::to_string(mb) + " MB";
+    return mb == 0 ? std::string(tr("Off")) : format(running ? tr("up to %u MB") : tr("%u MB"), static_cast<unsigned>(mb));
 }
 
 // What came of it in the game that is open, from its plugin.
@@ -322,13 +328,13 @@ inline std::string running_result(const protocol::LinkBlock* const plugin) {
     }
     const std::uint32_t taken = plugin->diag.counters[protocol::diag_mapped_kib] >> 10U;
     if (taken != 0) {
-        return ", " + std::to_string(taken) + " taken";
+        return format(tr(", %u taken"), static_cast<unsigned>(taken));
     }
     switch (plugin->diag.counters[protocol::diag_mapped_refused]) {
     case protocol::mapped_unavailable:
-        return ", not in this game";
+        return tr(", not in this game");
     case protocol::mapped_game_keeps:
-        return ", the game has none left";
+        return tr(", the game has none left");
     default:
         return {};
     }
@@ -352,7 +358,7 @@ struct ReserveItems {
 
     bool set(const std::uint32_t mb, const bool running) {
         const bool done = (!save || save_profile(title_id)) && set_profile_reserve(title_id, mb, running);
-        amount->setValue(done ? reserve_text(mb, running) + ", restart the game" : "Failed");
+        amount->setValue(done ? format(tr("%s, restart the game"), reserve_text(mb, running).c_str()) : std::string(tr("Failed")));
         if (toggle != nullptr) {
             toggle->setState(profile_reserve(title_id).running);
         }
@@ -380,7 +386,7 @@ inline std::shared_ptr<ReserveItems> add_reserve_items(tsl::elm::List* const lis
     const auto items = std::make_shared<ReserveItems>();
     items->title_id = title_id;
     items->save = save;
-    items->amount = new tsl::elm::ListItem("Set aside for this game",
+    items->amount = new tsl::elm::ListItem(tr("Set aside for this game"),
         reserve_text(now.mb, now.running) + (now.running ? running_result(plugin) : std::string{}));
     items->amount->setClickListener([items](const u64 keys) {
         const bool up = (keys & HidNpadButton_A) != 0;
@@ -393,11 +399,11 @@ inline std::shared_ptr<ReserveItems> add_reserve_items(tsl::elm::List* const lis
     });
     list->addItem(items->amount);
 
-    static constexpr const char* label = "Take it from the running game";
+    const char* const label = tr("Take it from the running game");
     if (!now.running && plugin != nullptr
         && plugin->diag.counters[protocol::diag_mapped_refused] == protocol::mapped_unavailable) {
         auto* const cannot = new tsl::elm::ListItem(label);
-        cannot->setValue("Not in this game", true);
+        cannot->setValue(tr("Not in this game"), true);
         list->addItem(cannot);
         return items;
     }
@@ -414,11 +420,11 @@ inline std::string number_or(const unsigned value, const char* const zero) {
 inline const char* preset_name(const protocol::QualityPreset preset) {
     switch (preset) {
     case protocol::QualityPreset::performance:
-        return "Performance";
+        return tr("Performance");
     case protocol::QualityPreset::balanced:
-        return "Balanced";
+        return tr("Balanced");
     case protocol::QualityPreset::conservative:
-        return "Conservative";
+        return tr("Conservative");
     }
     return "?";
 }
@@ -426,11 +432,11 @@ inline const char* preset_name(const protocol::QualityPreset preset) {
 inline const char* upscale_mode_name(const protocol::UpscaleMode mode) {
     switch (mode) {
     case protocol::UpscaleMode::off:
-        return "Off";
+        return tr("Off");
     case protocol::UpscaleMode::automatic:
-        return "Auto";
+        return tr("Auto");
     case protocol::UpscaleMode::always:
-        return "Always";
+        return tr("Always");
     }
     return "?";
 }
@@ -438,17 +444,17 @@ inline const char* upscale_mode_name(const protocol::UpscaleMode mode) {
 inline const char* state_text(const protocol::RuntimeState state) {
     switch (state) {
     case protocol::RuntimeState::unavailable:
-        return "unavailable";
+        return tr("unavailable");
     case protocol::RuntimeState::bypass:
-        return "off";
+        return tr("off");
     case protocol::RuntimeState::warming:
-        return "warming up";
+        return tr("warming up");
     case protocol::RuntimeState::active:
-        return "generating";
+        return tr("generating");
     case protocol::RuntimeState::degraded:
-        return "degraded";
+        return tr("degraded");
     case protocol::RuntimeState::error:
-        return "error";
+        return tr("error");
     }
     return "?";
 }
@@ -533,7 +539,7 @@ inline tsl::elm::Element* memory_bar_item() {
         names.push_back(memory_bar::name(mb));
     }
     auto* const bar = new tsl::elm::NamedStepTrackBarV2(
-        "Memory for the generator", "", names, nullptr, nullptr, {}, "", true);
+        tr("Memory for the generator"), "", names, nullptr, nullptr, {}, "", true);
     bar->setSimpleCallback([stops](s16, const s16 index) {
         if (index < 0 || static_cast<std::size_t>(index) >= stops.size()) {
             return;
@@ -609,31 +615,31 @@ public:
     using SettingsGui::SettingsGui;
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Image quality");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Image quality"));
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("Generated frame's height (A more, Y less)"));
-        list->addItem(height_item("Docked", g_control.height_docked, true));
-        list->addItem(height_item("Handheld", g_control.height_handheld, false));
-        list->addItem(new tsl::elm::CategoryHeader("Motion estimation"));
-        list->addItem(cycle_item("Preset", [] { return std::string(preset_name(g_control.preset)); }, [] {
+        list->addItem(new tsl::elm::CategoryHeader(tr("Generated frame's height (A more, Y less)")));
+        list->addItem(height_item(tr("Docked"), g_control.height_docked, true));
+        list->addItem(height_item(tr("Handheld"), g_control.height_handheld, false));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Motion estimation")));
+        list->addItem(cycle_item(tr("Preset"), [] { return std::string(preset_name(g_control.preset)); }, [] {
             static constexpr protocol::QualityPreset presets[] = {protocol::QualityPreset::performance,
                 protocol::QualityPreset::balanced, protocol::QualityPreset::conservative};
             g_control.preset = next_of(g_control.preset, presets);
         }));
-        list->addItem(cycle_item("Flow scale", [] { return "1/" + std::to_string(g_control.flow_denominator); }, [] {
+        list->addItem(cycle_item(tr("Flow scale"), [] { return "1/" + std::to_string(g_control.flow_denominator); }, [] {
             static constexpr std::uint8_t flows[] = {1, 2, 4};
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
         // LSFG's light form: the chain ends at the motion field, and the
         // generated frame is one draw of the two real ones along it. Off,
         // LSFG's whole chain.
-        list->addItem(new tsl::elm::CategoryHeader("Less GPU, slightly different image"));
-        list->addItem(optimization_item("Light form", protocol::opt_light));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Less GPU, slightly different image")));
+        list->addItem(optimization_item(tr("Light form"), protocol::opt_light));
         // The generator smaller than the window: its frame scaled once, by
         // NVN's copy into the window, with no draw before it, and less
         // memory. The filter is NVN's, not the draw's: not the same bit for
         // bit.
-        list->addItem(optimization_item("Scale generated frame once", protocol::opt_scale_once));
+        list->addItem(optimization_item(tr("Scale generated frame once"), protocol::opt_scale_once));
         frame->setContent(list);
         return frame;
     }
@@ -644,12 +650,12 @@ public:
     using SettingsGui::SettingsGui;
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Pacing and latency");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Pacing and latency"));
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("Pace"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Pace")));
         // x2's steady pace: each real frame stays until the next pair is due,
         // the generated frame's timestamp from how long each one stays.
-        auto* const steady = new tsl::elm::ToggleListItem("Steady pace", g_control.pace_as_ready == 0);
+        auto* const steady = new tsl::elm::ToggleListItem(tr("Steady pace"), g_control.pace_as_ready == 0);
         steady->setStateChangedListener([](const bool state) {
             g_control.pace_as_ready = state ? 0 : 1;
             push_control();
@@ -659,31 +665,31 @@ public:
         // Under 30 real fps with the window's queue holding the pairs, the
         // game's present comes back when its pair goes on screen
         // (policy::SteadyRelease): steadier real frames, less latency.
-        list->addItem(toggle_item("Low latency under 30 fps", g_control.low_latency));
-        list->addItem(cycle_item("Max generation time", [] {
-            return number_or(g_control.max_generation_time_us / 1000U, "Off")
-                + (g_control.max_generation_time_us != 0 ? " ms" : "");
+        list->addItem(toggle_item(tr("Low latency under 30 fps"), g_control.low_latency));
+        list->addItem(cycle_item(tr("Max generation time"), [] {
+            const unsigned limit = g_control.max_generation_time_us / 1000U;
+            return limit == 0 ? std::string(tr("Off")) : format(tr("%u ms"), limit);
         }, [] {
             static constexpr std::uint32_t limits[] = {0, 6000, 8000, 10000, 12000, 16000};
             g_control.max_generation_time_us = next_of(g_control.max_generation_time_us, limits);
         }));
         // One slot in the bridge instead of two: a steadier pace and less
         // delay; without GPU time to spare the game's present waits more.
-        list->addItem(new tsl::elm::CategoryHeader("Less delay (needs spare GPU)"));
-        list->addItem(optimization_item("One frame at a time", protocol::opt_one_frame));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Less delay (needs spare GPU)")));
+        list->addItem(optimization_item(tr("One frame at a time"), protocol::opt_one_frame));
         // The second slot also from the game's memory: a game whose pool had
         // no room for it waited in its present for each generation, the GPU
         // with time to spare. One frame at a time wins over it.
-        list->addItem(new tsl::elm::CategoryHeader("More fps, more delay (takes game memory)"));
-        list->addItem(optimization_item("Room for two frames", protocol::opt_two_frames));
+        list->addItem(new tsl::elm::CategoryHeader(tr("More fps, more delay (takes game memory)")));
+        list->addItem(optimization_item(tr("Room for two frames"), protocol::opt_two_frames));
         // The first, the profile's window_textures = shared only: short of
         // time, the game prepares its next frame while the last one's is
         // generated, and the GPU does not wait for it to. The second, any
         // window: the generation goes to the GPU as soon as the frame is
         // drawn, from the plugin's thread, not when the game next calls NVN.
-        list->addItem(new tsl::elm::CategoryHeader("Less waiting (some games only)"));
-        list->addItem(optimization_item("Start next frame early", protocol::opt_early_start));
-        list->addItem(optimization_item("Generate at once", protocol::opt_start_at_once));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Less waiting (some games only)")));
+        list->addItem(optimization_item(tr("Start next frame early"), protocol::opt_early_start));
+        list->addItem(optimization_item(tr("Generate at once"), protocol::opt_start_at_once));
         frame->setContent(list);
         return frame;
     }
@@ -696,26 +702,26 @@ public:
     using SettingsGui::SettingsGui;
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Optimizations");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Optimizations"));
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("Frame Generation (same image)"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Frame Generation (same image)")));
         // The chain's commands recorded once and called each frame.
-        list->addItem(optimization_item("Recorded lists", protocol::opt_recorded));
-        list->addItem(optimization_item("Waves", protocol::opt_waves));
-        list->addItem(optimization_item("2D blit copies", protocol::opt_blit_copies));
+        list->addItem(optimization_item(tr("Recorded lists"), protocol::opt_recorded));
+        list->addItem(optimization_item(tr("Waves"), protocol::opt_waves));
+        list->addItem(optimization_item(tr("2D blit copies"), protocol::opt_blit_copies));
         // renut's direct out under the bridge: LSFG's last pass writes the
         // generated frame's output itself, with no draw after the chain,
         // when the generator is at the window's size and the game draws all
         // of it. Checked once a game against the draw, kept if they differ
         // (the dump's "generated frame's output:" line). Off: always the draw.
-        list->addItem(optimization_item("Direct output", protocol::opt_direct_out));
-        list->addItem(optimization_item("Base-level samplers", protocol::opt_sampler_base_level));
+        list->addItem(optimization_item(tr("Direct output"), protocol::opt_direct_out));
+        list->addItem(optimization_item(tr("Base-level samplers"), protocol::opt_sampler_base_level));
         // Mako writes the real frame's output itself, with no copy of its
         // image: checked once a game against the copy, which stays if they
         // differ (the dump's "upscaler:" line). Off: always the copy.
-        list->addItem(new tsl::elm::CategoryHeader("Mako upscaler (same image)"));
-        list->addItem(optimization_item("Direct output, RGBA games", protocol::opt_mako_direct));
-        list->addItem(optimization_item("Direct output, BGRA games", protocol::opt_mako_direct_bgr));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Mako upscaler (same image)")));
+        list->addItem(optimization_item(tr("Direct output, RGBA games"), protocol::opt_mako_direct));
+        list->addItem(optimization_item(tr("Direct output, BGRA games"), protocol::opt_mako_direct_bgr));
         frame->setContent(list);
         return frame;
     }
@@ -734,36 +740,38 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Upscaler");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Upscaler"));
         auto* const list = new tsl::elm::List();
-        list->addItem(saved_ = new tsl::elm::CategoryHeader(saved_text));
-        add_cycle(list, "Mode", [this] { return std::string(upscale_mode_name(settings_.mode)); }, [this] {
+        list->addItem(saved_ = new tsl::elm::CategoryHeader(saved_text()));
+        add_cycle(list, tr("Mode"), [this] { return std::string(upscale_mode_name(settings_.mode)); }, [this] {
             static constexpr protocol::UpscaleMode modes[] = {
                 protocol::UpscaleMode::automatic, protocol::UpscaleMode::always, protocol::UpscaleMode::off};
             settings_.mode = next_of(settings_.mode, modes);
         });
-        add_cycle(list, "Filter", [this] { return std::string(protocol::filter_name(settings_.filter)); }, [this] {
+        add_cycle(list, tr("Filter"), [this] { return said(protocol::filter_name(settings_.filter)); }, [this] {
             static constexpr protocol::UpscaleFilter filters[] = {
                 protocol::UpscaleFilter::mako, protocol::UpscaleFilter::fsr1, protocol::UpscaleFilter::bilinear};
             settings_.filter = next_of(settings_.filter, filters);
         });
-        add_cycle(list, "Sharpness", [this] { return std::to_string(settings_.sharpness_milli / 10U) + "%"; }, [this] {
+        add_cycle(list, tr("Sharpness"), [this] { return std::to_string(settings_.sharpness_milli / 10U) + "%"; }, [this] {
             settings_.sharpness_milli = static_cast<std::uint16_t>((settings_.sharpness_milli + 100U) % 1100U);
         });
         // The areas with less contrast than this are left to a plain filter.
-        add_cycle(list, "Skip flat areas", [this] { return number_or(settings_.flat_milli, "Off"); }, [this] {
+        add_cycle(list, tr("Skip flat areas"), [this] { return number_or(settings_.flat_milli, tr("Off")); }, [this] {
             static constexpr std::uint16_t flats[] = {0, 10, 20, 40, 60, 100};
             settings_.flat_milli = next_of(settings_.flat_milli, flats);
         });
         // For games without antialiasing: straightened before either filter.
-        add_toggle(list, "Smooth edges (Mako, FSR 1)", settings_.smooth_edges);
+        add_toggle(list, tr("Smooth edges (Mako, FSR 1)"), settings_.smooth_edges);
         add_toggle(list, "FP16", settings_.fp16);
         frame->setContent(list);
         return frame;
     }
 
 private:
-    static constexpr const char* saved_text = "Docked and handheld (saved by itself)";
+    static const char* saved_text() {
+        return tr("Docked and handheld (saved by itself)");
+    }
 
     void apply() {
         g_control.upscale_docked = g_control.upscale_handheld = settings_;
@@ -771,7 +779,7 @@ private:
         const bool done = change_profile(title_id_, [this](protocol::ControlBlock& settings) {
             settings.upscale_docked = settings.upscale_handheld = settings_;
         });
-        saved_->setText(done ? saved_text : "Applied, but it could not be saved");
+        saved_->setText(done ? saved_text() : tr("Applied, but it could not be saved"));
     }
 
     void add_cycle(tsl::elm::List* const list, const char* const label, std::function<std::string()> value,
@@ -834,11 +842,11 @@ public:
     using SettingsGui::SettingsGui;
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Memory");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Memory"));
         auto* const list = new tsl::elm::List();
         // Changed while the game runs: the generator is made as tall as
         // fits, and what it does not use goes back to the game.
-        list->addItem(new tsl::elm::CategoryHeader("While the game runs (left less, right more)"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("While the game runs (left less, right more)")));
         list->addItem(memory_bar_item());
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
             s32 at = y + 20;
@@ -846,22 +854,22 @@ public:
                 renderer->drawString(line, false, x, at, 16, renderer->a(0xFFFF));
                 at += 20;
             }
-            renderer->drawString("Too much can close the game: go up slowly", false, x, at, 16,
+            renderer->drawString(tr("Too much can close the game: go up slowly"), false, x, at, 16,
                 renderer->a(0xF88F));
         }), 90);
         // The memory set aside for this game at its start (reserve_mb): a
         // game whose allocator has none to spare needs it, and the plugin
         // says how much it lacked. Or taken from the game once it runs, for
         // one that does not start with less.
-        list->addItem(new tsl::elm::CategoryHeader("From the next start (A more, Y less)"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("From the next start (A more, Y less)")));
         reserve_ = add_reserve_items(list, title_id_, true, link());
-        suggested_ = new tsl::elm::ListItem("Plugin asks for", "none");
+        suggested_ = new tsl::elm::ListItem(tr("Plugin asks for"), tr("none"));
         suggested_->setClickListener([this](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0 || needed_mb_ == 0) {
                 return false;
             }
             const bool done = reserve_->set(needed_mb_, profile_reserve(title_id_).running);
-            suggested_->setValue(done ? reserve_text(needed_mb_) + " set, restart the game" : "Failed");
+            suggested_->setValue(done ? format(tr("%s set, restart the game"), reserve_text(needed_mb_).c_str()) : std::string(tr("Failed")));
             asked_ = done;
             return true;
         });
@@ -887,7 +895,7 @@ public:
         reserve_->asked = needed;
         if (!asked_ && needed != needed_mb_) {
             needed_mb_ = needed;
-            suggested_->setValue(needed_mb_ == 0 ? std::string("none") : reserve_text(needed_mb_) + " (A: set)");
+            suggested_->setValue(needed_mb_ == 0 ? std::string(tr("none")) : format(tr("%s (A: set)"), reserve_text(needed_mb_).c_str()));
         }
     }
 
@@ -904,7 +912,7 @@ public:
     using SettingsGui::SettingsGui;
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Troubleshooting");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Troubleshooting"));
         auto* const list = new tsl::elm::List();
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
             s32 at = y + 20;
@@ -912,22 +920,22 @@ public:
                 renderer->drawString(line, false, x, at, 16, renderer->a(0xFFFF));
                 at += 20;
             }
-        }), 132);
-        auto* const dump = new tsl::elm::ListItem("Save a dump now", "\uE0E0");
+        }), 152);
+        auto* const dump = new tsl::elm::ListItem(tr("Save a dump now"), "\uE0E0");
         dump->setClickListener([this, dump](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
                 return false;
             }
             const unsigned number = save_numbered_dump(title_id_);
-            dump->setValue(number != 0 ? "Saved: dump " + std::to_string(number) : std::string("Not saved"));
+            dump->setValue(number != 0 ? format(tr("Saved: dump %u"), number) : std::string(tr("Not saved")));
             return true;
         });
         list->addItem(dump);
-        list->addItem(new tsl::elm::CategoryHeader("If the picture looks wrong"));
-        list->addItem(toggle_item("Emergency bypass", g_control.emergency_bypass));
-        list->addItem(new tsl::elm::CategoryHeader("Tests"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("If the picture looks wrong")));
+        list->addItem(toggle_item(tr("Emergency bypass"), g_control.emergency_bypass));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Tests")));
         // Every image shown is a generated one, so a capture shows them.
-        auto* const only = new tsl::elm::ToggleListItem("Show generated frames only",
+        auto* const only = new tsl::elm::ToggleListItem(tr("Show generated frames only"),
             g_control.debug_view == protocol::DebugView::generated_only);
         only->setStateChangedListener([](const bool state) {
             g_control.debug_view = state ? protocol::DebugView::generated_only : protocol::DebugView::none;
@@ -936,8 +944,9 @@ public:
         });
         list->addItem(only);
         // renut_lsfg_check: one frame's chain twice, compared byte for byte.
-        list->addItem(cycle_item("A/B check", [] {
-            return number_or(g_control.check_period_s, "Off") + (g_control.check_period_s != 0 ? " s" : "");
+        list->addItem(cycle_item(tr("A/B check"), [] {
+            const unsigned period = g_control.check_period_s;
+            return period == 0 ? std::string(tr("Off")) : format(tr("%u s"), period);
         }, [] {
             static constexpr std::uint16_t periods[] = {0, 5, 10, 30};
             g_control.check_period_s = next_of(g_control.check_period_s, periods);
@@ -953,17 +962,17 @@ public:
         }
         protocol::StatusBlock status;
         if (!read_status(status)) {
-            std::snprintf(status_[0], sizeof(status_[0]), "Runtime: not answering");
+            std::snprintf(status_[0], sizeof(status_[0]), "%s", tr("Runtime: not answering"));
             for (std::size_t index = 1; index < std::size(status_); ++index) {
                 status_[index][0] = '\0';
             }
             return;
         }
         std::snprintf(status_[0], sizeof(status_[0]), "%s, %s, %s", state_text(status.state),
-            std::string(protocol::mode_name(status.active_mode)).c_str(), (status.flags & protocol::status_docked) != 0 ? "docked" : "handheld");
+            said(protocol::mode_name(status.active_mode)).c_str(), (status.flags & protocol::status_docked) != 0 ? tr("docked") : tr("handheld"));
         // Generated frames counted apart; presented is NX-FPS's count, which
         // takes in every frame that reaches the display, the generated too.
-        std::snprintf(status_[1], sizeof(status_[1]), "Real %.1f + gen %.1f = %.1f fps, %u Hz",
+        std::snprintf(status_[1], sizeof(status_[1]), tr("Real %.1f + gen %.1f = %.1f fps, %u Hz"),
             static_cast<double>(status.real_fps_millis) / 1000.0,
             static_cast<double>(status.generated_fps_millis) / 1000.0,
             static_cast<double>(status.present_fps_millis) / 1000.0, static_cast<unsigned>(status.output_refresh_hz));
@@ -975,49 +984,45 @@ public:
             return value != 0 ? value : last;
         };
         const auto ms = [](const std::uint32_t us) { return static_cast<double>(us) / 1000.0; };
-        std::snprintf(status_[2], sizeof(status_[2]), "Gen %.2f ms (max %.2f) at %ux%u",
+        std::snprintf(status_[2], sizeof(status_[2]), tr("Gen %.2f ms (max %.2f) at %ux%u"),
             ms(average(protocol::diag_gpu_chain_avg_us, status.generation_time_avg_us)),
             ms(status.generation_time_max_us), static_cast<unsigned>(status.generator_width),
             static_cast<unsigned>(status.generator_height));
         // all: the plugin's whole GPU list per real frame (Mako, LSFG and the
         // copies), what to compare an option on and off with.
-        std::snprintf(status_[3], sizeof(status_[3]), "All %.2f ms, %u barriers",
+        std::snprintf(status_[3], sizeof(status_[3]), tr("All %.2f ms, %u barriers"),
             ms(average(protocol::diag_gpu_list_avg_us, 0U)), static_cast<unsigned>(status.barriers_per_frame));
         if (status.checks != 0) {
             const std::size_t used = std::strlen(status_[3]);
-            std::snprintf(status_[3] + used, sizeof(status_[3]) - used, ", A/B %u/%u same",
+            std::snprintf(status_[3] + used, sizeof(status_[3]) - used, tr(", A/B %u/%u same"),
                 static_cast<unsigned>(status.checks - status.check_failures), static_cast<unsigned>(status.checks));
         }
-        status_[5][0] = '\0';
+        status_[5][0] = status_[6][0] = '\0';
         if ((status.flags & protocol::status_upscale_active) != 0) {
-            std::snprintf(status_[4], sizeof(status_[4]), "%s%s from %ux%u, %.2f ms%s",
-                std::string(protocol::filter_name(status.upscale_filter)).c_str(),
-                (status.flags & protocol::status_smooth_edges) != 0 ? " edges"
+            std::snprintf(status_[4], sizeof(status_[4]), tr("%s%s from %ux%u, %.2f ms%s"),
+                said(protocol::filter_name(status.upscale_filter)).c_str(),
+                (status.flags & protocol::status_smooth_edges) != 0 ? tr(" edges")
                 : (status.flags & protocol::status_mako_fp16) != 0  ? " FP16"
                                                                     : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
                 ms(average(protocol::diag_gpu_mako_avg_us, status.upscale_time_us)),
-                (status.flags & protocol::status_mako_output) != 0 ? ", no copy" : "");
+                (status.flags & protocol::status_mako_output) != 0 ? tr(", no copy") : "");
         } else if (status.message_view().empty() && status.active_mode != protocol::GenerationMode::off) {
             // How the generated frame reached its output.
-            std::snprintf(status_[4], sizeof(status_[4]), "Generated frame %s",
-                (status.flags & protocol::status_lsfg_output) != 0 ? "stored by LSFG (no draw)" : "drawn");
+            std::snprintf(status_[4], sizeof(status_[4]), tr("Generated frame %s"),
+                (status.flags & protocol::status_lsfg_output) != 0 ? tr("stored by LSFG (no draw)") : tr("drawn"));
         } else {
-            // The plugin's message, in two lines when it does not fit in one.
-            const std::string_view message = status.message_view();
-            constexpr std::size_t line = 38;
-            const std::size_t space = message.size() > line ? message.rfind(' ', line) : std::string_view::npos;
-            const std::size_t first = space == std::string_view::npos ? message.size() : space;
-            std::snprintf(status_[4], sizeof(status_[4]), "%.*s", static_cast<int>(first), message.data());
-            if (first < message.size()) {
-                std::snprintf(status_[5], sizeof(status_[5]), "%.*s", static_cast<int>(message.size() - first - 1U),
-                    message.data() + first + 1U);
+            // The plugin's message, in up to three lines.
+            const std::vector<std::string> lines = lsfg::language::wrap(said(status.message_view()), 38.0F,
+                [](const std::string_view letter) { return static_cast<float>(lsfg::language::columns(letter)); });
+            for (std::size_t index = 0; index < 3U; ++index) {
+                std::snprintf(status_[4 + index], sizeof(status_[4]), "%s", index < lines.size() ? lines[index].c_str() : "");
             }
         }
     }
 
 private:
-    char status_[6][96]{};
+    char status_[7][192]{};
 };
 
 // "Advanced": all but what the main page and the upscaler's have, a page for
@@ -1032,22 +1037,22 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Advanced");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Advanced"));
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("This game (changes work at once)"));
-        list->addItem(page_item<QualityGui>("Image quality", title_id_));
-        list->addItem(page_item<PacingGui>("Pacing and latency", title_id_));
-        list->addItem(page_item<MemoryGui>("Memory", title_id_));
-        list->addItem(page_item<OptimizationsGui>("Optimizations", title_id_));
-        list->addItem(page_item<TroubleshootingGui>("Troubleshooting", title_id_));
-        save_ = new tsl::elm::ListItem("Save to this game's profile", pending());
+        list->addItem(new tsl::elm::CategoryHeader(tr("This game (changes work at once)")));
+        list->addItem(page_item<QualityGui>(tr("Image quality"), title_id_));
+        list->addItem(page_item<PacingGui>(tr("Pacing and latency"), title_id_));
+        list->addItem(page_item<MemoryGui>(tr("Memory"), title_id_));
+        list->addItem(page_item<OptimizationsGui>(tr("Optimizations"), title_id_));
+        list->addItem(page_item<TroubleshootingGui>(tr("Troubleshooting"), title_id_));
+        save_ = new tsl::elm::ListItem(tr("Save to this game's profile"), pending());
         shown_ = g_unsaved;
         save_->setClickListener([this](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
                 return false;
             }
             const bool done = save_profile(title_id_);
-            save_->setValue(done ? "Saved" : "Failed");
+            save_->setValue(done ? tr("Saved") : tr("Failed"));
             shown_ = g_unsaved;
             return true;
         });
@@ -1067,7 +1072,7 @@ public:
 
 private:
     static const char* pending() {
-        return g_unsaved ? "Not saved" : "\uE0E0";
+        return g_unsaved ? tr("Not saved") : "\uE0E0";
     }
 
     tsl::elm::ListItem* save_{};
@@ -1079,9 +1084,9 @@ private:
 class ReservesGui : public tsl::Gui {
 public:
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Memory set aside per game");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Memory set aside per game"));
         auto* const list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("At each game's next start (A more, Y less)"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("At each game's next start (A more, Y less)")));
         std::size_t shown = 0;
         if (DIR* const directory = opendir(profiles_root); directory != nullptr) {
             while (const dirent* const entry = readdir(directory)) {
@@ -1098,15 +1103,14 @@ public:
                     break;
                 }
                 list->addItem(new tsl::elm::CategoryHeader(
-                    std::string(reserve.name[0] != '\0' ? reserve.name : entry->d_name)
-                    + (reserve.enabled ? "" : " (generation off)")));
+                    format(reserve.enabled ? "%s" : tr("%s (generation off)"), reserve.name[0] != '\0' ? reserve.name : entry->d_name)));
                 static_cast<void>(add_reserve_items(list, title_id, false, nullptr));
                 ++shown;
             }
             closedir(directory);
         }
         if (shown == 0) {
-            list->addItem(new tsl::elm::ListItem("No game sets memory aside"));
+            list->addItem(new tsl::elm::ListItem(tr("No game sets memory aside")));
         }
         frame->setContent(list);
         return frame;

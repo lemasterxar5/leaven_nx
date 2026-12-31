@@ -130,9 +130,21 @@ target_link_libraries(
     lsfg_app_tests
     PRIVATE
         lsfg::cache_format
+        lsfg::language
         lsfg::policy
         lsfg::profile
         lsfg::protocol
         lsfg_project_options
 )
 add_test(NAME lsfg_app_tests COMMAND lsfg_app_tests)
+
+# The translations of the app and the overlay.
+add_executable(lsfg_language_tests language_tests.cpp)
+target_link_libraries(lsfg_language_tests PRIVATE lsfg::language lsfg_project_options)
+lsfg_add_texts(lsfg_language_tests app_texts "${PROJECT_SOURCE_DIR}/apps/prepare/texts")
+lsfg_add_texts(lsfg_language_tests overlay_texts "${PROJECT_SOURCE_DIR}/overlay/leaven_nx/texts")
+add_test(NAME lsfg_language_tests COMMAND lsfg_language_tests)
+add_test(
+    NAME lsfg_language_files
+    COMMAND "${LSFG_PYTHON}" -B "${PROJECT_SOURCE_DIR}/scripts/language-tables.py" check
+)

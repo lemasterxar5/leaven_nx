@@ -1,0 +1,1386 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: zh\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: apps/prepare/source/app/help.cpp
+msgid "First steps"
+msgstr "入门"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. Copy your Lossless.dll to /switch/leaven_nx/ and prepare the shaders here. You do this once.\n"
+"\n"
+"2. In Games, choose one and turn on Frame Generation.\n"
+"\n"
+"3. Open the game. If it was open, close it first: it reads its settings when it starts.\n"
+"\n"
+"While you play, the overlay (Ultrahand or Tesla, leaven_nx) changes the same settings and shows how it is going."
+msgstr ""
+"1. 把你的 Lossless.dll 复制到 /switch/leaven_nx/，然后在这里准备着色器。只需一次。\n"
+"\n"
+"2. 在“游戏”里选一个，打开“帧生成”。\n"
+"\n"
+"3. 启动游戏。如果已经打开，请先关闭：游戏在启动时读取设置。\n"
+"\n"
+"游戏中，悬浮窗（Ultrahand 或 Tesla，leaven_nx）可以修改同样的设置，并显示运行情况。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "It does not generate frames"
+msgstr "没有生成帧"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open the overlay inside the game and read the first line of its panel.\n"
+"\n"
+"The plugin is not in this game: 32-bit games cannot load it. Otherwise check that SaltyNX is running.\n"
+"\n"
+"Restart the game to start generating: close it and open it again.\n"
+"\n"
+"Not enough memory: raise Memory for the generator a little at a time, here or in the overlay.\n"
+"\n"
+"Starting, and it never ends: the game probably does not draw with NVN, and it is not supported."
+msgstr ""
+"在游戏里打开悬浮窗，看面板的第一行。\n"
+"\n"
+"插件不在此游戏中：32 位游戏无法加载它。否则请确认 SaltyNX 正在运行。\n"
+"\n"
+"重启游戏后开始生成：关闭游戏再打开。\n"
+"\n"
+"内存不足：在这里或悬浮窗里，一点一点提高“生成器内存”。\n"
+"\n"
+"正在启动，但一直不结束：游戏很可能不用 NVN 绘图，因此不支持。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "A game closes or does not start"
+msgstr "游戏闪退或无法启动"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
+"\n"
+"2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
+"\n"
+"3. If it goes on, choose Back to defaults in its Main page. The game starts with everything off.\n"
+"\n"
+"4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
+msgstr ""
+"1. 如果启动时闪退，在“内存”页降低“为此游戏预留”。\n"
+"\n"
+"2. 如果游戏中闪退，把“生成器内存”设为“自动”，并降低高度。\n"
+"\n"
+"3. 如果仍然如此，在“主要”页选择“恢复默认”。游戏会在全部关闭的状态下启动。\n"
+"\n"
+"4. 如果还是闪退，在本应用首页关闭插件再试。若仍闪退，原因就不是 leaven_nx。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "The picture looks wrong"
+msgstr "画面不正常"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Turn off Light form, in Image, and then the Upscaler. Change one thing at a time to know which one it was.\n"
+"\n"
+"While you play, the overlay's Emergency bypass, in Advanced, Troubleshooting, turns everything off at once."
+msgstr ""
+"先在“图像”里关闭“轻量模式”，再关闭“超分”。一次只改一项，才能知道是哪一项。\n"
+"\n"
+"游戏中，悬浮窗的“高级”、“故障排除”里的“全部停用”会立即关闭一切。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "It is not smooth"
+msgstr "不够流畅"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Lower the height: 512, 480, 360. It is what costs the most.\n"
+"\n"
+"On a 60 Hz screen, which handheld always is, there is room for 30 real and 30 generated frames: it helps games that run at 30 fps or less. A 60 fps game needs the dock at 120 Hz, which the overlay turns on with no game open: Advanced, Docked refresh."
+msgstr ""
+"降低高度：512、480、360。它的开销最大。\n"
+"\n"
+"在 60 Hz 屏幕上（掌机模式总是如此），只能放下 30 个真实帧和 30 个生成帧：适合 30 fps 或更低的游戏。60 fps 的游戏需要底座输出 120 Hz，请在没有打开游戏时用悬浮窗开启：“高级”、“底座刷新率”。"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
+"\n"
+"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+msgstr ""
+"它是 Lossless Scaling 的一部分，这是在 Steam 上出售的 PC 软件。leaven_nx 不包含它：请使用你自己的副本。\n"
+"\n"
+"只测试过 3.2.2 版。3.3 及以后的版本里，着色器不是 leaven_nx 能读取的形式。在 PC 上，右键点击文件、属性、详细信息，可以看到版本。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "Report a problem"
+msgstr "报告问题"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you had changed.\n"
+"\n"
+"Attach the newest file in /atmosphere/crash_reports/ after a crash, the file made by the overlay's Save a dump now, and /SaltySD/leaven_nx.log."
+msgstr ""
+"请在 github.com/lemasterxar5/leaven_nx 提交 issue，写明游戏及其版本、底座还是掌机模式，以及你改过什么。\n"
+"\n"
+"闪退后请附上 /atmosphere/crash_reports/ 里最新的文件、悬浮窗“保存转储”生成的文件，以及 /SaltySD/leaven_nx.log。"
+
+#: apps/prepare/source/app/help.cpp
+msgid "Credits"
+msgstr "致谢"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and FPSLocker by masagrator, deko3d by fincs and libultrahand by ppkantorski.\n"
+"\n"
+"Lossless Scaling belongs to its authors. The street in the examples was made for this app."
+msgstr ""
+"leaven_nx 是自由软件，GPL-3.0 或更高版本。它基于 PalindromicBreadLoaf 的 lsfg-nx、ChanseyIsTheBest 的 renut、NaGaa95 的 Cemu-nx、eugeniosegala 的 MAKO、AMD 的 FidelityFX Super Resolution、masagrator 的 SaltyNX 和 FPSLocker、fincs 的 deko3d，以及 ppkantorski 的 libultrahand。\n"
+"\n"
+"Lossless Scaling 归其作者所有。示例里的街道是为本应用制作的。"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is not whole."
+msgstr "安装包不完整。"
+
+#: apps/prepare/source/app/install.cpp
+msgid "This is not a leaven_nx package."
+msgstr "这不是 leaven_nx 的安装包。"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package has a file with a wrong path."
+msgstr "安装包里有路径错误的文件。"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is broken: %s"
+msgstr "安装包已损坏：%s"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The card is full or could not be written. Nothing was changed."
+msgstr "存储卡已满或无法写入。没有任何改动。"
+
+#: apps/prepare/source/app/install.cpp
+msgid "A file could not be replaced: %s. Everything was left as it was."
+msgstr "无法替换文件：%s。一切保持原样。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Off"
+msgstr "关"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On"
+msgstr "开"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Main"
+msgstr "主要"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation"
+msgstr "帧生成"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Puts a new frame between every two of the game, so 30 fps look like 60. The game does not run faster: it looks smoother, and what you press takes a little longer to show. A game that already runs at 60 needs a TV at 120 Hz."
+msgstr "在游戏的每两帧之间加入一个新帧，让 30 fps 看起来像 60。游戏本身不会变快：画面更流畅，但按键要稍晚一点才显示。已经是 60 fps 的游戏需要 120 Hz 的电视。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Much smoother"
+msgstr "流畅得多"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses GPU"
+msgstr "占用 GPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A little more delay"
+msgstr "延迟略增"
+
+#: apps/prepare/source/app/options.cpp
+msgid "On from the game's next start, which takes 5 to 8 seconds longer."
+msgstr "从游戏下次启动起生效，启动会多花 5 到 8 秒。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: the game runs as if leaven_nx was not there."
+msgstr "关闭：游戏运行时就像没有 leaven_nx 一样。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Docked height"
+msgstr "底座模式高度"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. The game's own frames never change. If the game stutters with Frame Generation on, lower this first."
+msgstr "生成帧在电视上有多少行。行数越多，细节越多，占用的 GPU 和内存也越多。游戏自己的帧永远不变。如果打开帧生成后卡顿，先降低这一项。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Sharper"
+msgstr "更清晰"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More GPU"
+msgstr "更多 GPU"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More memory"
+msgstr "更多内存"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u lines"
+msgstr "%u 行"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Handheld height"
+msgstr "掌机模式高度"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for the console's own screen, which has 720 lines. In handheld mode the GPU runs slower, so the usual value is lower; on a screen this small it is hard to tell."
+msgstr "主机自身屏幕的同一设置，它有 720 行。掌机模式下 GPU 较慢，所以通常用较低的值；在这么小的屏幕上几乎看不出来。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "More battery"
+msgstr "更耗电"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Upscaler"
+msgstr "超分"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mode"
+msgstr "模式"
+
+#: apps/prepare/source/app/options.cpp
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "适合绘制像素少于屏幕的游戏。它不是拉伸画面，而是重建边缘。无论帧生成开或关都能用。“自动”只在游戏画面小于屏幕时使用。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Auto"
+msgstr "自动"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Always"
+msgstr "始终"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what it would do."
+msgstr "此游戏中已关闭：示例显示打开后的效果。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Filter"
+msgstr "滤镜"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes about 60 % longer. Bilinear is a plain stretch, the cheapest of the three."
+msgstr "重建画面的方式。Mako 性价比最好。FSR 1 来自 AMD：略微更清晰，但耗时多约 60%。双线性只是拉伸，是三者中最省的。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Bilinear"
+msgstr "双线性"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Sharpness"
+msgstr "锐度"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How much the edges stand out. Too much draws a halo around them and brings out noise. It costs nothing, so choose what looks best to you."
+msgstr "边缘有多突出。过高会在边缘周围产生光晕，并放大噪点。它没有开销，选你觉得好看的即可。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooth edges"
+msgstr "平滑边缘"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Straightens the staircase on slanted edges before upscaling. For games that draw without antialiasing; in one that already smooths its edges it only takes GPU time. With Mako and FSR 1."
+msgstr "在超分之前拉直斜边上的锯齿。适合没有抗锯齿的游戏；如果游戏已经平滑了边缘，只会浪费 GPU 时间。用于 Mako 和 FSR 1。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer jagged edges"
+msgstr "锯齿更少"
+
+#: apps/prepare/source/app/options.cpp
+msgid "It does nothing with the Bilinear filter."
+msgstr "对双线性滤镜无效。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Skip flat areas"
+msgstr "跳过平坦区域"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses a plain filter where there is nearly no detail, such as a clear sky, to save GPU time. The higher it is, the more it skips, and faint textures start to look soft."
+msgstr "在几乎没有细节的地方（例如晴朗的天空）使用简单滤镜，节省 GPU 时间。数值越高，跳过越多，淡的纹理会开始变糊。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less GPU"
+msgstr "更少 GPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Softer textures"
+msgstr "纹理变柔"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako with numbers of half the size, which this GPU works out faster, where the package brings that form. Leave it on. Smooth edges always uses full size numbers."
+msgstr "用一半大小的数字计算 Mako，安装包带有该形式时，这块 GPU 算得更快。请保持打开。“平滑边缘”始终使用完整大小的数字。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Image"
+msgstr "图像"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Light form"
+msgstr "轻量模式"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off."
+msgstr "用更短的步骤制作每个生成帧，GPU 时间约减半，并少用 4 MB。画面与完整模式不同，但在我们的测试中同样接近真实帧。如果运动的东西看起来不对，请关闭它试试。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Half the GPU time"
+msgstr "GPU 时间减半"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less memory"
+msgstr "更少内存"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Preset"
+msgstr "预设"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, which costs about twice the GPU time and rarely looks better."
+msgstr "追踪运动的网络。“性能”是轻量的。“均衡”和“保守”使用完整网络，GPU 时间约为两倍，而画面很少更好。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Performance"
+msgstr "性能"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Balanced"
+msgstr "均衡"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Conservative"
+msgstr "保守"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Flow scale"
+msgstr "光流比例"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The size at which movement is looked for. 1/4 is the fastest and follows fast movement best. 1/1 looks at every detail and can cost more than twice as much."
+msgstr "以多大尺寸寻找运动。1/4 最快，也最能跟上快速运动。1/1 查看每个细节，开销可能超过两倍。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Scale generated frame once"
+msgstr "生成帧只缩放一次"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
+msgstr "把生成帧一步拉伸到屏幕，而不是两步。当高度低于屏幕时，可节省 GPU 时间和内存。所用滤镜不同，所以画面不会逐像素相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Pacing"
+msgstr "节奏"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steady pace"
+msgstr "稳定节奏"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Keeps every frame on screen for the same time, even when the game's speed goes up and down a little. Off, each one is shown as soon as it is ready."
+msgstr "让每一帧在屏幕上停留同样的时间，即使游戏速度略有起伏。关闭时，每帧一准备好就显示。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smoother"
+msgstr "更流畅"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Low latency under 30 fps"
+msgstr "低于 30 fps 时降低延迟"
+
+#: apps/prepare/source/app/options.cpp
+msgid "When the game runs below 30 fps, it waits for its last frame to be on screen before preparing the next one. What you press shows sooner and the pace is steadier."
+msgstr "游戏低于 30 fps 时，等上一帧显示后才准备下一帧。按键更快显示，节奏也更稳定。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less delay"
+msgstr "延迟更低"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steadier"
+msgstr "更稳定"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Max generation time"
+msgstr "最长生成时间"
+
+#: apps/prepare/source/app/options.cpp
+msgid "If making a frame takes longer than this, that frame is left out and only the game's is shown. Useful in scenes where the GPU cannot keep up. Off: every generated frame is shown."
+msgstr "如果制作一帧超过这个时间，就丢弃它，只显示游戏的帧。适合 GPU 跟不上的场景。关：显示所有生成帧。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "%u ms"
+msgstr "%u 毫秒"
+
+#: apps/prepare/source/app/options.cpp
+msgid "One frame at a time"
+msgstr "一次只做一帧"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game waits for each generated frame before it goes on. There is less delay and the pace is steadier, but the GPU needs time to spare or the game loses fps."
+msgstr "游戏等每个生成帧完成后再继续。延迟更低，节奏更稳，但 GPU 需要有余力，否则游戏会掉帧。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Needs spare GPU"
+msgstr "需要空闲 GPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for two frames"
+msgstr "容纳两帧"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for a second frame, taken from the game's own memory, so the game does not stop while one is generated. For games that lose fps although the GPU is not busy. One frame at a time wins over it."
+msgstr "从游戏自己的内存中腾出第二帧的位置，让游戏在生成时不必停下。适合 GPU 不忙却掉帧的游戏。“一次只做一帧”优先于它。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More fps"
+msgstr "fps 更高"
+
+#: apps/prepare/source/app/options.cpp
+msgid "More delay"
+msgstr "延迟更高"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Start next frame early"
+msgstr "提前开始下一帧"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Lets the game prepare its next frame while the last one is generated. Only for the few games that share their own screen memory, such as Super Mario Odyssey. In the others it does nothing."
+msgstr "让游戏在生成上一帧时准备下一帧。只适用于少数共享自身屏幕内存的游戏，例如 Super Mario Odyssey。在其他游戏中无效。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Some games only"
+msgstr "仅部分游戏"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Generate at once"
+msgstr "立即生成"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Starts to generate as soon as the game's frame is drawn. It helps a few games that wait with the GPU free. If the picture breaks or the game closes, turn it off."
+msgstr "游戏的帧一画完就开始生成。对少数在 GPU 空闲时等待的游戏有帮助。如果画面破碎或游戏闪退，请关闭。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less waiting"
+msgstr "等待更少"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory"
+msgstr "内存"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory for the generator"
+msgstr "生成器内存"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The most memory the generator may take while you play. Auto takes what the height needs. If the overlay says Not enough memory, go up a little at a time: too much can close the game."
+msgstr "游戏时生成器最多可用的内存。“自动”按高度所需取用。如果悬浮窗显示“内存不足”，请一点一点提高：过多可能让游戏闪退。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u MB"
+msgstr "%u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Set aside for this game"
+msgstr "为此游戏预留"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory kept for the plugin before the game starts, for games that have none to spare. The overlay says how much is missing. The game gets that much less: if it no longer starts, lower this here."
+msgstr "在游戏启动前为插件留出的内存，适合没有余量的游戏。悬浮窗会显示还缺多少。游戏会少掉这些内存：如果无法启动，请在这里降低。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation can run"
+msgstr "可以生成帧"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game has less"
+msgstr "游戏内存变少"
+
+#: apps/prepare/source/app/options.cpp
+msgid "up to %u MB"
+msgstr "最多 %u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Take it from the running game"
+msgstr "从运行中的游戏获取"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes that memory once the game is running, not before it starts. For games that do not start with less, such as Tears of the Kingdom. Not every game allows it."
+msgstr "在游戏运行后再取这些内存，而不是启动之前。适合内存变少就无法启动的游戏，例如 Tears of the Kingdom。并非所有游戏都允许。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game starts"
+msgstr "游戏能启动"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Speed"
+msgstr "速度"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Recorded lists"
+msgstr "录制命令列表"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Writes the GPU's orders once and repeats them in every frame. It saves a little CPU. The picture is the same."
+msgstr "把 GPU 命令写一次，每帧重复使用。节省一点 CPU。画面相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less CPU"
+msgstr "更少 CPU"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Waves"
+msgstr "分波执行"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
+msgstr "重新安排生成器的步骤，让 GPU 在步骤之间的停顿减半。画面相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "2D blit copies"
+msgstr "2D 复制"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Copies pictures with the GPU's 2D engine, which is faster. The picture is the same."
+msgstr "用 GPU 的 2D 引擎复制图像，速度更快。画面相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Direct output"
+msgstr "直接输出"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The last step writes the generated frame straight to its place, with no copy after it. It is checked in each game and used only if the picture is the same."
+msgstr "最后一步把生成帧直接写到目标位置，之后不再复制。每个游戏都会检查，只有画面相同时才使用。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Base-level samplers"
+msgstr "基础层级采样"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Reads pictures at one level of detail only. The picture is the same and the difference is small: leave it off unless you want to try."
+msgstr "只读取一个细节层级的图像。画面相同，差别很小：除非想试试，否则保持关闭。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, RGBA games"
+msgstr "Mako 直接输出，RGBA 游戏"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako writes the game's frame straight to its place, with no copy after it. For games whose screen is in RGBA order. The picture is the same."
+msgstr "Mako 把游戏的帧直接写到目标位置，之后不再复制。适合屏幕为 RGBA 顺序的游戏。画面相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, BGRA games"
+msgstr "Mako 直接输出，BGRA 游戏"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for games whose screen is in BGRA order."
+msgstr "同上，适合屏幕为 BGRA 顺序的游戏。"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This could not be saved to the card"
+msgstr "无法保存到存储卡"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Cancel"
+msgstr "取消"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "让 Switch 上的游戏更流畅、更清晰"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is missing: open Update to install it"
+msgstr "缺少 SaltyNX：打开“更新”进行安装"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is missing: open Update to install it"
+msgstr "缺少插件：打开“更新”进行安装"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: copy your Lossless.dll to /switch/leaven_nx/"
+msgstr "下一步：把 Lossless.dll 复制到 /switch/leaven_nx/"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: prepare the shaders, just once"
+msgstr "下一步：准备着色器，只需一次"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is not running: restart the console"
+msgstr "SaltyNX 没有运行：请重启主机"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for your games..."
+msgstr "正在查找你的游戏..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found"
+msgstr "没有找到游戏"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, none with Frame Generation on yet"
+msgstr "%u 个游戏，都还没有打开帧生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, %u with Frame Generation on"
+msgstr "%u 个游戏，%u 个已打开帧生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Ready"
+msgstr "就绪"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u prepared"
+msgstr "已准备 %u / %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your Lossless.dll is here: ready to prepare"
+msgstr "你的 Lossless.dll 已就位：可以准备了"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your own Lossless.dll is needed"
+msgstr "需要你自己的 Lossless.dll"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Games"
+msgstr "游戏"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare LSFG shaders"
+msgstr "准备 LSFG 着色器"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Update"
+msgstr "更新"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s"
+msgstr "版本 %s"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Plugin"
+msgstr "插件"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not on the card"
+msgstr "不在存储卡上"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, as you chose in each game"
+msgstr "开，按每个游戏的设置"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off in every game"
+msgstr "在所有游戏中关闭"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Language"
+msgstr "语言"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Help"
+msgstr "帮助"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What to do when something goes wrong"
+msgstr "出问题时怎么办"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Overlay"
+msgstr "悬浮窗"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Shaders"
+msgstr "着色器"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Live: a 30 fps game on the left, the same with Frame Generation on the right"
+msgstr "实时：左边是 30 fps 的游戏，右边是同一游戏打开帧生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "A game at 30 fps"
+msgstr "30 fps 的游戏"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On or off"
+msgstr "开或关"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open"
+msgstr "打开"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Exit"
+msgstr "退出"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is on: games load it when they start"
+msgstr "插件已打开：游戏启动时会加载它"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is off in every game from its next start"
+msgstr "从下次启动起，插件在所有游戏中关闭"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin's file could not be renamed"
+msgstr "无法重命名插件文件"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose one to turn Frame Generation on and adjust it"
+msgstr "选择一个游戏，打开并调整帧生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "全部  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On  %u"
+msgstr "已开  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open now"
+msgstr "运行中"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, with upscaler"
+msgstr "开，带超分"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaler on"
+msgstr "超分已开"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No game has Frame Generation on yet"
+msgstr "还没有游戏打开帧生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found on this console"
+msgstr "在这台主机上没有找到游戏"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "选择"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "返回"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Reading names and icons..."
+msgstr "正在读取名称和图标..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading the example..."
+msgstr "正在加载示例..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This option does not change the picture"
+msgstr "此选项不会改变画面"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaled"
+msgstr "超分"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stretched"
+msgstr "拉伸"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Really drawn"
+msgstr "真实绘制"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Generated"
+msgstr "生成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "With your settings"
+msgstr "使用你的设置"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "正在加载..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Default: %s"
+msgstr "默认：%s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
+msgstr "此游戏正在运行：改动将在下次打开时生效。悬浮窗可以立即更改。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Changes are saved by themselves and start with the game"
+msgstr "改动会自动保存，并在游戏启动时生效"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "无法读取此游戏的配置"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
+msgstr "/SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini 里有错误。你可以在 PC 上修正，或者删除它，从默认值重新开始。"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults"
+msgstr "恢复默认"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete this game's profile?"
+msgstr "删除此游戏的配置？"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The game starts with everything off, as if you had never changed anything."
+msgstr "游戏会在全部关闭的状态下启动，就像你从未改过任何东西。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete"
+msgstr "删除"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "The profile could not be deleted"
+msgstr "无法删除配置"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
+msgstr "%s：%ux%u 到 %ux%u，此处 GPU %.1f 毫秒"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "电视"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "掌机"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: generated at %ux%u, %.1f ms of GPU here"
+msgstr "%s：以 %ux%u 生成，此处 GPU %.1f 毫秒"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Whole"
+msgstr "全图"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 1x"
+msgstr "放大 1x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 2x"
+msgstr "放大 2x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 4x"
+msgstr "放大 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
+msgstr "删除此游戏的配置。游戏会在全部关闭的状态下启动，就像你从未改过任何东西。当游戏闪退或无法启动时，先试这个。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Saving..."
+msgstr "正在保存..."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Page"
+msgstr "页面"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Default"
+msgstr "默认"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Change"
+msgstr "更改"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on"
+msgstr "继续"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Stop"
+msgstr "停止"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom"
+msgstr "放大"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults?"
+msgstr "恢复默认？"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This deletes what you chose for %s. The game starts with everything off."
+msgstr "这会删除你为 %s 选择的内容。游戏会在全部关闭的状态下启动。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Needed once. Games read them when they start"
+msgstr "只需一次。游戏在启动时读取它们"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Frame Generation works with the shaders of Lossless Scaling, a PC program you buy on Steam. leaven_nx does not include them: it makes them here from your own copy of Lossless.dll."
+msgstr "帧生成使用 Lossless Scaling 的着色器，这是在 Steam 上购买的 PC 软件。leaven_nx 不包含它们：它在这里用你自己的 Lossless.dll 制作。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Lossless.dll is on the card"
+msgstr "Lossless.dll 已在存储卡上"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Copy your Lossless.dll"
+msgstr "复制你的 Lossless.dll"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "In /switch/leaven_nx/"
+msgstr "在 /switch/leaven_nx/"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
+msgstr "版本 %s。只测试过 3.2.2，3.3 及以后的版本无法读取。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s, the one that is tested"
+msgstr "版本 %s，已测试的版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
+msgstr "从 PC 复制到 /switch/leaven_nx/Lossless.dll。必须是 3.2.2 版。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The shaders are ready"
+msgstr "着色器已就绪"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare the shaders"
+msgstr "准备着色器"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You only need to do it again if you change your Lossless.dll."
+msgstr "只有更换 Lossless.dll 时才需要重做。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u configurations are on the card."
+msgstr "存储卡上已有 %u / %u 个配置。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It takes a few minutes. You can stop and go on later."
+msgstr "需要几分钟。可以停止，以后再继续。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open your game"
+msgstr "打开你的游戏"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "If one was open, close it first."
+msgstr "如果已经打开，请先关闭。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "of %u configurations prepared"
+msgstr "/ %u 个配置已准备"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off or close the app. If you stop, it finishes the configuration it is on first."
+msgstr "不要关闭主机或本应用。如果停止，会先完成当前的配置。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Preparing..."
+msgstr "正在准备..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopping after this configuration"
+msgstr "完成此配置后停止"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It could not finish"
+msgstr "无法完成"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything is ready"
+msgstr "一切就绪"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopped"
+msgstr "已停止"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Now choose a game in Games and turn on Frame Generation. The examples there show the real thing, made by this console."
+msgstr "现在到“游戏”里选一个，打开帧生成。那里的示例是真实效果，由这台主机生成。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on when you want: what is prepared stays."
+msgstr "随时可以继续：已准备的会保留。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There may not be enough memory"
+msgstr "内存可能不够"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You opened the homebrew menu from the album, which gives apps little memory. If it fails, open the menu by holding R while you open any game, and try again."
+msgstr "你是从相册打开 homebrew 菜单的，它给应用的内存很少。如果失败，请按住 R 打开任意游戏来进入菜单，然后再试。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare them again"
+msgstr "重新准备"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare"
+msgstr "准备"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "重新查找"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
+msgstr "来自 github.com/lemasterxar5/leaven_nx，使用主机自己的网络连接"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have"
+msgstr "当前版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Published"
+msgstr "已发布"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not checked yet"
+msgstr "尚未检查"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for a new version..."
+msgstr "正在查找新版本..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Yours is newer"
+msgstr "你的版本更新"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have the newest version"
+msgstr "你已是最新版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The published one is older than what you have: installing it goes back to it."
+msgstr "已发布的版本比你的旧：安装它会退回到该版本。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You can install it again if a file is missing or broken."
+msgstr "如果文件缺失或损坏，可以重新安装。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There is a new version"
+msgstr "有新版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything in it is installed: the plugin, the overlay, this app and SaltyNX. Your games' profiles, your Lossless.dll and the prepared shaders stay as they are."
+msgstr "其中的一切都会安装：插件、悬浮窗、本应用和 SaltyNX。游戏配置、你的 Lossless.dll 和已准备的着色器保持不变。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Downloading..."
+msgstr "正在下载..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installing..."
+msgstr "正在安装..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off."
+msgstr "不要关闭主机。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installed"
+msgstr "已安装"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX changed too: restart the console before you play."
+msgstr "SaltyNX 也更新了：玩游戏前请重启主机。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin. The package has another SaltyNX than yours: yours was kept."
+msgstr "关闭所有打开的游戏，以便加载新插件。安装包里的 SaltyNX 与你的不同：已保留你的。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin."
+msgstr "关闭所有打开的游戏，以便加载新插件。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It did not work"
+msgstr "没有成功"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%.1f of %.1f MB"
+msgstr "%.1f / %.1f MB"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX too"
+msgstr "同时更新 SaltyNX"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off: keep the one you have"
+msgstr "关：保留你现有的"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open the new version"
+msgstr "打开新版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install"
+msgstr "安装"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to it"
+msgstr "退回该版本"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install it again"
+msgstr "重新安装"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Please wait"
+msgstr "请稍候"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Check again"
+msgstr "重新检查"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What is new"
+msgstr "新内容"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It shows here once it is checked"
+msgstr "检查后显示在这里"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The app stays here until it finishes"
+msgstr "完成之前，应用会停留在这里"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Right stick: read on"
+msgstr "右摇杆：继续阅读"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to an older version?"
+msgstr "退回旧版本？"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin, the overlay and this app become those of the published version, which is older than yours."
+msgstr "插件、悬浮窗和本应用会变成已发布的版本，它比你的旧。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back"
+msgstr "退回"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "For this app and for the overlay inside the games"
+msgstr "用于本应用和游戏中的悬浮窗"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Automatic"
+msgstr "自动"
+
+#: apps/prepare/source/app/ui.cpp
+msgid ""
+"Automatic follows the console's language when it is one of these. If it is not, everything is in English.\n"
+"\n"
+"The overlay reads this each time you open it.\n"
+"\n"
+"What is new in each version, and the reports for GitHub, are always in English.\n"
+"\n"
+"If a text reads badly in your language, tell us at github.com/lemasterxar5/leaven_nx."
+msgstr ""
+"“自动”跟随主机语言，如果列表中有的话。否则全部使用英语。\n"
+"\n"
+"悬浮窗每次打开时都会读取此设置。\n"
+"\n"
+"各版本的新内容和提交给 GitHub 的报告始终是英语。\n"
+"\n"
+"如果你的语言中有不通顺的文字，请到 github.com/lemasterxar5/leaven_nx 告诉我们。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The same steps are in the package's README.txt"
+msgstr "安装包的 README.txt 里有同样的步骤"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "Prepare the shaders to see the generated frames here"
+msgstr "准备着色器后，这里会显示生成帧"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the generated frames"
+msgstr "内存不足，无法显示生成帧"
+
+#: apps/prepare/source/console/preview.cpp
+#: apps/prepare/source/console/preview.cpp
+msgid "This cannot be shown here: %s"
+msgstr "无法在此显示：%s"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the example"
+msgstr "内存不足，无法显示示例"
+
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "内存不足。请按住 R 打开任意游戏来进入 homebrew 菜单，然后再试。"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The card could not be written. Look at the space left on it."
+msgstr "无法写入存储卡。请查看剩余空间。"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "leaven_nx cannot read this Lossless.dll (%s). Use version 3.2.2."
+msgstr "leaven_nx 无法读取这个 Lossless.dll（%s）。请使用 3.2.2 版。"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Reading Lossless.dll"
+msgstr "正在读取 Lossless.dll"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "There was not enough memory to start."
+msgstr "内存不足，无法开始。"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Lossless.dll is not in /switch/leaven_nx/ or cannot be read."
+msgstr "Lossless.dll 不在 /switch/leaven_nx/ 或无法读取。"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Performance network, flow 1/%u"
+msgstr "性能网络，光流 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Full network, flow 1/%u"
+msgstr "完整网络，光流 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The shader compiler stopped: %s"
+msgstr "着色器编译器停止：%s"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to use the network."
+msgstr "内存不足，无法使用网络。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub 没有响应。主机连接到互联网了吗？"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub 要求等待：此网络的检查次数过多。请一小时后再试。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub 返回了错误（%s）。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "无法验证安全连接。请查看主机的日期和时间。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The connection failed: %s."
+msgstr "连接失败：%s。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is no published version to install."
+msgstr "没有可安装的已发布版本。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "无法读取 GitHub 的回复。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "内存不足，无法查找。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The download is not the published file. Nothing was changed: try again."
+msgstr "下载的不是已发布的文件。没有任何改动：请再试一次。"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to download it."
+msgstr "内存不足，无法下载。"

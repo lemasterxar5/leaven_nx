@@ -9,6 +9,7 @@
 
 #include "clocks.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/protocol.hpp>
 
 #include <algorithm>
@@ -21,22 +22,25 @@
 namespace leaven_nx::status_panel {
 
 namespace protocol = lsfg::protocol;
+using lsfg::language::english;
+using lsfg::language::said;
+using lsfg::language::tr;
 
 enum class Tone : std::uint8_t { quiet, good, warning };
 
 struct Row {
     const char* label;
-    std::array<char, 40> value{'-', '\0'};
+    std::array<char, 96> value{'-', '\0'};
 };
 
 struct Panel {
     Tone tone{Tone::quiet};
-    std::array<char, 64> state{'\0'};
-    std::array<char, 32> place{'\0'};  // empty: the state has the whole line
+    std::array<char, 160> state{'\0'};
+    std::array<char, 64> place{'\0'};  // empty: the state has the whole line
     // What is on the screen, at what resolution, what the plugin takes for
     // it, and how the console is doing.
-    std::array<Row, 9> rows{{{"Frame rate"}, {"Real + generated"}, {"Game resolution"}, {"Generated frames"},
-        {"Upscaler"}, {"Plugin GPU time"}, {"Plugin memory"}, {"Console GPU"}, {"Console CPU / RAM"}}};
+    std::array<Row, 9> rows{{{english("Frame rate")}, {english("Real + generated")}, {english("Game resolution")}, {english("Generated frames")},
+        {english("Upscaler")}, {english("Plugin GPU time")}, {english("Plugin memory")}, {english("Console GPU")}, {english("Console CPU / RAM")}}};
 };
 
 enum Line : std::size_t { rate, split, game, generated, upscaler, cost, memory, gpu, others };
@@ -73,17 +77,17 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
     } else if (enabled && !generating && !status.message_view().empty()) {
         out.tone = Tone::warning;
         // The long ones are whole in "Troubleshooting".
-        const std::string_view message = status.message_view();
-        if (message.size() <= 36U) {
-            put(out.state, "%.*s", static_cast<int>(message.size()), message.data());
+        const std::string message = said(status.message_view());
+        if (lsfg::language::columns(message) <= 36U) {
+            put(out.state, "%s", message.c_str());
         } else {
-            put(out.state, "%s", "Cannot generate: see Troubleshooting");
+            put(out.state, "%s", tr("Cannot generate: see Troubleshooting"));
         }
     } else {
         const bool on = generating && status.generated_fps_millis != 0;
         out.tone = on ? Tone::good : Tone::quiet;
-        put(out.state, "%s", on ? "Generating" : enabled ? "Starting" : "Frame Generation is off");
-        put(out.place, "%s, %u Hz", (status.flags & protocol::status_docked) != 0 ? "Docked" : "Handheld",
+        put(out.state, "%s", on ? tr("Generating") : enabled ? tr("Starting") : tr("Generation is off"));
+        put(out.place, tr("%s, %u Hz"), (status.flags & protocol::status_docked) != 0 ? tr("Docked") : tr("Handheld"),
             u(status.output_refresh_hz));
     }
 
@@ -99,11 +103,11 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
             cropped ? u(status.render_height) : u(status.swapchain_height));
     }
     if (upscaling) {
-        const std::string filter(protocol::filter_name(status.upscale_filter));
-        put(out.rows[upscaler].value, "%s to %ux%u", filter.c_str(), u(status.swapchain_width),
+        const std::string filter = said(protocol::filter_name(status.upscale_filter));
+        put(out.rows[upscaler].value, tr("%s to %ux%u"), filter.c_str(), u(status.swapchain_width),
             u(status.swapchain_height));
     } else {
-        put(out.rows[upscaler].value, "Off");
+        put(out.rows[upscaler].value, "%s", tr("Off"));
     }
 
     // All the plugin gives the GPU for a real frame: the generation, the
@@ -111,18 +115,18 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
     const std::uint32_t list_us = counter(protocol::diag_gpu_list_avg_us);
     const std::uint32_t cost_us = list_us != 0 ? list_us : status.generation_time_avg_us;
     if ((generating || upscaling) && cost_us != 0) {
-        put(out.rows[cost].value, "%u.%02u ms a frame", u(cost_us / 1000U), u((cost_us % 1000U) / 10U));
+        put(out.rows[cost].value, tr("%u.%02u ms a frame"), u(cost_us / 1000U), u((cost_us % 1000U) / 10U));
     }
     const std::uint32_t taken = counter(protocol::diag_heap_bytes);  // KiB
     const std::uint32_t used = std::min(counter(protocol::diag_memory_used_kib), taken);
     if (taken != 0) {
-        put(out.rows[memory].value, "%u MB (%u in use)", u((taken + 1023U) >> 10U), u((used + 1023U) >> 10U));
+        put(out.rows[memory].value, tr("%u MB (%u in use)"), u((taken + 1023U) >> 10U), u((used + 1023U) >> 10U));
     }
     if (const std::uint32_t mhz = clocks::mhz(1); mhz != 0) {
-        put(out.rows[gpu].value, "%u%% at %u MHz", u(clocks::g_load / 10U), u(mhz));
+        put(out.rows[gpu].value, tr("%u%% at %u MHz"), u(clocks::g_load / 10U), u(mhz));
     }
     if (const std::uint32_t cpu = clocks::mhz(0), ram = clocks::mhz(2); cpu != 0 && ram != 0) {
-        put(out.rows[others].value, "%u / %u MHz", u(cpu), u(ram));
+        put(out.rows[others].value, tr("%u / %u MHz"), u(cpu), u(ram));
     }
 }
 
@@ -148,7 +152,7 @@ inline void draw(const Panel& panel, tsl::gfx::Renderer* const renderer, const s
             renderer->drawRect(left, at + group_gap / 2, right - left, 1, renderer->a(tsl::separatorColor));
             at += group_gap;
         }
-        renderer->drawString(panel.rows[index].label, false, left, at + 17, 16, renderer->a(tsl::sectionTextColor));
+        renderer->drawString(tr(panel.rows[index].label), false, left, at + 17, 16, renderer->a(tsl::sectionTextColor));
         at_right(panel.rows[index].value.data(), at + 17, tsl::infoTextColor);
         at += row_height;
     }

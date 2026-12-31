@@ -6,6 +6,8 @@
 #include "packed.hpp"
 #include "release.hpp"
 
+#include <lsfg/common/language.hpp>
+
 #include <algorithm>
 #include <cstdio>
 #include <optional>
@@ -17,6 +19,9 @@
 
 namespace leaven::app {
 namespace {
+
+using lsfg::language::english;
+using lsfg::language::format;
 
 struct Step {
     std::string target;
@@ -87,13 +92,13 @@ void make_folders(const std::string& root, const std::string& path) {
 Installed install(const std::span<const std::uint8_t> zip, const std::string& root, const bool saltynx_too) {
     const std::optional<std::vector<Packed>> files = read_zip(zip);
     if (!files) {
-        return fail("The package is not whole.");
+        return fail(english("The package is not whole."));
     }
     const auto has = [&files](const std::string& path) {
         return std::any_of(files->begin(), files->end(), [&path](const Packed& file) { return file.path == path; });
     };
     if (!has(places::plugin) || !has(places::overlay) || !has(places::app)) {
-        return fail("This is not a leaven_nx package.");
+        return fail(english("This is not a leaven_nx package."));
     }
 
     Installed out;
@@ -104,7 +109,7 @@ Installed install(const std::span<const std::uint8_t> zip, const std::string& ro
     for (const Packed& file : *files) {
         const Place place = place_of(file.path);
         if (place == Place::refuse) {
-            return fail("The package has a file with a wrong path.");
+            return fail(english("The package has a file with a wrong path."));
         }
         if (place == Place::skip) {
             continue;
@@ -117,7 +122,7 @@ Installed install(const std::span<const std::uint8_t> zip, const std::string& ro
             continue;
         }
         if (!unpack(zip, file, step.bytes)) {
-            return fail("The package is broken: " + file.path);
+            return fail(format(english("The package is broken: %s"), file.path.c_str()));
         }
         if (step.saltynx && step.was_there) {
             if (read_file(root + step.target) == step.bytes) {
@@ -144,7 +149,7 @@ Installed install(const std::span<const std::uint8_t> zip, const std::string& ro
         make_folders(root, step.target);
         if (!write_file(fresh(step), step.bytes) || read_file(fresh(step)) != step.bytes) {
             clean();
-            return fail("The card is full or could not be written. Nothing was changed.");
+            return fail(english("The card is full or could not be written. Nothing was changed."));
         }
     }
     // Then each one takes its place; all go back if one cannot.
@@ -174,7 +179,7 @@ Installed install(const std::span<const std::uint8_t> zip, const std::string& ro
             }
         }
         clean();
-        return fail("A file could not be replaced: " + stuck + ". Everything was left as it was.");
+        return fail(format(english("A file could not be replaced: %s. Everything was left as it was."), stuck.c_str()));
     }
     for (const Step& step : steps) {
         static_cast<void>(std::remove(old(step).c_str()));

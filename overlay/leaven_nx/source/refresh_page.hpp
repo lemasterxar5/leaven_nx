@@ -15,13 +15,20 @@
 
 #include "saltynx_client.hpp"
 
+#include <lsfg/common/language.hpp>
+
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
+#include <vector>
 
 namespace leaven_nx::refresh {
+
+using lsfg::language::format;
+using lsfg::language::tr;
 
 inline constexpr std::uint64_t test_seconds = 10;
 inline constexpr const char* test_flag = "sdmc:/SaltySD/test.flag";
@@ -228,7 +235,7 @@ inline const char* link_name(const std::uint32_t rate) {
     case 0x06:
         return "RBR";
     default:
-        return "unknown";
+        return tr("unknown");
     }
 }
 
@@ -248,8 +255,8 @@ public:
         }
         if (R_FAILED(saltynx::set_allowed(trial, state_.is720p)) || R_FAILED(saltynx::set_refresh(target_))) {
             finish(false);
-            std::snprintf(text_, sizeof(text_), "%u Hz was refused by SaltyNX.\nBack at %u Hz.",
-                static_cast<unsigned>(target_), static_cast<unsigned>(state_.current_hz));
+            tell(format(tr("%u Hz was refused by SaltyNX.\nBack at %u Hz."), static_cast<unsigned>(target_),
+                static_cast<unsigned>(state_.current_hz)));
             return;
         }
         start_ = armGetSystemTick();
@@ -266,7 +273,7 @@ public:
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Docked refresh test");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Docked refresh test"));
         auto* const list = new tsl::elm::List();
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
             renderer->drawString(text_, false, x, y + 24, 20, renderer->a(0xFFFF));
@@ -282,14 +289,13 @@ public:
         const std::uint64_t elapsed = armTicksToNs(armGetSystemTick() - start_) / 1'000'000'000ULL;
         if (elapsed >= test_seconds) {
             finish(false);
-            std::snprintf(text_, sizeof(text_), "Not confirmed: back at %u Hz.\n\n%u Hz stays locked for this\ndisplay.",
-                static_cast<unsigned>(state_.current_hz), static_cast<unsigned>(target_));
+            tell(format(tr("Not confirmed: back at %u Hz.\n\n%u Hz stays locked for this display."),
+                static_cast<unsigned>(state_.current_hz), static_cast<unsigned>(target_)));
             return;
         }
-        std::snprintf(text_, sizeof(text_),
-            "The display is at %u Hz.\n\nIf the picture is fine, press\nZL + ZR together to keep it.\n\n"
-            "Going back in %u s. B goes back now.",
-            static_cast<unsigned>(target_), static_cast<unsigned>(test_seconds - elapsed));
+        tell(format(tr("The display is at %u Hz.\n\nIf the picture is fine, press ZL + ZR together to keep it.\n\n"
+                       "Going back in %u s. B goes back now."),
+            static_cast<unsigned>(target_), static_cast<unsigned>(test_seconds - elapsed)));
     }
 
     bool handleInput(u64 keysDown, u64 keysHeld, const HidTouchState& touch, HidAnalogStickState left,
@@ -303,6 +309,15 @@ public:
     }
 
 private:
+    // As many lines as the page's width needs.
+    void tell(const std::string& text) {
+        text_.clear();
+        for (const std::string& line : lsfg::language::wrap(text, 34.0F,
+                 [](const std::string_view letter) { return static_cast<float>(lsfg::language::columns(letter)); })) {
+            text_.append(line).append("\n");
+        }
+    }
+
     void finish(const bool keep) {
         testing_ = false;
         if (keep) {
@@ -322,7 +337,7 @@ private:
     std::uint32_t target_;
     std::uint64_t start_{};
     bool testing_{};
-    char text_[256]{};
+    std::string text_;
 };
 
 inline void abort_test() {
@@ -361,48 +376,50 @@ class RefreshGui : public tsl::Gui {
 public:
     explicit RefreshGui(const bool game_running) : game_running_(game_running), state_(read_state()) {
         if (is_oled()) {
-            sys_dock_ = sys_dock_installed() ? "sys-dock: installed" : "sys-dock: not installed (needed on OLED)";
+            sys_dock_ = sys_dock_installed() ? tr("sys-dock: installed") : tr("sys-dock: not installed (needed on OLED)");
         }
     }
 
     tsl::elm::Element* createUI() override {
-        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", "Docked refresh");
+        auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Docked refresh"));
         auto* const list = new tsl::elm::List();
 
-        char line[2][96]{};
-        std::snprintf(line[0], sizeof(line[0]), "Now %u Hz at %dp. Display reports %u Hz, %s.",
-            static_cast<unsigned>(state_.current_hz), static_cast<int>(state_.height),
-            static_cast<unsigned>(state_.edid_hz), link_name(state_.link_rate));
-        std::snprintf(line[1], sizeof(line[1]), "%s", sys_dock_.c_str());
-        header_[0] = line[0];
-        header_[1] = line[1];
+        header_ = lsfg::language::wrap(format(tr("Now %u Hz at %dp. Display reports %u Hz, %s."), static_cast<unsigned>(state_.current_hz),
+            static_cast<int>(state_.height), static_cast<unsigned>(state_.edid_hz), link_name(state_.link_rate)), 40.0F,
+            [](const std::string_view letter) { return static_cast<float>(lsfg::language::columns(letter)); });
+        if (!sys_dock_.empty()) {
+            header_.push_back(sys_dock_);
+        }
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32, s32) {
-            renderer->drawString(header_[0], false, x, y + 20, 16, renderer->a(0xFFFF));
-            renderer->drawString(header_[1], false, x, y + 42, 16, renderer->a(0xFFFF));
-        }), 60);
+            s32 at = y + 20;
+            for (const std::string& line : header_) {
+                renderer->drawString(line, false, x, at, 16, renderer->a(0xFFFF));
+                at += 21;
+            }
+        }), static_cast<u16>(18U + 21U * header_.size()));
 
         if (!state_.salty) {
-            list->addItem(new tsl::elm::ListItem("SaltyNX is not running"));
+            list->addItem(new tsl::elm::ListItem(tr("SaltyNX is not running")));
             frame->setContent(list);
             return frame;
         }
         if (!state_.docked) {
-            list->addItem(new tsl::elm::ListItem("Only in the dock"));
+            list->addItem(new tsl::elm::ListItem(tr("Only in the dock")));
             frame->setContent(list);
             return frame;
         }
         if (state_.height != 720 && state_.height != 1080) {
-            list->addItem(new tsl::elm::ListItem("Only at 720p or 1080p"));
+            list->addItem(new tsl::elm::ListItem(tr("Only at 720p or 1080p")));
             frame->setContent(list);
             return frame;
         }
 
-        list->addItem(new tsl::elm::CategoryHeader("Unlocked: set now"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Unlocked: set now")));
         for (const std::uint8_t hz : saltynx::refresh_values) {
             if (hz < 50 || (state_.allowed & saltynx::refresh_bit(hz)) == 0) {
                 continue;
             }
-            auto* const item = new tsl::elm::ListItem(std::to_string(hz) + " Hz", hz == state_.current_hz ? "now" : "");
+            auto* const item = new tsl::elm::ListItem(format(tr("%u Hz"), static_cast<unsigned>(hz)), hz == state_.current_hz ? tr("now") : "");
             item->setClickListener([this, hz, item](const u64 keys) {
                 if ((keys & HidNpadButton_A) == 0) {
                     return false;
@@ -411,21 +428,21 @@ public:
                 if (done) {
                     state_.current_hz = hz;
                 }
-                item->setValue(done ? "set" : "refused");
+                item->setValue(done ? tr("set") : tr("refused"));
                 return true;
             });
             list->addItem(item);
         }
 
-        list->addItem(new tsl::elm::CategoryHeader("Unlock: 10 s to confirm"));
+        list->addItem(new tsl::elm::CategoryHeader(tr("Unlock: 10 s to confirm")));
         if (game_running_) {
-            list->addItem(new tsl::elm::ListItem("Close the game to unlock more"));
+            list->addItem(new tsl::elm::ListItem(tr("Close the game to unlock more")));
         } else {
             for (const std::uint8_t hz : saltynx::refresh_values) {
                 if (hz <= 60 || (state_.allowed & saltynx::refresh_bit(hz)) != 0) {
                     continue;
                 }
-                auto* const item = new tsl::elm::ListItem("Try " + std::to_string(hz) + " Hz");
+                auto* const item = new tsl::elm::ListItem(format(tr("Try %u Hz"), static_cast<unsigned>(hz)));
                 item->setClickListener([this, hz](const u64 keys) {
                     if ((keys & HidNpadButton_A) == 0) {
                         return false;
@@ -437,8 +454,8 @@ public:
             }
         }
 
-        list->addItem(new tsl::elm::CategoryHeader("Reset"));
-        auto* const reset = new tsl::elm::ListItem("Lock this display to 50 and 60 Hz");
+        list->addItem(new tsl::elm::CategoryHeader(tr("Reset")));
+        auto* const reset = new tsl::elm::ListItem(tr("Lock this display to 50 and 60 Hz"));
         reset->setClickListener([this, reset](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
                 return false;
@@ -446,7 +463,7 @@ public:
             const bool done = R_SUCCEEDED(saltynx::set_refresh(60))
                 && R_SUCCEEDED(saltynx::set_allowed(saltynx::default_mask, state_.is720p))
                 && (!state_.display_known || write_mask(state_.crc, state_.is720p, saltynx::default_mask));
-            reset->setValue(done ? "done" : "failed");
+            reset->setValue(done ? tr("done") : tr("failed"));
             return true;
         });
         list->addItem(reset);
@@ -459,7 +476,7 @@ private:
     bool game_running_;
     State state_;
     std::string sys_dock_;
-    std::string header_[2];
+    std::vector<std::string> header_;
 };
 
 // After RefreshGui: back to a page that reads the display's settings again.
@@ -467,8 +484,7 @@ inline bool TestGui::handleInput(const u64 keysDown, const u64 keysHeld, const H
     HidAnalogStickState) {
     if (testing_ && (keysHeld & HidNpadButton_ZL) != 0 && (keysHeld & HidNpadButton_ZR) != 0) {
         finish(true);
-        std::snprintf(text_, sizeof(text_), "%u Hz kept and allowed for this\ndisplay.\n\nB goes back.",
-            static_cast<unsigned>(target_));
+        tell(format(tr("%u Hz kept and allowed for this display.\n\nB goes back."), static_cast<unsigned>(target_)));
         return true;
     }
     if ((keysDown & HidNpadButton_B) != 0) {

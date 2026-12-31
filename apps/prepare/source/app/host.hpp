@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace leaven::app {
@@ -113,6 +114,12 @@ public:
 
     [[nodiscard]] virtual const char* version() const = 0;
     [[nodiscard]] virtual bool docked() const = 0;
+
+    // The language chosen, by its code; empty: the console's.
+    [[nodiscard]] virtual std::string language() const = 0;
+    // Shows everything in it from now on, the overlay too; false when it
+    // could not be kept.
+    [[nodiscard]] virtual bool speak(std::string_view code) = 0;
 
     [[nodiscard]] virtual const Health& health() const = 0;
     virtual void look_again() = 0;  // health and games

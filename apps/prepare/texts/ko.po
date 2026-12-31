@@ -1,0 +1,1386 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: apps/prepare/source/app/help.cpp
+msgid "First steps"
+msgstr "시작하기"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. Copy your Lossless.dll to /switch/leaven_nx/ and prepare the shaders here. You do this once.\n"
+"\n"
+"2. In Games, choose one and turn on Frame Generation.\n"
+"\n"
+"3. Open the game. If it was open, close it first: it reads its settings when it starts.\n"
+"\n"
+"While you play, the overlay (Ultrahand or Tesla, leaven_nx) changes the same settings and shows how it is going."
+msgstr ""
+"1. 가지고 있는 Lossless.dll을 /switch/leaven_nx/에 복사하고 여기에서 셰이더를 준비하세요. 한 번만 하면 됩니다.\n"
+"\n"
+"2. 게임에서 하나를 고르고 프레임 생성을 켜세요.\n"
+"\n"
+"3. 게임을 실행하세요. 이미 열려 있었다면 먼저 닫으세요. 설정은 시작할 때 읽습니다.\n"
+"\n"
+"게임 중에는 오버레이(Ultrahand 또는 Tesla, leaven_nx)에서 같은 설정을 바꾸고 상태를 볼 수 있습니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid "It does not generate frames"
+msgstr "프레임이 생성되지 않음"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open the overlay inside the game and read the first line of its panel.\n"
+"\n"
+"The plugin is not in this game: 32-bit games cannot load it. Otherwise check that SaltyNX is running.\n"
+"\n"
+"Restart the game to start generating: close it and open it again.\n"
+"\n"
+"Not enough memory: raise Memory for the generator a little at a time, here or in the overlay.\n"
+"\n"
+"Starting, and it never ends: the game probably does not draw with NVN, and it is not supported."
+msgstr ""
+"게임 안에서 오버레이를 열고 패널의 첫 줄을 읽으세요.\n"
+"\n"
+"이 게임에 플러그인이 없음: 32비트 게임은 불러올 수 없습니다. 아니라면 SaltyNX가 실행 중인지 확인하세요.\n"
+"\n"
+"생성하려면 게임을 다시 시작: 닫았다가 다시 여세요.\n"
+"\n"
+"메모리 부족: 여기나 오버레이에서 생성기 메모리를 조금씩 올리세요.\n"
+"\n"
+"시작 중이 끝나지 않음: NVN으로 그리지 않는 게임일 가능성이 크며, 지원되지 않습니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid "A game closes or does not start"
+msgstr "게임이 꺼지거나 시작되지 않음"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
+"\n"
+"2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
+"\n"
+"3. If it goes on, choose Back to defaults in its Main page. The game starts with everything off.\n"
+"\n"
+"4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
+msgstr ""
+"1. 시작할 때 꺼지면 메모리 페이지에서 이 게임용 예약을 낮추세요.\n"
+"\n"
+"2. 게임 중에 꺼지면 생성기 메모리를 자동으로 두고 높이를 낮추세요.\n"
+"\n"
+"3. 계속되면 기본 페이지에서 초기화를 고르세요. 모두 꺼진 상태로 시작합니다.\n"
+"\n"
+"4. 그래도 꺼지면 이 앱의 첫 페이지에서 플러그인을 끄고 다시 해 보세요. 그래도 꺼진다면 원인은 leaven_nx가 아닙니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid "The picture looks wrong"
+msgstr "화면이 이상함"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Turn off Light form, in Image, and then the Upscaler. Change one thing at a time to know which one it was.\n"
+"\n"
+"While you play, the overlay's Emergency bypass, in Advanced, Troubleshooting, turns everything off at once."
+msgstr ""
+"이미지에서 가벼운 방식을 끄고, 그다음 업스케일러를 끄세요. 어느 것이 원인인지 알 수 있도록 한 번에 하나만 바꾸세요.\n"
+"\n"
+"게임 중에는 오버레이의 고급, 문제 해결에 있는 모두 끄기로 한 번에 끌 수 있습니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid "It is not smooth"
+msgstr "부드럽지 않음"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Lower the height: 512, 480, 360. It is what costs the most.\n"
+"\n"
+"On a 60 Hz screen, which handheld always is, there is room for 30 real and 30 generated frames: it helps games that run at 30 fps or less. A 60 fps game needs the dock at 120 Hz, which the overlay turns on with no game open: Advanced, Docked refresh."
+msgstr ""
+"높이를 낮추세요: 512, 480, 360. 가장 부담이 큰 항목입니다.\n"
+"\n"
+"60 Hz 화면(휴대 모드는 항상 그렇습니다)에는 실제 프레임 30개와 생성 프레임 30개가 들어갑니다. 30 fps 이하 게임에 도움이 됩니다. 60 fps 게임에는 독의 120 Hz가 필요하며, 게임을 열지 않은 상태에서 오버레이의 고급, 독 주사율에서 켭니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
+"\n"
+"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+msgstr ""
+"Steam에서 판매하는 PC 프로그램 Lossless Scaling의 일부입니다. leaven_nx에는 들어 있지 않으니 가지고 있는 파일을 쓰세요.\n"
+"\n"
+"3.2.2 버전만 확인했습니다. 3.3 이상에는 leaven_nx가 읽을 수 있는 형태의 셰이더가 없습니다. PC에서 파일을 오른쪽 클릭하고 속성, 자세히를 보면 버전이 나옵니다."
+
+#: apps/prepare/source/app/help.cpp
+msgid "Report a problem"
+msgstr "문제 알리기"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you had changed.\n"
+"\n"
+"Attach the newest file in /atmosphere/crash_reports/ after a crash, the file made by the overlay's Save a dump now, and /SaltySD/leaven_nx.log."
+msgstr ""
+"github.com/lemasterxar5/leaven_nx에 issue를 열고 게임과 버전, 독인지 휴대 모드인지, 무엇을 바꿨는지 적어 주세요.\n"
+"\n"
+"꺼졌다면 /atmosphere/crash_reports/의 최신 파일, 오버레이의 덤프 저장으로 만든 파일, /SaltySD/leaven_nx.log를 첨부하세요."
+
+#: apps/prepare/source/app/help.cpp
+msgid "Credits"
+msgstr "만든 사람들"
+
+#: apps/prepare/source/app/help.cpp
+msgid ""
+"leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and FPSLocker by masagrator, deko3d by fincs and libultrahand by ppkantorski.\n"
+"\n"
+"Lossless Scaling belongs to its authors. The street in the examples was made for this app."
+msgstr ""
+"leaven_nx는 자유 소프트웨어입니다(GPL-3.0 이상). PalindromicBreadLoaf의 lsfg-nx, ChanseyIsTheBest의 renut, NaGaa95의 Cemu-nx, eugeniosegala의 MAKO, AMD의 FidelityFX Super Resolution, masagrator의 SaltyNX와 FPSLocker, fincs의 deko3d, ppkantorski의 libultrahand를 바탕으로 합니다.\n"
+"\n"
+"Lossless Scaling은 해당 제작자의 것입니다. 예시의 거리는 이 앱을 위해 만들었습니다."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is not whole."
+msgstr "패키지가 온전하지 않습니다."
+
+#: apps/prepare/source/app/install.cpp
+msgid "This is not a leaven_nx package."
+msgstr "leaven_nx 패키지가 아닙니다."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package has a file with a wrong path."
+msgstr "패키지에 경로가 잘못된 파일이 있습니다."
+
+#: apps/prepare/source/app/install.cpp
+msgid "The package is broken: %s"
+msgstr "패키지가 손상되었습니다: %s"
+
+#: apps/prepare/source/app/install.cpp
+msgid "The card is full or could not be written. Nothing was changed."
+msgstr "SD 카드가 가득 찼거나 쓸 수 없습니다. 바뀐 것은 없습니다."
+
+#: apps/prepare/source/app/install.cpp
+msgid "A file could not be replaced: %s. Everything was left as it was."
+msgstr "파일을 바꿀 수 없습니다: %s. 모두 원래대로 두었습니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Off"
+msgstr "끔"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On"
+msgstr "켬"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Main"
+msgstr "기본"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation"
+msgstr "프레임 생성"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Puts a new frame between every two of the game, so 30 fps look like 60. The game does not run faster: it looks smoother, and what you press takes a little longer to show. A game that already runs at 60 needs a TV at 120 Hz."
+msgstr "게임의 두 프레임 사이마다 새 프레임을 넣어 30 fps가 60처럼 보이게 합니다. 게임이 빨라지는 것은 아닙니다. 더 부드럽게 보이고, 누른 것이 조금 늦게 나타납니다. 이미 60으로 도는 게임에는 120 Hz TV가 필요합니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Much smoother"
+msgstr "훨씬 부드러움"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses GPU"
+msgstr "GPU 사용"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A little more delay"
+msgstr "지연 약간 증가"
+
+#: apps/prepare/source/app/options.cpp
+msgid "On from the game's next start, which takes 5 to 8 seconds longer."
+msgstr "다음 게임 시작부터 켜지며, 시작이 5~8초 더 걸립니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: the game runs as if leaven_nx was not there."
+msgstr "끔: leaven_nx가 없는 것처럼 게임이 실행됩니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Docked height"
+msgstr "독 모드 높이"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How many lines the generated frames have on the TV. More lines keep more detail in them and cost more GPU and memory. The game's own frames never change. If the game stutters with Frame Generation on, lower this first."
+msgstr "TV에서 생성 프레임의 줄 수입니다. 많을수록 세부가 더 남고 GPU와 메모리를 더 씁니다. 게임 자체의 프레임은 바뀌지 않습니다. 프레임 생성을 켰을 때 끊기면 이것부터 낮추세요."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Sharper"
+msgstr "더 선명함"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More GPU"
+msgstr "GPU 증가"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More memory"
+msgstr "메모리 증가"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u lines"
+msgstr "%u줄"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Handheld height"
+msgstr "휴대 모드 높이"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for the console's own screen, which has 720 lines. In handheld mode the GPU runs slower, so the usual value is lower; on a screen this small it is hard to tell."
+msgstr "720줄인 본체 화면을 위한 같은 설정입니다. 휴대 모드에서는 GPU가 느려서 보통 더 낮은 값을 씁니다. 이렇게 작은 화면에서는 거의 티가 나지 않습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "More battery"
+msgstr "배터리 더 사용"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Upscaler"
+msgstr "업스케일러"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mode"
+msgstr "모드"
+
+#: apps/prepare/source/app/options.cpp
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "화면보다 적은 픽셀로 그리는 게임을 위한 것입니다. 그림을 늘리는 대신 가장자리를 다시 만듭니다. 프레임 생성을 켜든 끄든 쓸 수 있습니다. 자동은 게임 그림이 화면보다 작을 때만 씁니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Auto"
+msgstr "자동"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Always"
+msgstr "항상"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what it would do."
+msgstr "이 게임에서는 꺼져 있습니다. 예시는 켰을 때의 모습입니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Filter"
+msgstr "필터"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes about 60 % longer. Bilinear is a plain stretch, the cheapest of the three."
+msgstr "그림을 다시 만드는 방법입니다. Mako는 부담 대비 결과가 가장 좋습니다. FSR 1은 AMD의 것으로 조금 더 선명하고 약 60% 더 걸립니다. 이중 선형은 단순히 늘리며 셋 중 가장 가볍습니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Bilinear"
+msgstr "이중 선형"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Sharpness"
+msgstr "선명도"
+
+#: apps/prepare/source/app/options.cpp
+msgid "How much the edges stand out. Too much draws a halo around them and brings out noise. It costs nothing, so choose what looks best to you."
+msgstr "가장자리가 두드러지는 정도입니다. 너무 높으면 주위에 테두리가 생기고 노이즈가 드러납니다. 부담이 없으니 보기 좋은 값으로 고르세요."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooth edges"
+msgstr "가장자리 다듬기"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Straightens the staircase on slanted edges before upscaling. For games that draw without antialiasing; in one that already smooths its edges it only takes GPU time. With Mako and FSR 1."
+msgstr "확대하기 전에 비스듬한 가장자리의 계단을 폅니다. 안티에일리어싱이 없는 게임용입니다. 이미 다듬는 게임에서는 GPU 시간만 씁니다. Mako와 FSR 1에서 됩니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer jagged edges"
+msgstr "계단 현상 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "It does nothing with the Bilinear filter."
+msgstr "이중 선형 필터에서는 효과가 없습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Skip flat areas"
+msgstr "평평한 곳 건너뛰기"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Uses a plain filter where there is nearly no detail, such as a clear sky, to save GPU time. The higher it is, the more it skips, and faint textures start to look soft."
+msgstr "맑은 하늘처럼 세부가 거의 없는 곳에 단순한 필터를 써서 GPU 시간을 아낍니다. 높을수록 더 많이 건너뛰고, 옅은 무늬가 흐려지기 시작합니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less GPU"
+msgstr "GPU 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Softer textures"
+msgstr "무늬가 흐려짐"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako with numbers of half the size, which this GPU works out faster, where the package brings that form. Leave it on. Smooth edges always uses full size numbers."
+msgstr "절반 크기의 숫자로 Mako를 계산합니다. 패키지에 그 형태가 있으면 이 GPU에서 더 빠릅니다. 켜 두세요. 가장자리 다듬기는 항상 전체 크기 숫자를 씁니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Image"
+msgstr "이미지"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Light form"
+msgstr "가벼운 방식"
+
+#: apps/prepare/source/app/options.cpp
+msgid "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off."
+msgstr "생성 프레임을 더 짧은 과정으로 만듭니다. GPU 시간이 약 절반이고 메모리도 4 MB 덜 씁니다. 그림이 전체 방식과 같지는 않지만, 시험에서는 실제 프레임에 똑같이 가까웠습니다. 움직이는 것이 이상하면 꺼 보세요."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Half the GPU time"
+msgstr "GPU 시간 절반"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less memory"
+msgstr "메모리 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Preset"
+msgstr "프리셋"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, which costs about twice the GPU time and rarely looks better."
+msgstr "움직임을 따라가는 네트워크입니다. 성능은 가벼운 것입니다. 균형과 신중은 전체 네트워크를 쓰며, GPU 시간이 약 두 배이고 더 좋아 보이는 일은 드뭅니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Performance"
+msgstr "성능"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Balanced"
+msgstr "균형"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Conservative"
+msgstr "신중"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Flow scale"
+msgstr "흐름 배율"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The size at which movement is looked for. 1/4 is the fastest and follows fast movement best. 1/1 looks at every detail and can cost more than twice as much."
+msgstr "움직임을 찾는 크기입니다. 1/4이 가장 빠르고 빠른 움직임을 가장 잘 따라갑니다. 1/1은 모든 세부를 보며 두 배 넘게 들 수 있습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Scale generated frame once"
+msgstr "한 번만 확대"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
+msgstr "생성 프레임을 두 단계가 아니라 한 단계로 화면에 맞춥니다. 높이가 화면보다 낮을 때 GPU 시간과 메모리를 아낍니다. 필터가 달라 픽셀 하나까지 같지는 않습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Pacing"
+msgstr "속도감"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steady pace"
+msgstr "일정한 간격"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Keeps every frame on screen for the same time, even when the game's speed goes up and down a little. Off, each one is shown as soon as it is ready."
+msgstr "게임 속도가 조금 오르내려도 모든 프레임을 같은 시간 동안 보여 줍니다. 끄면 준비되는 대로 바로 보여 줍니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smoother"
+msgstr "더 부드러움"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Low latency under 30 fps"
+msgstr "30 fps 미만에서 지연 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "When the game runs below 30 fps, it waits for its last frame to be on screen before preparing the next one. What you press shows sooner and the pace is steadier."
+msgstr "게임이 30 fps 아래로 돌 때, 마지막 프레임이 화면에 나온 뒤에 다음 프레임을 준비합니다. 누른 것이 더 빨리 보이고 간격이 안정됩니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Less delay"
+msgstr "지연 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Steadier"
+msgstr "더 안정적"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Max generation time"
+msgstr "최대 생성 시간"
+
+#: apps/prepare/source/app/options.cpp
+msgid "If making a frame takes longer than this, that frame is left out and only the game's is shown. Useful in scenes where the GPU cannot keep up. Off: every generated frame is shown."
+msgstr "프레임을 만드는 데 이보다 오래 걸리면 빼고 게임의 프레임만 보여 줍니다. GPU가 따라가지 못하는 장면에 좋습니다. 끔: 생성 프레임을 모두 보여 줍니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "%u ms"
+msgstr "%u ms"
+
+#: apps/prepare/source/app/options.cpp
+msgid "One frame at a time"
+msgstr "한 번에 한 프레임"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game waits for each generated frame before it goes on. There is less delay and the pace is steadier, but the GPU needs time to spare or the game loses fps."
+msgstr "게임이 생성 프레임을 하나씩 기다린 뒤 진행합니다. 지연이 줄고 간격이 안정되지만, GPU에 여유가 없으면 fps가 떨어집니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Needs spare GPU"
+msgstr "GPU 여유 필요"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for two frames"
+msgstr "두 프레임 공간"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Room for a second frame, taken from the game's own memory, so the game does not stop while one is generated. For games that lose fps although the GPU is not busy. One frame at a time wins over it."
+msgstr "두 번째 프레임의 자리를 게임 메모리에서 가져와, 생성하는 동안 게임이 멈추지 않게 합니다. GPU가 바쁘지 않은데 fps가 떨어지는 게임용입니다. 한 번에 한 프레임이 우선합니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "More fps"
+msgstr "fps 증가"
+
+#: apps/prepare/source/app/options.cpp
+msgid "More delay"
+msgstr "지연 증가"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Start next frame early"
+msgstr "다음 프레임 일찍 시작"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Lets the game prepare its next frame while the last one is generated. Only for the few games that share their own screen memory, such as Super Mario Odyssey. In the others it does nothing."
+msgstr "마지막 프레임을 생성하는 동안 게임이 다음 프레임을 준비하게 합니다. Super Mario Odyssey처럼 화면 메모리를 공유하는 몇몇 게임에만 해당합니다. 다른 게임에서는 효과가 없습니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Some games only"
+msgstr "일부 게임만"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Generate at once"
+msgstr "바로 생성"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Starts to generate as soon as the game's frame is drawn. It helps a few games that wait with the GPU free. If the picture breaks or the game closes, turn it off."
+msgstr "게임이 프레임을 그리자마자 생성을 시작합니다. GPU가 비어 있는데 기다리는 몇몇 게임에 도움이 됩니다. 화면이 깨지거나 게임이 꺼지면 끄세요."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less waiting"
+msgstr "대기 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory"
+msgstr "메모리"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory for the generator"
+msgstr "생성기 메모리"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The most memory the generator may take while you play. Auto takes what the height needs. If the overlay says Not enough memory, go up a little at a time: too much can close the game."
+msgstr "게임하는 동안 생성기가 쓸 수 있는 최대 메모리입니다. 자동은 높이에 필요한 만큼 씁니다. 오버레이에 메모리 부족이 나오면 조금씩 올리세요. 너무 많으면 게임이 꺼질 수 있습니다."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "%u MB"
+msgstr "%u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Set aside for this game"
+msgstr "이 게임용 예약"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Memory kept for the plugin before the game starts, for games that have none to spare. The overlay says how much is missing. The game gets that much less: if it no longer starts, lower this here."
+msgstr "여유가 없는 게임을 위해 시작 전에 플러그인용으로 남겨 두는 메모리입니다. 얼마가 모자란지는 오버레이에 나옵니다. 게임은 그만큼 덜 쓰게 됩니다. 시작되지 않으면 여기서 낮추세요."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Frame Generation can run"
+msgstr "프레임 생성 가능"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game has less"
+msgstr "게임 메모리 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "up to %u MB"
+msgstr "최대 %u MB"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Take it from the running game"
+msgstr "실행 중인 게임에서 가져오기"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes that memory once the game is running, not before it starts. For games that do not start with less, such as Tears of the Kingdom. Not every game allows it."
+msgstr "시작 전이 아니라 게임이 실행된 뒤에 메모리를 가져옵니다. Tears of the Kingdom처럼 메모리가 줄면 시작되지 않는 게임용입니다. 모든 게임이 허용하지는 않습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "The game starts"
+msgstr "게임이 시작됨"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Speed"
+msgstr "속도"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Recorded lists"
+msgstr "기록된 목록"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Writes the GPU's orders once and repeats them in every frame. It saves a little CPU. The picture is the same."
+msgstr "GPU 명령을 한 번 쓰고 프레임마다 반복합니다. CPU를 조금 아낍니다. 그림은 같습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less CPU"
+msgstr "CPU 감소"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Waves"
+msgstr "웨이브"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
+msgstr "생성 단계를 다시 배열해 그 사이에 GPU가 멈추는 횟수를 절반으로 줄입니다. 그림은 같습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "2D blit copies"
+msgstr "2D 복사"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Copies pictures with the GPU's 2D engine, which is faster. The picture is the same."
+msgstr "더 빠른 GPU의 2D 엔진으로 그림을 복사합니다. 그림은 같습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Direct output"
+msgstr "직접 출력"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The last step writes the generated frame straight to its place, with no copy after it. It is checked in each game and used only if the picture is the same."
+msgstr "마지막 단계가 생성 프레임을 제자리에 바로 써서 복사가 없습니다. 게임마다 확인하고 그림이 같을 때만 씁니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Base-level samplers"
+msgstr "기본 수준으로 읽기"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Reads pictures at one level of detail only. The picture is the same and the difference is small: leave it off unless you want to try."
+msgstr "한 가지 세부 수준으로만 그림을 읽습니다. 그림은 같고 차이도 작습니다. 시험해 볼 것이 아니면 꺼 두세요."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, RGBA games"
+msgstr "Mako 직접, RGBA 게임"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako writes the game's frame straight to its place, with no copy after it. For games whose screen is in RGBA order. The picture is the same."
+msgstr "Mako가 게임 프레임을 제자리에 바로 써서 복사가 없습니다. 화면이 RGBA 순서인 게임용입니다. 그림은 같습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Mako direct, BGRA games"
+msgstr "Mako 직접, BGRA 게임"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The same for games whose screen is in BGRA order."
+msgstr "화면이 BGRA 순서인 게임용의 같은 설정입니다."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This could not be saved to the card"
+msgstr "SD 카드에 저장할 수 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Cancel"
+msgstr "취소"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 생성"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "Switch 게임을 더 부드럽고 선명하게"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is missing: open Update to install it"
+msgstr "SaltyNX가 없습니다: 업데이트에서 설치하세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is missing: open Update to install it"
+msgstr "플러그인이 없습니다: 업데이트에서 설치하세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: copy your Lossless.dll to /switch/leaven_nx/"
+msgstr "다음: Lossless.dll을 /switch/leaven_nx/에 복사"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Next: prepare the shaders, just once"
+msgstr "다음: 셰이더 준비, 한 번만"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX is not running: restart the console"
+msgstr "SaltyNX가 실행되지 않음: 본체를 다시 시작하세요"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for your games..."
+msgstr "게임을 찾는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found"
+msgstr "게임이 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, none with Frame Generation on yet"
+msgstr "게임 %u개, 프레임 생성은 아직 없음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u games, %u with Frame Generation on"
+msgstr "게임 %u개, 프레임 생성 켬 %u개"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Ready"
+msgstr "준비됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u prepared"
+msgstr "%u / %u 준비됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your Lossless.dll is here: ready to prepare"
+msgstr "Lossless.dll이 있습니다: 준비할 수 있음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Your own Lossless.dll is needed"
+msgstr "본인의 Lossless.dll이 필요합니다"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Games"
+msgstr "게임"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare LSFG shaders"
+msgstr "LSFG 셰이더 준비"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Update"
+msgstr "업데이트"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s"
+msgstr "버전 %s"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Plugin"
+msgstr "플러그인"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not on the card"
+msgstr "SD 카드에 없음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, as you chose in each game"
+msgstr "켬, 게임마다 고른 대로"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off in every game"
+msgstr "모든 게임에서 끔"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Language"
+msgstr "언어"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Help"
+msgstr "도움말"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What to do when something goes wrong"
+msgstr "문제가 생겼을 때 할 일"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Overlay"
+msgstr "오버레이"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Shaders"
+msgstr "셰이더"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Live: a 30 fps game on the left, the same with Frame Generation on the right"
+msgstr "실시간: 왼쪽은 30 fps 게임, 오른쪽은 프레임 생성을 켠 같은 게임"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "A game at 30 fps"
+msgstr "30 fps 게임"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "On or off"
+msgstr "켜기/끄기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open"
+msgstr "열기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Exit"
+msgstr "종료"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is on: games load it when they start"
+msgstr "플러그인을 켰습니다: 게임이 시작할 때 불러옵니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin is off in every game from its next start"
+msgstr "다음 시작부터 모든 게임에서 플러그인이 꺼집니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin's file could not be renamed"
+msgstr "플러그인 파일 이름을 바꿀 수 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose one to turn Frame Generation on and adjust it"
+msgstr "게임을 골라 프레임 생성을 켜고 조정하세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "전체  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On  %u"
+msgstr "켬  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open now"
+msgstr "실행 중"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "On, with upscaler"
+msgstr "켬, 업스케일러 포함"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaler on"
+msgstr "업스케일러 켬"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No game has Frame Generation on yet"
+msgstr "아직 프레임 생성을 켠 게임이 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "No games found on this console"
+msgstr "이 본체에서 게임을 찾지 못했습니다"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "선택"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "뒤로"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Reading names and icons..."
+msgstr "이름과 아이콘을 읽는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading the example..."
+msgstr "예시를 불러오는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This option does not change the picture"
+msgstr "이 설정은 그림을 바꾸지 않습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Upscaled"
+msgstr "업스케일"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stretched"
+msgstr "늘림"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Really drawn"
+msgstr "실제로 그림"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Generated"
+msgstr "생성됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "With your settings"
+msgstr "내 설정"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "불러오는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Default: %s"
+msgstr "기본값: %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
+msgstr "이 게임은 실행 중입니다. 변경은 다음에 열 때 적용됩니다. 오버레이에서는 바로 바뀝니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Changes are saved by themselves and start with the game"
+msgstr "변경은 자동으로 저장되고 게임을 시작할 때 적용됩니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "이 게임의 프로필을 읽을 수 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
+msgstr "/SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini에 잘못된 것이 있습니다. PC에서 고치거나, 지우고 기본값으로 다시 시작하세요."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults"
+msgstr "초기화"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete this game's profile?"
+msgstr "이 게임의 프로필을 지울까요?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The game starts with everything off, as if you had never changed anything."
+msgstr "아무것도 바꾸지 않은 것처럼 모두 꺼진 상태로 시작합니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Delete"
+msgstr "지우기"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "The profile could not be deleted"
+msgstr "프로필을 지울 수 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
+msgstr "%s: %ux%u에서 %ux%u, 여기서 GPU %.1f ms"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "TV"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "휴대"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: generated at %ux%u, %.1f ms of GPU here"
+msgstr "%s: %ux%u로 생성, 여기서 GPU %.1f ms"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Whole"
+msgstr "전체"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 1x"
+msgstr "확대 1x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 2x"
+msgstr "확대 2x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom 4x"
+msgstr "확대 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
+msgstr "이 게임의 프로필을 지웁니다. 아무것도 바꾸지 않은 것처럼 모두 꺼진 상태로 시작합니다. 게임이 꺼지거나 시작되지 않을 때 가장 먼저 해 볼 일입니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Saving..."
+msgstr "저장 중..."
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Page"
+msgstr "페이지"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Default"
+msgstr "기본값"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Change"
+msgstr "변경"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on"
+msgstr "계속"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Stop"
+msgstr "멈춤"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Zoom"
+msgstr "확대"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Back to defaults?"
+msgstr "초기화할까요?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "This deletes what you chose for %s. The game starts with everything off."
+msgstr "%s에 고른 설정을 지웁니다. 게임이 모두 꺼진 상태로 시작합니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Needed once. Games read them when they start"
+msgstr "한 번만 필요합니다. 게임이 시작할 때 읽습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Frame Generation works with the shaders of Lossless Scaling, a PC program you buy on Steam. leaven_nx does not include them: it makes them here from your own copy of Lossless.dll."
+msgstr "프레임 생성은 Steam에서 구입하는 PC 프로그램 Lossless Scaling의 셰이더로 작동합니다. leaven_nx에는 들어 있지 않으며, 가지고 있는 Lossless.dll로 여기에서 만듭니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Lossless.dll is on the card"
+msgstr "Lossless.dll이 SD 카드에 있음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Copy your Lossless.dll"
+msgstr "Lossless.dll 복사"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "In /switch/leaven_nx/"
+msgstr "/switch/leaven_nx/에 있음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
+msgstr "버전 %s. 3.2.2만 확인했으며, 3.3 이상은 읽을 수 없습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s, the one that is tested"
+msgstr "버전 %s, 확인된 버전"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
+msgstr "PC에서 /switch/leaven_nx/Lossless.dll로. 3.2.2 버전이어야 합니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The shaders are ready"
+msgstr "셰이더가 준비됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare the shaders"
+msgstr "셰이더 준비"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You only need to do it again if you change your Lossless.dll."
+msgstr "Lossless.dll을 바꿀 때만 다시 하면 됩니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%u of %u configurations are on the card."
+msgstr "SD 카드에 구성 %u / %u개가 있습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It takes a few minutes. You can stop and go on later."
+msgstr "몇 분 걸립니다. 멈췄다가 나중에 계속할 수 있습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open your game"
+msgstr "게임 열기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "If one was open, close it first."
+msgstr "열려 있었다면 먼저 닫으세요."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "of %u configurations prepared"
+msgstr "/ %u개 구성 준비됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off or close the app. If you stop, it finishes the configuration it is on first."
+msgstr "본체를 끄거나 앱을 닫지 마세요. 멈추면 지금 만드는 구성을 먼저 끝냅니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Preparing..."
+msgstr "준비 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopping after this configuration"
+msgstr "이 구성이 끝나면 멈춥니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It could not finish"
+msgstr "끝내지 못했습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything is ready"
+msgstr "모두 준비됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stopped"
+msgstr "멈춤"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Now choose a game in Games and turn on Frame Generation. The examples there show the real thing, made by this console."
+msgstr "이제 게임에서 하나를 골라 프레임 생성을 켜세요. 그곳의 예시는 이 본체가 만든 실제 결과입니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go on when you want: what is prepared stays."
+msgstr "원할 때 계속하세요. 준비한 것은 남습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There may not be enough memory"
+msgstr "메모리가 부족할 수 있음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You opened the homebrew menu from the album, which gives apps little memory. If it fails, open the menu by holding R while you open any game, and try again."
+msgstr "앨범에서 homebrew 메뉴를 열어 앱이 쓸 메모리가 적습니다. 실패하면 R을 누른 채 아무 게임이나 열어 메뉴에 들어간 뒤 다시 해 보세요."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare them again"
+msgstr "다시 준비"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Prepare"
+msgstr "준비"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "다시 찾기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
+msgstr "github.com/lemasterxar5/leaven_nx에서, 본체의 인터넷 연결로"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have"
+msgstr "현재 버전"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Published"
+msgstr "공개된 버전"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Not checked yet"
+msgstr "아직 확인하지 않음"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Looking for a new version..."
+msgstr "새 버전을 찾는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Yours is newer"
+msgstr "지금 버전이 더 새것입니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You have the newest version"
+msgstr "최신 버전입니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The published one is older than what you have: installing it goes back to it."
+msgstr "공개된 버전이 지금 것보다 오래되었습니다. 설치하면 그 버전으로 돌아갑니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "You can install it again if a file is missing or broken."
+msgstr "파일이 없거나 손상되었으면 다시 설치할 수 있습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "There is a new version"
+msgstr "새 버전이 있습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Everything in it is installed: the plugin, the overlay, this app and SaltyNX. Your games' profiles, your Lossless.dll and the prepared shaders stay as they are."
+msgstr "들어 있는 것을 모두 설치합니다: 플러그인, 오버레이, 이 앱, SaltyNX. 게임 프로필, Lossless.dll, 준비한 셰이더는 그대로 둡니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Downloading..."
+msgstr "내려받는 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installing..."
+msgstr "설치 중..."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Do not turn the console off."
+msgstr "본체를 끄지 마세요."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Installed"
+msgstr "설치됨"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX changed too: restart the console before you play."
+msgstr "SaltyNX도 바뀌었습니다. 게임하기 전에 본체를 다시 시작하세요."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin. The package has another SaltyNX than yours: yours was kept."
+msgstr "열려 있는 게임을 닫으면 새 플러그인을 불러옵니다. 패키지의 SaltyNX가 지금 것과 달라서 지금 것을 두었습니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Close any open game so it loads the new plugin."
+msgstr "열려 있는 게임을 닫으면 새 플러그인을 불러옵니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It did not work"
+msgstr "잘되지 않았습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%.1f of %.1f MB"
+msgstr "%.1f / %.1f MB"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX too"
+msgstr "SaltyNX도 설치"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Off: keep the one you have"
+msgstr "끔: 지금 것을 유지"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Open the new version"
+msgstr "새 버전 열기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install"
+msgstr "설치"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to it"
+msgstr "그 버전으로 돌아가기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Install it again"
+msgstr "다시 설치"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Please wait"
+msgstr "기다려 주세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Check again"
+msgstr "다시 확인"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What is new"
+msgstr "새로운 내용"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It shows here once it is checked"
+msgstr "확인하면 여기에 나옵니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The app stays here until it finishes"
+msgstr "끝날 때까지 앱이 여기에 머뭅니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Right stick: read on"
+msgstr "오른쪽 스틱: 계속 읽기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back to an older version?"
+msgstr "이전 버전으로 돌아갈까요?"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The plugin, the overlay and this app become those of the published version, which is older than yours."
+msgstr "플러그인, 오버레이, 이 앱이 지금보다 오래된 공개 버전으로 바뀝니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Go back"
+msgstr "돌아가기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "For this app and for the overlay inside the games"
+msgstr "이 앱과 게임 안 오버레이의 언어"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Automatic"
+msgstr "자동"
+
+#: apps/prepare/source/app/ui.cpp
+msgid ""
+"Automatic follows the console's language when it is one of these. If it is not, everything is in English.\n"
+"\n"
+"The overlay reads this each time you open it.\n"
+"\n"
+"What is new in each version, and the reports for GitHub, are always in English.\n"
+"\n"
+"If a text reads badly in your language, tell us at github.com/lemasterxar5/leaven_nx."
+msgstr ""
+"자동은 본체 언어가 이 목록에 있으면 그 언어를 따릅니다. 없으면 모두 영어로 나옵니다.\n"
+"\n"
+"오버레이는 열 때마다 이 설정을 읽습니다.\n"
+"\n"
+"각 버전의 새로운 내용과 GitHub용 보고서는 항상 영어입니다.\n"
+"\n"
+"어색한 번역이 있으면 github.com/lemasterxar5/leaven_nx에 알려 주세요."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The same steps are in the package's README.txt"
+msgstr "같은 순서가 패키지의 README.txt에도 있습니다"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "Prepare the shaders to see the generated frames here"
+msgstr "셰이더를 준비하면 여기에 생성 프레임이 보입니다"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the generated frames"
+msgstr "생성 프레임을 위한 메모리가 부족합니다"
+
+#: apps/prepare/source/console/preview.cpp
+#: apps/prepare/source/console/preview.cpp
+msgid "This cannot be shown here: %s"
+msgstr "여기에 보여 줄 수 없습니다: %s"
+
+#: apps/prepare/source/console/preview.cpp
+msgid "There is not enough memory for the example"
+msgstr "예시를 위한 메모리가 부족합니다"
+
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "메모리가 부족했습니다. R을 누른 채 아무 게임이나 열어 homebrew 메뉴에 들어간 뒤 다시 해 보세요."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The card could not be written. Look at the space left on it."
+msgstr "SD 카드에 쓸 수 없습니다. 남은 공간을 확인하세요."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "leaven_nx cannot read this Lossless.dll (%s). Use version 3.2.2."
+msgstr "leaven_nx가 이 Lossless.dll을 읽을 수 없습니다(%s). 3.2.2 버전을 쓰세요."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Reading Lossless.dll"
+msgstr "Lossless.dll 읽는 중"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "There was not enough memory to start."
+msgstr "메모리가 부족해 시작할 수 없습니다."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Lossless.dll is not in /switch/leaven_nx/ or cannot be read."
+msgstr "Lossless.dll이 /switch/leaven_nx/에 없거나 읽을 수 없습니다."
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Performance network, flow 1/%u"
+msgstr "성능 네트워크, 흐름 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "Full network, flow 1/%u"
+msgstr "전체 네트워크, 흐름 1/%u"
+
+#: apps/prepare/source/console/shaders_job.cpp
+msgid "The shader compiler stopped: %s"
+msgstr "셰이더 컴파일러가 멈췄습니다: %s"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to use the network."
+msgstr "네트워크를 쓸 메모리가 부족합니다."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub가 응답하지 않습니다. 본체가 인터넷에 연결되어 있나요?"
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub가 기다리라고 합니다. 이 네트워크에서 확인이 너무 많았습니다. 한 시간 뒤에 다시 해 보세요."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub가 오류를 보냈습니다(%s)."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "보안 연결을 확인할 수 없습니다. 본체의 날짜와 시간을 확인하세요."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The connection failed: %s."
+msgstr "연결 실패: %s."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is no published version to install."
+msgstr "설치할 공개 버전이 없습니다."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "GitHub의 응답을 읽을 수 없습니다."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "찾기 위한 메모리가 부족합니다."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "The download is not the published file. Nothing was changed: try again."
+msgstr "내려받은 것이 공개된 파일과 다릅니다. 바뀐 것은 없습니다. 다시 해 보세요."
+
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to download it."
+msgstr "내려받을 메모리가 부족합니다."

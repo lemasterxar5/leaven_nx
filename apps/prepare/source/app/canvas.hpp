@@ -7,6 +7,8 @@
 // the pages know nothing of deko3d, and a PC draws the same list. Sizes are
 // those of a 1280x720 screen whatever the real one is.
 
+#include <lsfg/common/language.hpp>
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -102,6 +104,10 @@ public:
         return scale_;
     }
 
+    // The typeface looked in first for the letters of Chinese, Japanese and
+    // Korean, by its place: many characters are drawn in another way in each.
+    void eastern(std::size_t face);
+
     [[nodiscard]] float width(float size, std::string_view text);
     [[nodiscard]] const Glyph& glyph(float size, char32_t code, int phase);
 
@@ -123,13 +129,13 @@ private:
     std::vector<Upload> uploads_;
     std::vector<std::uint8_t> pixels_;
     float scale_{1.0F};
+    std::size_t eastern_{};
     int pen_x_{1};
     int pen_y_{1};
     int row_{};
 };
 
-// The next character of text from at, which moves past it.
-[[nodiscard]] char32_t next_code(std::string_view text, std::size_t& at) noexcept;
+using lsfg::language::next_code;
 
 class Canvas {
 public:

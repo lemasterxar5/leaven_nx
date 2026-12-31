@@ -57,6 +57,13 @@ void Font::scale(const float pixels_per_line) {
     }
 }
 
+void Font::eastern(const std::size_t face) {
+    if (face != eastern_) {
+        eastern_ = face;
+        forget();
+    }
+}
+
 void Font::forget() {
     glyphs_.clear();
     uploads_.clear();
@@ -86,10 +93,12 @@ const Font::Glyph& Font::glyph(const float size, const char32_t code, const int 
     Glyph out{};
     const stbtt_fontinfo* face = nullptr;
     int index = 0;
-    for (const Face& candidate : faces_) {
-        index = stbtt_FindGlyphIndex(&candidate.info, static_cast<int>(code));
+    const std::size_t first = code >= 0x2E80U ? eastern_ : 0U;
+    for (std::size_t each = 0; each < faces_.size(); ++each) {
+        const stbtt_fontinfo* const candidate = &faces_[(first + each) % faces_.size()].info;
+        index = stbtt_FindGlyphIndex(candidate, static_cast<int>(code));
         if (index != 0) {
-            face = &candidate.info;
+            face = candidate;
             break;
         }
     }
@@ -147,26 +156,6 @@ float Font::width(const float size, const std::string_view text) {
         pen += glyph(size, next_code(text, at), 0).advance;
     }
     return pen / scale_;
-}
-
-char32_t next_code(const std::string_view text, std::size_t& at) noexcept {
-    const auto byte = [&text](const std::size_t index) { return static_cast<unsigned char>(text[index]); };
-    const unsigned char first = byte(at++);
-    if (first < 0x80U) {
-        return first;
-    }
-    const int more = first >= 0xF0U ? 3 : first >= 0xE0U ? 2 : first >= 0xC0U ? 1 : 0;
-    if (more == 0) {
-        return U'?';
-    }
-    char32_t code = first & (0x3FU >> static_cast<unsigned>(more));
-    for (int index = 0; index < more; ++index) {
-        if (at >= text.size() || (byte(at) & 0xC0U) != 0x80U) {
-            return U'?';
-        }
-        code = (code << 6U) | (byte(at++) & 0x3FU);
-    }
-    return code;
 }
 
 void Canvas::begin() {
@@ -317,60 +306,7 @@ float Canvas::text_in(const float x, const float y, const float size, const floa
 }
 
 std::vector<std::string> Canvas::wrap(const float size, const std::string_view text, const float width) {
-    std::vector<std::string> lines;
-    std::string line;
-    float used = 0.0F;
-    const float space = font_.width(size, " ");
-    std::size_t at = 0;
-    const auto flush = [&] {
-        lines.push_back(line);
-        line.clear();
-        used = 0.0F;
-    };
-    while (at <= text.size()) {
-        const std::size_t end = std::min(text.find_first_of(" \n", at), text.size());
-        std::string_view word = text.substr(at, end - at);
-        float wide = font_.width(size, word);
-        if (!line.empty() && used + space + wide > width) {
-            flush();
-        }
-        // A word wider than the line (a path) is cut where it has to be.
-        while (line.empty() && wide > width) {
-            std::size_t cut = 0;
-            float part = 0.0F;
-            for (std::size_t next = 0; next < word.size();) {
-                const std::size_t start = next;
-                static_cast<void>(next_code(word, next));
-                part += font_.width(size, word.substr(start, next - start));
-                if (part > width && cut != 0) {
-                    break;
-                }
-                cut = next;
-            }
-            lines.emplace_back(word.substr(0, cut));
-            word.remove_prefix(cut);
-            wide = font_.width(size, word);
-        }
-        if (!word.empty()) {
-            if (!line.empty()) {
-                line += ' ';
-                used += space;
-            }
-            line += word;
-            used += wide;
-        }
-        if (end == text.size()) {
-            break;
-        }
-        if (text[end] == '\n') {
-            flush();
-        }
-        at = end + 1U;
-    }
-    if (!line.empty()) {
-        flush();
-    }
-    return lines;
+    return lsfg::language::wrap(text, width, [this, size](const std::string_view letter) { return font_.width(size, letter); });
 }
 
 float Canvas::paragraph(const float x, float y, const float size, const float width, const std::string_view text,

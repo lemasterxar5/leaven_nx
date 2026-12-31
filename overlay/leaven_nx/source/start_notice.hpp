@@ -32,10 +32,8 @@ inline std::string text(lsfg::policy::StartNotice& notice, bool& looked, const s
     if (!notice.look(generating, with) || (first && diag.counters[protocol::diag_history_seconds] > 60U)) {
         return {};
     }
-    char out[96];
-    std::snprintf(out, sizeof(out), "Generating: %u lines, %u MB", static_cast<unsigned>(status.generator_height),
+    return format(tr("Generating: %u lines, %u MB"), static_cast<unsigned>(status.generator_height),
         memory_bar::megabytes(diag.counters[protocol::diag_heap_bytes]));
-    return out;
 }
 
 inline Thread g_thread{};

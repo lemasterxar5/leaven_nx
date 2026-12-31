@@ -3,6 +3,7 @@
 
 #include "preview.hpp"
 
+#include <lsfg/common/language.hpp>
 #include <lsfg/common/policy.hpp>
 
 #include <depth_frag_dksh.h>
@@ -19,6 +20,8 @@ namespace {
 
 namespace protocol = lsfg::protocol;
 namespace scene = app::scene;
+using lsfg::language::english;
+using lsfg::language::format;
 using lsfg::plugin::framegen::Before;
 using lsfg::plugin::framegen::RecordOptions;
 using lsfg::plugin::framegen::Rect;
@@ -197,9 +200,9 @@ void Preview::look_after_generator() {
             failed_ = true;
             failed_config_ = loading_config_;
             problem_ = loading_->failure().find("no shader cache") != std::string::npos
-                ? "Prepare the shaders to see the generated frames here"
-                : loader_.failed() ? "There is not enough memory for the generated frames"
-                                   : "This cannot be shown here: " + loading_->failure();
+                ? english("Prepare the shaders to see the generated frames here")
+                : loader_.failed() ? english("There is not enough memory for the generated frames")
+                                   : format(english("This cannot be shown here: %s"), loading_->failure().c_str());
             loading_.reset();
             gpu_.idle();
             generator_.reset();
@@ -222,7 +225,7 @@ void Preview::look_after_generator() {
         loading_.reset();
         failed_ = true;
         failed_config_ = config;
-        problem_ = "This cannot be shown here: no thread for it";
+        problem_ = format(english("This cannot be shown here: %s"), "no thread for it");
     }
 }
 
@@ -508,7 +511,7 @@ void Preview::update(const unsigned ticks) {
         }
         no_room_ = !make_images(ask_.docked);
         if (no_room_) {
-            state_.problem = "There is not enough memory for the example";
+            state_.problem = english("There is not enough memory for the example");
             return;
         }
         running_ = ask_;

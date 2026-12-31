@@ -1,0 +1,765 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Off"
+msgstr "Выкл."
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "up to %u MB"
+msgstr "до %u МБ"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u MB"
+msgstr "%u МБ"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", %u taken"
+msgstr ", взято %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", not in this game"
+msgstr ", не в этой игре"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", the game has none left"
+msgstr ", у игры больше нет"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s, restart the game"
+msgstr "%s, перезапустите игру"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Failed"
+msgstr "Ошибка"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "Отложено для игры"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Take it from the running game"
+msgstr "Брать у запущенной игры"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not in this game"
+msgstr "Не в этой игре"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Performance"
+msgstr "Быстрый"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Balanced"
+msgstr "Средний"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Conservative"
+msgstr "Точный"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Auto"
+msgstr "Авто"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Always"
+msgstr "Всегда"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "unavailable"
+msgstr "недоступно"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "off"
+msgstr "выкл."
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "warming up"
+msgstr "подготовка"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "generating"
+msgstr "генерация"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "degraded"
+msgstr "ограничено"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "error"
+msgstr "ошибка"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory for the generator"
+msgstr "Память генератора"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Image quality"
+msgstr "Качество кадра"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame's height (A more, Y less)"
+msgstr "Высота созданного кадра (A больше, Y меньше)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "Док"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "Портативный"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Motion estimation"
+msgstr "Оценка движения"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Preset"
+msgstr "Набор"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Flow scale"
+msgstr "Масштаб потока"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less GPU, slightly different image"
+msgstr "Меньше GPU, картинка чуть другая"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Light form"
+msgstr "Лёгкая форма"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Scale generated frame once"
+msgstr "Масштабировать один раз"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pacing and latency"
+msgstr "Ритм и задержка"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pace"
+msgstr "Ритм"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Steady pace"
+msgstr "Ровный ритм"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Low latency under 30 fps"
+msgstr "Меньше задержка ниже 30 fps"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Max generation time"
+msgstr "Предел времени"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%u ms"
+msgstr "%u мс"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less delay (needs spare GPU)"
+msgstr "Меньше задержка (нужен свободный GPU)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "One frame at a time"
+msgstr "По одному кадру"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "More fps, more delay (takes game memory)"
+msgstr "Больше fps и задержка (память игры)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Room for two frames"
+msgstr "Место для двух кадров"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less waiting (some games only)"
+msgstr "Меньше ожидания (часть игр)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Start next frame early"
+msgstr "Начинать следующий раньше"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generate at once"
+msgstr "Создавать сразу"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Optimizations"
+msgstr "Оптимизации"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Frame Generation (same image)"
+msgstr "Генерация кадров (картинка та же)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Recorded lists"
+msgstr "Записанные списки"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Waves"
+msgstr "Волны"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "2D blit copies"
+msgstr "2D-копирование"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output"
+msgstr "Прямой вывод"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Base-level samplers"
+msgstr "Чтение базового уровня"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mako upscaler (same image)"
+msgstr "Апскейлер Mako (картинка та же)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, RGBA games"
+msgstr "Прямой вывод, игры RGBA"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, BGRA games"
+msgstr "Прямой вывод, игры BGRA"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "Апскейлер"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mode"
+msgstr "Режим"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Filter"
+msgstr "Фильтр"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Sharpness"
+msgstr "Резкость"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Skip flat areas"
+msgstr "Пропуск гладких мест"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Smooth edges (Mako, FSR 1)"
+msgstr "Сглаживать края (Mako, FSR 1)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Docked and handheld (saved by itself)"
+msgstr "Док и портативный (сохраняется само)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Applied, but it could not be saved"
+msgstr "Применено, но не сохранено"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory"
+msgstr "Память"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "While the game runs (left less, right more)"
+msgstr "Во время игры (влево меньше, вправо больше)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Too much can close the game: go up slowly"
+msgstr "От избытка игра закроется: не спешите"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "From the next start (A more, Y less)"
+msgstr "Со следующего запуска (A больше, Y меньше)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Plugin asks for"
+msgstr "Плагину нужно"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "none"
+msgstr "ничего"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s set, restart the game"
+msgstr "%s задано, перезапустите игру"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (A: set)"
+msgstr "%s (A: задать)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Troubleshooting"
+msgstr "Неполадки"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save a dump now"
+msgstr "Сохранить дамп"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved: dump %u"
+msgstr "Сохранён: дамп %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not saved"
+msgstr "Не сохранено"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "If the picture looks wrong"
+msgstr "Если картинка неправильная"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Emergency bypass"
+msgstr "Выключить всё"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Tests"
+msgstr "Проверки"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Show generated frames only"
+msgstr "Только созданные кадры"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "A/B check"
+msgstr "Проверка A/B"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Runtime: not answering"
+msgstr "Плагин: не отвечает"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "docked"
+msgstr "док"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "handheld"
+msgstr "портативный"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Real %.1f + gen %.1f = %.1f fps, %u Hz"
+msgstr "Игра %.1f + ген. %.1f = %.1f fps, %u Гц"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Gen %.2f ms (max %.2f) at %ux%u"
+msgstr "Ген. %.2f мс (макс. %.2f) в %ux%u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "All %.2f ms, %u barriers"
+msgstr "Всё %.2f мс, барьеров %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", A/B %u/%u same"
+msgstr ", A/B %u/%u равны"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s%s from %ux%u, %.2f ms%s"
+msgstr "%s%s из %ux%u, %.2f мс%s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " edges"
+msgstr " края"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", no copy"
+msgstr ", напрямую"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame %s"
+msgstr "Созданный кадр %s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "stored by LSFG (no draw)"
+msgstr "напрямую из LSFG"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "drawn"
+msgstr "нарисован"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Advanced"
+msgstr "Дополнительно"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "This game (changes work at once)"
+msgstr "Эта игра (действует сразу)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save to this game's profile"
+msgstr "Сохранить в профиль игры"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved"
+msgstr "Сохранено"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Memory set aside per game"
+msgstr "Отложенная память по играм"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "At each game's next start (A more, Y less)"
+msgstr "Со следующего запуска игры (A больше, Y меньше)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (generation off)"
+msgstr "%s (без генерации)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "No game sets memory aside"
+msgstr "Ни одна игра не откладывает память"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "On"
+msgstr "Вкл."
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Back"
+msgstr "Назад"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Console"
+msgstr "Консоль"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Docked refresh (up to 120 Hz)"
+msgstr "Частота в доке (до 120 Гц)"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "SaltyNX is not running"
+msgstr "SaltyNX не работает"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Open a game first"
+msgstr "Сначала откройте игру"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "The plugin is not in this game"
+msgstr "Плагина нет в этой игре"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "Генерация кадров"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game to start generating"
+msgstr "Перезапустите игру для генерации"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Not enough memory: Advanced, Memory"
+msgstr "Не хватает памяти: Дополнительно"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Nothing made yet: if it stays so, save this game's profile and restart the game"
+msgstr "Пока ничего: если так и будет, сохраните профиль игры и перезапустите её"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Generation is off in this game"
+msgstr "Генерация в этой игре выключена"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Does not fit: %u MB at least, %u for %u lines"
+msgstr "Не входит: минимум %u МБ, %u на %u строк"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u of %u lines, %u MB taken"
+msgstr "%u из %u строк, занято %u МБ"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "The game has no more memory to give"
+msgstr "У игры больше нет свободной памяти"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "It gives none while it runs: set it aside"
+msgstr "При работе не даёт: отложите заранее"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "All %u lines need %u MB"
+msgstr "Все %u строк требуют %u МБ"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Save the profile and restart: %u MB is enough"
+msgstr "Сохраните и перезапустите: %u МБ хватит"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Bar at %u MB, save the profile and restart"
+msgstr "Полоса %u МБ, сохраните, перезапустите"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "unknown"
+msgstr "неизвестно"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz was refused by SaltyNX.\n"
+"Back at %u Hz."
+msgstr ""
+"SaltyNX отклонил %u Гц.\n"
+"Снова %u Гц."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh test"
+msgstr "Проверка частоты в доке"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"Not confirmed: back at %u Hz.\n"
+"\n"
+"%u Hz stays locked for this display."
+msgstr ""
+"Не подтверждено: снова %u Гц.\n"
+"\n"
+"%u Гц закрыта для этого экрана."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"The display is at %u Hz.\n"
+"\n"
+"If the picture is fine, press ZL + ZR together to keep it.\n"
+"\n"
+"Going back in %u s. B goes back now."
+msgstr ""
+"Экран работает на %u Гц.\n"
+"\n"
+"Если картинка в порядке, нажмите ZL + ZR вместе, чтобы оставить.\n"
+"\n"
+"Возврат через %u с. B — вернуть сейчас."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: installed"
+msgstr "sys-dock: установлен"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: not installed (needed on OLED)"
+msgstr "sys-dock: нет (нужен для OLED)"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh"
+msgstr "Частота в доке"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Now %u Hz at %dp. Display reports %u Hz, %s."
+msgstr "%u Гц, %dp. Экран сообщает %u Гц, %s."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only in the dock"
+msgstr "Только в доке"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only at 720p or 1080p"
+msgstr "Только при 720p или 1080p"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlocked: set now"
+msgstr "Открытые: включить сейчас"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "%u Hz"
+msgstr "%u Гц"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "now"
+msgstr "сейчас"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "set"
+msgstr "задано"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "refused"
+msgstr "отклонено"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlock: 10 s to confirm"
+msgstr "Открыть: 10 с на подтверждение"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Close the game to unlock more"
+msgstr "Закройте игру, чтобы открыть больше"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Try %u Hz"
+msgstr "Проверить %u Гц"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Reset"
+msgstr "Сброс"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Lock this display to 50 and 60 Hz"
+msgstr "Оставить экрану 50 и 60 Гц"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "done"
+msgstr "готово"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "failed"
+msgstr "ошибка"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz kept and allowed for this display.\n"
+"\n"
+"B goes back."
+msgstr ""
+"%u Гц оставлено и разрешено для этого экрана.\n"
+"\n"
+"B — назад."
+
+#: overlay/leaven_nx/source/start_notice.hpp
+msgid "Generating: %u lines, %u MB"
+msgstr "Генерация: %u строк, %u МБ"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "Частота кадров"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Real + generated"
+msgstr "Игра + созданные"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Game resolution"
+msgstr "Разрешение игры"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generated frames"
+msgstr "Созданные кадры"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "GPU на плагин"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin memory"
+msgstr "Память плагина"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "GPU консоли"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console CPU / RAM"
+msgstr "CPU / RAM"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Cannot generate: see Troubleshooting"
+msgstr "Не может создавать: см. Неполадки"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generating"
+msgstr "Генерация"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Starting"
+msgstr "Запуск"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generation is off"
+msgstr "Выключено"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s, %u Hz"
+msgstr "%s, %u Гц"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s to %ux%u"
+msgstr "%s в %ux%u"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "%u.%02u мс на кадр"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u MB (%u in use)"
+msgstr "%u МБ (занято %u)"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u%% at %u MHz"
+msgstr "%u%% на %u МГц"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u / %u MHz"
+msgstr "%u / %u МГц"
+
+msgid "waiting for the game's swapchain"
+msgstr "ожидание окна игры"
+
+msgid "the GPU fell behind: generation paused until it caught up"
+msgstr "GPU отстал: генерация на паузе, пока он не догонит"
+
+msgid "making the generator for these settings"
+msgstr "генератор готовится для этих настроек"
+
+msgid "off when the game started: save this game's profile and restart it"
+msgstr "при запуске игры было выключено: сохраните профиль и перезапустите её"
+
+msgid "the memory bar is too low: %u MB at least"
+msgstr "полоса памяти слишком низкая: минимум %u МБ"
+
+msgid "this game gives no memory once it runs: set %u MB aside for its next start"
+msgstr "эта игра не даёт память при работе: отложите %u МБ для следующего запуска"
+
+msgid "the game cannot spare the %u MB the generator needs"
+msgstr "игра не может отдать %u МБ, нужные генератору"
+
+msgid "no memory for the window: raise the memory bar, save and restart the game"
+msgstr "нет памяти для окна: поднимите полосу памяти, сохраните и перезапустите игру"
+
+msgid "not enough memory for generation: move the overlay's memory bar"
+msgstr "не хватает памяти для генерации: сдвиньте полосу памяти в оверлее"
+
+msgid "no shader cache: run the prepare app with your own Lossless.dll"
+msgstr "шейдеры не готовы: откройте приложение leaven_nx со своей Lossless.dll"
+
+msgid "the game's window was not seen being created"
+msgstr "создание окна игры не замечено"
+
+msgid "no frame reached the screen: generation off until restart"
+msgstr "ни один кадр не дошёл до экрана: генерация выключена до перезапуска"
+
+msgid "the plugin's memory ran low: frame shown without generation"
+msgstr "плагину не хватило памяти: кадр показан без генерации"
+
+msgid "not enough memory left after the build: raise reserve_mb in the profile"
+msgstr "после подготовки не осталось памяти: отложите больше для этой игры"
+
+msgid "no memory for the upscaled image"
+msgstr "нет памяти для картинки апскейлера"
+
+msgid "Bilinear"
+msgstr "Билинейный"

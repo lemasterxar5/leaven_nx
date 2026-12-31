@@ -27,7 +27,7 @@ public:
         return exit_;
     }
 
-    enum class Page : std::uint8_t { home, games, game, shaders, update, help };
+    enum class Page : std::uint8_t { home, games, game, shaders, update, languages, help };
     // Straight to a page, as if chosen.
     void open(Page page);
     void open_game(std::uint64_t id);
@@ -53,6 +53,7 @@ private:
     void game();
     void shaders();
     void update();
+    void languages();
     void help();
 
     // Pieces of a page.
@@ -114,6 +115,7 @@ private:
     int update_cursor_{};
     std::string notes_of_;
     std::vector<Note> notes_;
+    int language_cursor_{};
     int help_cursor_{};
 
     Rect focus_{};

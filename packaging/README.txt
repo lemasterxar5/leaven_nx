@@ -38,6 +38,12 @@ THE APP
   change there starts with the game. The TV's refresh and troubleshooting are
   only in the overlay.
 
+  The app and the overlay follow the console's language when it is English,
+  Spanish, Portuguese, French, German, Italian, Russian, Simplified Chinese,
+  Japanese or Korean, and are in English otherwise. To choose another, open
+  "Language" in the app: the overlay changes too, the next time you open it.
+  This file uses the English names.
+
 USE
   1. Open a game, open the overlay menu and choose leaven_nx.
   2. Turn on "Frame Generation". It is saved for that game.

@@ -58,6 +58,8 @@ target_link_libraries(
         lsfg::protocol
 )
 
+lsfg_add_texts(leaven_nx_overlay overlay_texts "${CMAKE_CURRENT_SOURCE_DIR}/texts")
+
 nx_generate_nacp(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/leaven_nx.nacp"
     NAME "leaven_nx"

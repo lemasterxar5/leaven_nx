@@ -1,0 +1,765 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Off"
+msgstr "끔"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "up to %u MB"
+msgstr "최대 %u MB"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u MB"
+msgstr "%u MB"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", %u taken"
+msgstr ", %u 가져옴"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", not in this game"
+msgstr ", 이 게임은 불가"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", the game has none left"
+msgstr ", 게임에 남은 것 없음"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s, restart the game"
+msgstr "%s, 게임 다시 시작"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Failed"
+msgstr "실패"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "이 게임용 예약"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Take it from the running game"
+msgstr "실행 중인 게임에서 가져오기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not in this game"
+msgstr "이 게임은 불가"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Performance"
+msgstr "성능"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Balanced"
+msgstr "균형"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Conservative"
+msgstr "신중"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Auto"
+msgstr "자동"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Always"
+msgstr "항상"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "unavailable"
+msgstr "사용 불가"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "off"
+msgstr "끔"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "warming up"
+msgstr "준비 중"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "generating"
+msgstr "생성 중"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "degraded"
+msgstr "제한됨"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "error"
+msgstr "오류"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory for the generator"
+msgstr "생성기 메모리"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Image quality"
+msgstr "이미지 품질"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame's height (A more, Y less)"
+msgstr "생성 프레임 높이 (A 증가, Y 감소)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "독"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "휴대"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Motion estimation"
+msgstr "움직임 추정"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Preset"
+msgstr "프리셋"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Flow scale"
+msgstr "흐름 배율"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less GPU, slightly different image"
+msgstr "GPU 감소, 그림이 조금 다름"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Light form"
+msgstr "가벼운 방식"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Scale generated frame once"
+msgstr "한 번만 확대"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pacing and latency"
+msgstr "간격과 지연"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Pace"
+msgstr "간격"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Steady pace"
+msgstr "일정한 간격"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Low latency under 30 fps"
+msgstr "30 fps 미만에서 지연 감소"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Max generation time"
+msgstr "최대 생성 시간"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%u ms"
+msgstr "%u ms"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less delay (needs spare GPU)"
+msgstr "지연 감소 (GPU 여유 필요)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "One frame at a time"
+msgstr "한 번에 한 프레임"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "More fps, more delay (takes game memory)"
+msgstr "fps 증가, 지연 증가 (게임 메모리 사용)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Room for two frames"
+msgstr "두 프레임 공간"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less waiting (some games only)"
+msgstr "대기 감소 (일부 게임만)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Start next frame early"
+msgstr "다음 프레임 일찍 시작"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generate at once"
+msgstr "바로 생성"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Optimizations"
+msgstr "최적화"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Frame Generation (same image)"
+msgstr "프레임 생성 (같은 그림)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Recorded lists"
+msgstr "기록된 목록"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Waves"
+msgstr "웨이브"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "2D blit copies"
+msgstr "2D 복사"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output"
+msgstr "직접 출력"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Base-level samplers"
+msgstr "기본 수준으로 읽기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mako upscaler (same image)"
+msgstr "Mako 업스케일러 (같은 그림)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, RGBA games"
+msgstr "직접 출력, RGBA 게임"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Direct output, BGRA games"
+msgstr "직접 출력, BGRA 게임"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "업스케일러"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Mode"
+msgstr "모드"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Filter"
+msgstr "필터"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Sharpness"
+msgstr "선명도"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Skip flat areas"
+msgstr "평평한 곳 건너뛰기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Smooth edges (Mako, FSR 1)"
+msgstr "가장자리 다듬기 (Mako, FSR 1)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Docked and handheld (saved by itself)"
+msgstr "독과 휴대 (자동 저장)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Applied, but it could not be saved"
+msgstr "적용했지만 저장할 수 없음"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Memory"
+msgstr "메모리"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "While the game runs (left less, right more)"
+msgstr "게임 실행 중 (왼쪽 감소, 오른쪽 증가)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Too much can close the game: go up slowly"
+msgstr "너무 많으면 꺼집니다: 천천히 올리세요"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "From the next start (A more, Y less)"
+msgstr "다음 시작부터 (A 증가, Y 감소)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Plugin asks for"
+msgstr "플러그인 요청"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "none"
+msgstr "없음"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s set, restart the game"
+msgstr "%s 설정됨, 게임 다시 시작"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (A: set)"
+msgstr "%s (A: 설정)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Troubleshooting"
+msgstr "문제 해결"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save a dump now"
+msgstr "덤프 저장"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved: dump %u"
+msgstr "저장됨: 덤프 %u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Not saved"
+msgstr "저장 안 됨"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "If the picture looks wrong"
+msgstr "화면이 이상할 때"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Emergency bypass"
+msgstr "모두 끄기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Tests"
+msgstr "시험"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Show generated frames only"
+msgstr "생성 프레임만 보기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "A/B check"
+msgstr "A/B 확인"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Runtime: not answering"
+msgstr "플러그인: 응답 없음"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "docked"
+msgstr "독"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "handheld"
+msgstr "휴대"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Real %.1f + gen %.1f = %.1f fps, %u Hz"
+msgstr "실제 %.1f + 생성 %.1f = %.1f fps, %u Hz"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Gen %.2f ms (max %.2f) at %ux%u"
+msgstr "생성 %.2f ms (최대 %.2f), %ux%u"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "All %.2f ms, %u barriers"
+msgstr "전체 %.2f ms, 배리어 %u개"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", A/B %u/%u same"
+msgstr ", A/B %u/%u 같음"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s%s from %ux%u, %.2f ms%s"
+msgstr "%s%s %ux%u에서, %.2f ms%s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " edges"
+msgstr " 가장자리"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid ", no copy"
+msgstr ", 직접"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Generated frame %s"
+msgstr "생성 프레임: %s"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "stored by LSFG (no draw)"
+msgstr "LSFG가 저장 (그리기 없음)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "drawn"
+msgstr "그림"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Advanced"
+msgstr "고급"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "This game (changes work at once)"
+msgstr "이 게임 (바로 적용)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Save to this game's profile"
+msgstr "이 게임 프로필에 저장"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Saved"
+msgstr "저장됨"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Memory set aside per game"
+msgstr "게임별 예약 메모리"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "At each game's next start (A more, Y less)"
+msgstr "각 게임의 다음 시작부터 (A 증가, Y 감소)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "%s (generation off)"
+msgstr "%s (생성 끔)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "No game sets memory aside"
+msgstr "메모리를 예약한 게임 없음"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "On"
+msgstr "켬"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Back"
+msgstr "뒤로"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Console"
+msgstr "본체"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Docked refresh (up to 120 Hz)"
+msgstr "독 주사율 (최대 120 Hz)"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "SaltyNX is not running"
+msgstr "SaltyNX가 실행되지 않음"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Open a game first"
+msgstr "먼저 게임을 여세요"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "The plugin is not in this game"
+msgstr "이 게임에 플러그인이 없음"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "프레임 생성"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game to start generating"
+msgstr "생성하려면 게임을 다시 시작"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Not enough memory: Advanced, Memory"
+msgstr "메모리 부족: 고급, 메모리"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Nothing made yet: if it stays so, save this game's profile and restart the game"
+msgstr "아직 만든 것이 없음: 계속되면 이 게임 프로필을 저장하고 다시 시작하세요"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Generation is off in this game"
+msgstr "이 게임에서는 생성이 꺼져 있음"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Does not fit: %u MB at least, %u for %u lines"
+msgstr "안 들어감: 최소 %u MB, %u MB면 %u줄"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "%u of %u lines, %u MB taken"
+msgstr "%u / %u줄, %u MB 사용"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "The game has no more memory to give"
+msgstr "게임에 줄 수 있는 메모리가 더 없음"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "It gives none while it runs: set it aside"
+msgstr "실행 중에는 못 가져옴: 미리 예약하세요"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "All %u lines need %u MB"
+msgstr "전체 %u줄에 %u MB 필요"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Save the profile and restart: %u MB is enough"
+msgstr "프로필 저장 후 다시 시작: %u MB면 충분"
+
+#: overlay/leaven_nx/source/memory_bar.hpp
+msgid "Bar at %u MB, save the profile and restart"
+msgstr "막대를 %u MB로, 저장 후 다시 시작"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "unknown"
+msgstr "알 수 없음"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz was refused by SaltyNX.\n"
+"Back at %u Hz."
+msgstr ""
+"SaltyNX가 %u Hz를 거부했습니다.\n"
+"%u Hz로 돌아왔습니다."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh test"
+msgstr "독 주사율 시험"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"Not confirmed: back at %u Hz.\n"
+"\n"
+"%u Hz stays locked for this display."
+msgstr ""
+"확인되지 않음: %u Hz로 돌아왔습니다.\n"
+"\n"
+"%u Hz는 이 화면에서 잠긴 채로 남습니다."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"The display is at %u Hz.\n"
+"\n"
+"If the picture is fine, press ZL + ZR together to keep it.\n"
+"\n"
+"Going back in %u s. B goes back now."
+msgstr ""
+"화면이 %u Hz입니다.\n"
+"\n"
+"화면이 정상이면 ZL + ZR을 함께 눌러 유지하세요.\n"
+"\n"
+"%u초 뒤에 돌아갑니다. B를 누르면 바로 돌아갑니다."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: installed"
+msgstr "sys-dock: 설치됨"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "sys-dock: not installed (needed on OLED)"
+msgstr "sys-dock: 없음 (OLED에 필요)"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Docked refresh"
+msgstr "독 주사율"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Now %u Hz at %dp. Display reports %u Hz, %s."
+msgstr "지금 %u Hz, %dp. 화면 지원 %u Hz, %s."
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only in the dock"
+msgstr "독에서만"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Only at 720p or 1080p"
+msgstr "720p 또는 1080p에서만"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlocked: set now"
+msgstr "잠금 해제됨: 바로 설정"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "%u Hz"
+msgstr "%u Hz"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "now"
+msgstr "지금"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "set"
+msgstr "설정됨"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "refused"
+msgstr "거부됨"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Unlock: 10 s to confirm"
+msgstr "잠금 해제: 10초 안에 확인"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Close the game to unlock more"
+msgstr "게임을 닫으면 더 해제할 수 있음"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Try %u Hz"
+msgstr "%u Hz 시험"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Reset"
+msgstr "재설정"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "Lock this display to 50 and 60 Hz"
+msgstr "이 화면을 50과 60 Hz로 잠그기"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "done"
+msgstr "완료"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid "failed"
+msgstr "실패"
+
+#: overlay/leaven_nx/source/refresh_page.hpp
+msgid ""
+"%u Hz kept and allowed for this display.\n"
+"\n"
+"B goes back."
+msgstr ""
+"이 화면에서 %u Hz를 유지하고 허용합니다.\n"
+"\n"
+"B를 누르면 돌아갑니다."
+
+#: overlay/leaven_nx/source/start_notice.hpp
+msgid "Generating: %u lines, %u MB"
+msgstr "생성 중: %u줄, %u MB"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "프레임 속도"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Real + generated"
+msgstr "실제 + 생성"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Game resolution"
+msgstr "게임 해상도"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generated frames"
+msgstr "생성 프레임"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "플러그인 GPU 시간"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin memory"
+msgstr "플러그인 메모리"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "본체 GPU"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console CPU / RAM"
+msgstr "본체 CPU / RAM"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Cannot generate: see Troubleshooting"
+msgstr "생성할 수 없음: 문제 해결 참고"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generating"
+msgstr "생성 중"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Starting"
+msgstr "시작 중"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Generation is off"
+msgstr "프레임 생성 꺼짐"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s, %u Hz"
+msgstr "%s, %u Hz"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%s to %ux%u"
+msgstr "%s, %ux%u로"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "프레임당 %u.%02u ms"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u MB (%u in use)"
+msgstr "%u MB (%u 사용)"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u%% at %u MHz"
+msgstr "%u%%, %u MHz"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u / %u MHz"
+msgstr "%u / %u MHz"
+
+msgid "waiting for the game's swapchain"
+msgstr "게임 창을 기다리는 중"
+
+msgid "the GPU fell behind: generation paused until it caught up"
+msgstr "GPU가 뒤처짐: 따라잡을 때까지 생성 일시 중지"
+
+msgid "making the generator for these settings"
+msgstr "이 설정으로 생성기를 만드는 중"
+
+msgid "off when the game started: save this game's profile and restart it"
+msgstr "게임을 시작할 때 꺼져 있었음: 이 게임 프로필을 저장하고 다시 시작하세요"
+
+msgid "the memory bar is too low: %u MB at least"
+msgstr "메모리 막대가 너무 낮음: 최소 %u MB"
+
+msgid "this game gives no memory once it runs: set %u MB aside for its next start"
+msgstr "이 게임은 실행 중에 메모리를 주지 않음: 다음 시작용으로 %u MB를 예약하세요"
+
+msgid "the game cannot spare the %u MB the generator needs"
+msgstr "생성기에 필요한 %u MB를 게임이 내줄 수 없음"
+
+msgid "no memory for the window: raise the memory bar, save and restart the game"
+msgstr "창을 위한 메모리가 없음: 메모리 막대를 올리고 저장한 뒤 게임을 다시 시작하세요"
+
+msgid "not enough memory for generation: move the overlay's memory bar"
+msgstr "생성할 메모리가 부족함: 오버레이의 메모리 막대를 옮기세요"
+
+msgid "no shader cache: run the prepare app with your own Lossless.dll"
+msgstr "셰이더가 없음: 본인의 Lossless.dll로 leaven_nx 앱을 실행하세요"
+
+msgid "the game's window was not seen being created"
+msgstr "게임 창이 만들어지는 것을 보지 못함"
+
+msgid "no frame reached the screen: generation off until restart"
+msgstr "화면에 나온 프레임이 없음: 다시 시작할 때까지 생성 끔"
+
+msgid "the plugin's memory ran low: frame shown without generation"
+msgstr "플러그인 메모리가 모자람: 생성 없이 프레임을 표시함"
+
+msgid "not enough memory left after the build: raise reserve_mb in the profile"
+msgstr "만든 뒤 남은 메모리가 부족함: 이 게임용 예약을 늘리세요"
+
+msgid "no memory for the upscaled image"
+msgstr "업스케일한 그림을 위한 메모리가 없음"
+
+msgid "Bilinear"
+msgstr "이중 선형"
