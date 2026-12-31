@@ -4,9 +4,11 @@
 
 #include "frame_gen.hpp"
 
+#include <lsfg/common/block_linear.hpp>
 #include <lsfg/common/cache_format.hpp>
 #include <lsfg/common/dksh.hpp>
 #include <lsfg/common/policy.hpp>
+#include <lsfg/deko3d/compute_wait.hpp>
 
 #include "../preload.hpp"
 #include "../sd_card.hpp"
@@ -47,6 +49,14 @@ constexpr std::uint32_t outputs_per_slot = graph::max_generated_frames;
         return DkImageFormat_RGBA16_Float;
     }
     return DkImageFormat_None;
+}
+
+[[nodiscard]] DkTileSize tile_of(const std::uint32_t gobs) noexcept {
+    return gobs >= 16U ? DkTileSize_SixteenGobs
+        : gobs >= 8U   ? DkTileSize_EightGobs
+        : gobs >= 4U   ? DkTileSize_FourGobs
+        : gobs >= 2U   ? DkTileSize_TwoGobs
+                       : DkTileSize_OneGob;
 }
 
 void describe_sampler(const std::uint32_t index, const bool base_level, DkSampler& sampler) noexcept {
@@ -92,13 +102,21 @@ DkGpuAddr Block::gpu() const noexcept {
     return dkMemBlockGetGpuAddr(block_);
 }
 
+std::size_t OwnImage::bytes(
+    const std::uint32_t width, const std::uint32_t height, const std::uint32_t bytes_per_texel) noexcept {
+    const std::size_t image
+        = block_linear::size(width * bytes_per_texel, height, block_linear::tightest_gobs(height));
+    return align_up(image, DK_MEMBLOCK_ALIGNMENT) + DK_MEMBLOCK_ALIGNMENT;
+}
+
 bool OwnImage::create(const DkDevice device, const std::uint32_t width, const std::uint32_t height,
     const DkImageFormat format) noexcept {
     width_ = width;
     height_ = height;
     DkImageLayoutMaker maker;
     dkImageLayoutMakerDefaults(&maker, device);
-    maker.flags = DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+    maker.tileSize = tile_of(block_linear::tightest_gobs(height));
+    maker.flags = DkImageFlags_CustomTileSize | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
         | (format == DkImageFormat_RGBA8_Unorm ? static_cast<std::uint32_t>(DkImageFlags_UsageLoadStore) : 0U);
     maker.format = format;
     maker.dimensions[0] = width;
@@ -216,19 +234,46 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
 
     // LSFG's light form, when this is the chain it was made for.
     light_ = config.light && backend::light::plan(cache_.graph, light_plan_);
+    // Two images by turns only when a phase and the one a cycle later are the
+    // same turn.
+    agree_ = light_ && config.agree && light_plan_.luma != backend::light::no_image && schedule_.cycle % 2U == 0;
     const backend::order::Skip* const skip = light_ ? &light_plan_.skip : nullptr;
     const auto unused = [this](const std::uint32_t image) noexcept {
         return light_ && image < light_plan_.used.size() && light_plan_.used[image] == 0;
     };
 
-    // Every pass's code in one block.
+    backend::Request request;
+    request.config = graph_config_;
+    request.precision = cache::Precision::high;
+    request.output = {config.width, config.height};
+    request.memory_budget_bytes = memory_budget;
+    backend::Rejection why;
+    if (!backend::accept(cache_, request, plan_, why)) {
+        return fail(why.code, std::string("the chain cannot run at this size: ").append(why.reason));
+    }
+    if (const ErrorCode code = backend::describe(cache_.graph, layout_); !succeeded(code)) {
+        return fail(code, "the descriptors cannot be laid out");
+    }
+
+    // The code of every pass that runs in one block: the light form leaves out
+    // half of them.
+    std::vector<std::uint8_t> runs(cache_.passes.size(), light_ ? 0U : 1U);
+    for (std::size_t dispatch = 0; light_ && dispatch < plan_.dispatches.size(); ++dispatch) {
+        if (light_plan_.skip[dispatch] == 0 && plan_.dispatches[dispatch].pass < runs.size()) {
+            runs[plan_.dispatches[dispatch].pass] = 1;
+        }
+    }
     std::uint32_t max_scratch = 0;
     {
         std::vector<std::uint32_t> offsets;
         backend::Arena arena;
-        for (const cache::LoadedPass& pass : cache_.passes) {
+        for (std::size_t index = 0; index < cache_.passes.size(); ++index) {
+            if (runs[index] == 0) {
+                offsets.push_back(0);
+                continue;
+            }
             dksh::FileHeader header;
-            std::memcpy(&header, pass.dksh.data(), sizeof(header));
+            std::memcpy(&header, cache_.passes[index].dksh.data(), sizeof(header));
             offsets.push_back(arena.place(header.code_size, DK_SHADER_CODE_ALIGNMENT));
         }
         static_cast<void>(arena.place(DK_SHADER_CODE_UNUSABLE_SIZE, 1));
@@ -240,6 +285,9 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         auto* const bytes = static_cast<std::uint8_t*>(code_.cpu());
         shaders_.assign(cache_.passes.size(), DkShader{});
         for (std::size_t index = 0; index < cache_.passes.size(); ++index) {
+            if (runs[index] == 0) {
+                continue;
+            }
             const cache::LoadedPass& pass = cache_.passes[index];
             dksh::FileHeader header;
             std::memcpy(&header, pass.dksh.data(), sizeof(header));
@@ -261,19 +309,6 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         return fail(ErrorCode::unsupported, "the shaders need more scratch than the queue has");
     }
 
-    backend::Request request;
-    request.config = graph_config_;
-    request.precision = cache::Precision::high;
-    request.output = {config.width, config.height};
-    request.memory_budget_bytes = memory_budget;
-    backend::Rejection why;
-    if (!backend::accept(cache_, request, plan_, why)) {
-        return fail(why.code, std::string("the chain cannot run at this size: ").append(why.reason));
-    }
-    if (const ErrorCode code = backend::describe(cache_.graph, layout_); !succeeded(code)) {
-        return fail(code, "the descriptors cannot be laid out");
-    }
-
     // History and generated frames as images of their own, the rest one block.
     const std::size_t count = plan_.images.size();
     std::vector<DkImageLayout> layouts(count);
@@ -286,7 +321,7 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         const backend::ImagePlan& image = plan_.images[index];
         // The images of the passes the light form leaves out, the generated
         // frame's among them.
-        if (unused(index)) {
+        if (unused(index) || (config.outside_history && index < graph::history_image_count)) {
             continue;
         }
         if (image.role == graph::ImageRole::history || image.role == graph::ImageRole::generated) {
@@ -317,7 +352,26 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         offsets[index] = arena.place(dkImageLayoutGetSize(&layouts[index]), dkImageLayoutGetAlignment(&layouts[index]));
         owned[index] = true;
     }
-    if (!history_[0] || !history_[1] || generated_.size() != (light_ ? 0U : graph_config_.generated_frames)) {
+    // Less ghosting: the brightness's second image, laid out as its first, and
+    // the agreed motion, a draw's target.
+    DkImageLayout agreed_layout;
+    std::uint32_t agreed_offset = 0;
+    std::uint32_t luma_offset = 0;
+    if (agree_) {
+        const DkImageLayout& luma = layouts[light_plan_.luma];
+        luma_offset = arena.place(dkImageLayoutGetSize(&luma), dkImageLayoutGetAlignment(&luma));
+        const graph::Extent cells = backend::light::agree_extent({config.width, config.height});
+        DkImageLayoutMaker maker;
+        dkImageLayoutMakerDefaults(&maker, device_);
+        maker.flags = DkImageFlags_UsageRender;
+        maker.format = DkImageFormat_RGBA16_Float;
+        maker.dimensions[0] = cells.width;
+        maker.dimensions[1] = cells.height;
+        dkImageLayoutInitialize(&agreed_layout, &maker);
+        agreed_offset = arena.place(dkImageLayoutGetSize(&agreed_layout), dkImageLayoutGetAlignment(&agreed_layout));
+    }
+    const bool history_made = config.outside_history ? !history_[0] && !history_[1] : history_[0] && history_[1];
+    if (!history_made || generated_.size() != (light_ ? 0U : graph_config_.generated_frames)) {
         return fail(ErrorCode::invalid_state, "unexpected history or generated images");
     }
     if (arena.overflowed()
@@ -332,11 +386,8 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
         }
     }
 
-    // The chain's descriptors, then one per slot and generated frame for the
-    // images the last passes may store into directly, then each generated
-    // frame as the present's draw samples it.
     image_descriptors_ = layout_.image_descriptors;
-    const std::uint32_t descriptors = image_descriptors_ + slots * outputs_per_slot + outputs_per_slot;
+    const std::uint32_t descriptors = descriptor_count();
     if (!image_set_.create(device_, descriptors * descriptor_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
         || !sampler_set_.create(device_, (backend::sampler_descriptor_count + 1U) * descriptor_size,
             DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
@@ -359,6 +410,20 @@ ErrorCode FrameGen::create(const DkDevice device, const GenConfig& config) {
             dkImageDescriptorInitialize(
                 reinterpret_cast<DkImageDescriptor*>(table + entry.storage * descriptor_size), &view, true, false);
         }
+    }
+    if (agree_) {
+        dkImageInitialize(&luma_other_, &layouts[light_plan_.luma], image_memory_.handle(), luma_offset);
+        dkImageInitialize(&agreed_, &agreed_layout, image_memory_.handle(), agreed_offset);
+        const auto describe = [this, table](const std::uint32_t index, const DkImage& image, const bool storage) {
+            DkImageView view;
+            dkImageViewDefaults(&view, &image);
+            dkImageDescriptorInitialize(
+                reinterpret_cast<DkImageDescriptor*>(table + agree_descriptor(index) * descriptor_size), &view, storage,
+                false);
+        };
+        describe(0, luma_other_, false);
+        describe(1, luma_other_, true);
+        describe(2, agreed_, false);
     }
     auto* const samplers = static_cast<std::uint8_t*>(sampler_set_.cpu());
     for (std::uint32_t index = 0; index < backend::sampler_descriptor_count; ++index) {
@@ -523,8 +588,35 @@ LightDraw FrameGen::light_draw(const std::uint32_t phase, const float timestamp)
         return dkMakeTextureHandle(layout_.images[image].sampled, backend::sampler_descriptor_count);
     };
     const std::uint32_t now = phase % graph::history_image_count;
-    return LightDraw{texture(1U - now), texture(now), texture(light_plan_.motion),
-        backend::light::draw(graph_config_, {config_.width, config_.height}, timestamp)};
+    LightDraw out;
+    out.before = texture(1U - now);
+    out.now = texture(now);
+    out.motion = texture(light_plan_.motion);
+    out.params = backend::light::draw(graph_config_, {config_.width, config_.height}, timestamp);
+    if (agree_) {
+        // The brightness goes into its own image in the even phases
+        // (emit_dispatch).
+        const DkResHandle own = texture(light_plan_.luma);
+        const DkResHandle other = dkMakeTextureHandle(agree_descriptor(0), backend::sampler_descriptor_count);
+        const bool odd = phase % 2U != 0;
+        const graph::Extent cells = backend::light::agree_extent({config_.width, config_.height});
+        out.luma_before = odd ? own : other;
+        out.luma_now = odd ? other : own;
+        out.agreed_image = &agreed_;
+        out.agreed_width = cells.width;
+        out.agreed_height = cells.height;
+        out.agreed = dkMakeTextureHandle(agree_descriptor(2), backend::sampler_descriptor_count);
+    }
+    return out;
+}
+
+void FrameGen::wait(const DkCmdBuf commands, const bool images) const noexcept {
+    if (config_.compute_wait) {
+        deko3d::compute_wait(commands, images);
+    } else {
+        dkCmdBufBarrier(
+            commands, DkBarrier_Primitives, images ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
+    }
 }
 
 void FrameGen::forget_bound() noexcept {
@@ -535,7 +627,7 @@ void FrameGen::forget_bound() noexcept {
 }
 
 void FrameGen::begin(const DkCmdBuf commands, const Before before) noexcept {
-    dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), image_descriptors_ + slots * outputs_per_slot + outputs_per_slot);
+    dkCmdBufBindImageDescriptorSet(commands, image_set_.gpu(), descriptor_count());
     dkCmdBufBindSamplerDescriptorSet(commands, sampler_set_.gpu(), backend::sampler_descriptor_count + 1U);
     // No L2 flush (renut_lsfg_skip_l2_flush, 643): deko3d invalidates the L2
     // when each submission starts (Queue::postSubmitFlush), after everything
@@ -591,11 +683,15 @@ bool FrameGen::emit_dispatch(
         dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
         bound_shader_ = shader;
     }
+    // Less ghosting: the odd phases' brightness has its own image.
+    const bool other_luma = agree_ && phase % 2U != 0;
     std::array<DkResHandle, backend::max_texture_slots> textures{};
     std::uint32_t texture_slots = 0;
     for (std::uint32_t index = 0; index < binding.texture_count; ++index) {
         const backend::TextureBinding& texture = binding.textures[index];
-        textures[texture.slot] = dkMakeTextureHandle(texture.descriptor, texture.sampler);
+        const std::uint32_t descriptor = other_luma && texture.image == light_plan_.luma ? agree_descriptor(0)
+                                                                                         : texture.descriptor;
+        textures[texture.slot] = dkMakeTextureHandle(descriptor, texture.sampler);
         texture_slots = std::max(texture_slots, texture.slot + 1U);
     }
     // Only the slots that change; slots past the last bound keep what they had,
@@ -618,7 +714,8 @@ bool FrameGen::emit_dispatch(
     std::uint32_t storage_slots = 0;
     for (std::uint32_t index = 0; index < binding.storage_count; ++index) {
         const backend::StorageBinding& storage = binding.storages[index];
-        std::uint32_t descriptor = storage.descriptor;
+        std::uint32_t descriptor = other_luma && storage.image == light_plan_.luma ? agree_descriptor(1)
+                                                                                   : storage.descriptor;
         // renut_lsfg_direct_out: a generated image is the slot's output.
         if (direct >= 0 && storage.image >= graph::history_image_count
             && storage.image < graph::history_image_count + generated_count()) {
@@ -679,21 +776,21 @@ void FrameGen::record_graph_order(const DkCmdBuf commands, const std::uint32_t p
         if (!backend::order::access_of(cache_.graph, dispatch, phase, access)) {
             return;
         }
-        bool wait = false;
-        std::uint32_t invalidate = 0;
+        bool waits = false;
+        bool images = false;
         for (std::uint32_t index = 0; index < access.read_count; ++index) {
             if ((hazards_[access.reads[index]] & hazard_written) != 0) {
-                wait = true;
-                invalidate |= DkInvalidateFlags_Image;
+                waits = true;
+                images = true;
             }
         }
         for (std::uint32_t index = 0; index < access.write_count; ++index) {
             if (hazards_[access.writes[index]] != 0) {
-                wait = true;
+                waits = true;
             }
         }
-        if (wait) {
-            dkCmdBufBarrier(commands, DkBarrier_Primitives, invalidate);
+        if (waits) {
+            wait(commands, images);
             for (const std::uint32_t image : hazard_images_) {
                 hazards_[image] = 0;
             }
@@ -773,8 +870,7 @@ void FrameGen::record_steps(const DkCmdBuf commands, const std::vector<backend::
     const std::uint32_t phase, const int direct, const bool marks) {
     for (const backend::order::Step& step : steps) {
         if (step.wait) {
-            dkCmdBufBarrier(commands, DkBarrier_Primitives,
-                step.invalidate ? static_cast<std::uint32_t>(DkInvalidateFlags_Image) : 0U);
+            wait(commands, step.invalidate);
         }
         static_cast<void>(emit_dispatch(commands, step.dispatch, phase, direct));
         if (marks && pass_mark_ != nullptr) {

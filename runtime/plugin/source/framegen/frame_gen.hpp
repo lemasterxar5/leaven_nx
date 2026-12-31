@@ -32,10 +32,11 @@
 namespace lsfg::plugin::framegen {
 
 // Scratch (local memory) each warp gets on the queue. The LSFG shaders the
-// prepare app makes and the plugin's own ask for 2 KiB at most; deko3d sets
-// aside this times every warp of the GPU (128), so 64 KiB took 8 MiB of the
-// game's memory where 512 KiB does. A shader that needs more is refused.
-inline constexpr std::uint32_t queue_scratch_per_warp = 4U << 10U;
+// prepare app makes and the plugin's own ask for 2 KiB, every one of them
+// (the shader compiler's room for calls and branches); deko3d sets aside this
+// times every warp of the GPU (128), so 64 KiB took 8 MiB of the game's
+// memory where 256 KiB does. A shader that needs more is refused.
+inline constexpr std::uint32_t queue_scratch_per_warp = 2U << 10U;
 
 // A deko3d memory block that frees itself.
 class Block {
@@ -56,9 +57,13 @@ private:
     DkMemBlock block_{};
 };
 
-// An image of the plugin's own.
+// An image of the plugin's own, in the blocks that waste the fewest rows
+// under it (block_linear::tightest_gobs).
 class OwnImage {
 public:
+    // What it takes, the memory's alignment included.
+    [[nodiscard]] static std::size_t bytes(
+        std::uint32_t width, std::uint32_t height, std::uint32_t bytes_per_texel = 4) noexcept;
     [[nodiscard]] bool create(DkDevice device, std::uint32_t width, std::uint32_t height,
         DkImageFormat format = DkImageFormat_RGBA8_Unorm) noexcept;
 
@@ -92,6 +97,13 @@ struct GenConfig {
     // LSFG's light form (opt_light); the whole chain when it is refused
     // (FrameGen::light).
     bool light{};
+    // Less ghosting with it (opt_agree, FrameGen::agree).
+    bool agree{};
+    // The waits between waves from the compute engine (opt_compute_wait).
+    bool compute_wait{};
+    // The history images are the caller's: none are made here, and nothing
+    // runs before set_history().
+    bool outside_history{};
 
     friend bool operator==(const GenConfig&, const GenConfig&) = default;
 };
@@ -112,12 +124,20 @@ struct RecordOptions {
 };
 
 // The draw that ends the light form (Gpu::draw_light): textures in the
-// chain's tables, and the shader's uniform.
+// chain's tables, and the shaders' uniform. With agreed_image the small draw
+// goes before it, into that image: from the two frames' brightness and the
+// motion field, the motion they agree on, which the last draw samples too.
 struct LightDraw {
     DkResHandle before{};
     DkResHandle now{};
     DkResHandle motion{};
     backend::light::Draw params{};
+    const DkImage* agreed_image{};
+    std::uint32_t agreed_width{};
+    std::uint32_t agreed_height{};
+    DkResHandle luma_before{};
+    DkResHandle luma_now{};
+    DkResHandle agreed{};
 };
 
 // The sampler the runtime's draws sample with: linear, clamped to the edge.
@@ -199,6 +219,10 @@ public:
     [[nodiscard]] bool light() const noexcept {
         return light_;
     }
+    // Whether that draw looks for the motion the real frames agree on.
+    [[nodiscard]] bool agree() const noexcept {
+        return agree_;
+    }
     // The draw for the frame whose dispatches were recorded at this phase.
     [[nodiscard]] LightDraw light_draw(std::uint32_t phase, float timestamp) const noexcept;
     // Lists recorded once so far (opt_recorded), and what one more takes of
@@ -277,6 +301,19 @@ public:
 
 private:
     [[nodiscard]] ErrorCode fail(ErrorCode code, std::string why);
+    // The tables: the chain's descriptors, one per slot and generated frame
+    // for the images the last passes may store into directly, each generated
+    // frame as the present's draw samples it, and those of less ghosting (the
+    // brightness's second image, sampled and stored, and the agreed motion).
+    static constexpr std::uint32_t agree_descriptors = 3;
+    [[nodiscard]] std::uint32_t descriptor_count() const noexcept {
+        return image_descriptors_ + (slots + 1U) * graph::max_generated_frames + agree_descriptors;
+    }
+    [[nodiscard]] std::uint32_t agree_descriptor(const std::uint32_t index) const noexcept {
+        return image_descriptors_ + (slots + 1U) * graph::max_generated_frames + index;
+    }
+    // Every dispatch before it done; images: and the texture cache dropped.
+    void wait(DkCmdBuf commands, bool images) const noexcept;
     [[nodiscard]] bool emit_dispatch(DkCmdBuf commands, std::uint32_t dispatch, std::uint32_t phase, int direct);
     void record_graph_order(DkCmdBuf commands, std::uint32_t phase, int direct, bool marks);
     void record_steps(DkCmdBuf commands, const std::vector<backend::order::Step>& steps, std::uint32_t phase,
@@ -307,6 +344,11 @@ private:
     // the rest use. light_ false: the whole chain, no skip.
     backend::light::Plan light_plan_;
     bool light_{};
+    // Less ghosting: the brightness (light_plan_.luma) goes by turns into its
+    // own image and this other one, so that the last frame's is still there.
+    bool agree_{};
+    DkImage luma_other_{};
+    DkImage agreed_{};
     Block code_;
     Block image_memory_;
     Block image_set_;

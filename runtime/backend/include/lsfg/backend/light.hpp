@@ -34,11 +34,14 @@
 
 namespace lsfg::backend::light {
 
+inline constexpr std::uint32_t no_image = 0xFFFF'FFFFU;
+
 struct Plan {
     order::Skip skip;                 // by dispatch: 1 left out
     std::vector<std::uint8_t> used;   // by image: 1 when what stays, or the draw, uses it
     std::uint32_t kept{};             // dispatches that run
     std::uint32_t motion{};           // the motion field's image: xy to the frame before, zw to the new one
+    std::uint32_t luma{no_image};     // the new frame's brightness at the flow's size (see below)
     std::string_view why;             // when refused
 };
 
@@ -62,16 +65,49 @@ struct Plan {
 [[nodiscard]] std::uint64_t owned_memory_bytes(
     const graph::Graph& graph, const Plan& plan, graph::Extent output) noexcept;
 
-// The draw's uniform (shaders/lsfg/light.frag, std140): how far the motion
-// field reaches into each real frame, in texture coordinates, and each one's
-// share. As "generate" has them for its first motion field: the frame before
-// 2t of the field away and the new one 2(1-t), blended 1-t and t.
+// What the images the chain owns take as deko3d lays them out, one after
+// another in a block: the whole chain's, without a plan, or the plan's, with
+// agree its two images more (below).
+[[nodiscard]] std::uint64_t laid_out_bytes(
+    const graph::Graph& graph, const Plan* plan, graph::Extent output, bool agree) noexcept;
+
+// Less ghosting (opt_agree). The blend shows two images where the real
+// frames do not agree along the motion field: at the edges of what moves,
+// whose cells hold a mix of two motions. A small draw before it
+// (shaders/lsfg/agree.frag) finds for each cell the motion the two frames'
+// brightness agrees on best, and the blend (light_agree.frag) takes from that
+// one where its own texels disagree. The brightness is what the chain's first
+// pass makes to work on (Plan::luma); the last frame's is kept by writing two
+// images by turns (FrameGen). no_image, and no such draw, when the graph's
+// first pass is another.
+
+// A cell of that draw: 16 texels of the generator's, the motion field's own
+// at a flow of 1/4, and no finer at the others, where more cells cost more
+// and showed no more.
+inline constexpr std::uint32_t agree_cell = 16;
+// The step between the brightness samples of a cell's patch, in the
+// generator's texels.
+inline constexpr float agree_step = 8.0F;
+
+[[nodiscard]] constexpr graph::Extent agree_extent(const graph::Extent generator) noexcept {
+    return graph::Extent{(generator.width + agree_cell - 1U) / agree_cell,
+        (generator.height + agree_cell - 1U) / agree_cell};
+}
+
+// The draws' uniform (shaders/lsfg/light.frag, agree.frag, light_agree.frag,
+// std140): how far the motion field reaches into each real frame, in texture
+// coordinates, and each one's share. As "generate" has them for its first
+// motion field: the frame before 2t of the field away and the new one 2(1-t),
+// blended 1-t and t. Then agree.frag's cell and the step of its patch, in
+// texture coordinates.
 struct Draw {
     std::array<float, 4> reach{};
     std::array<float, 2> weight{};
+    std::array<float, 2> cell{};
+    std::array<float, 2> step{};
     std::array<float, 2> padding_{};
 };
-static_assert(sizeof(Draw) == 32);
+static_assert(sizeof(Draw) == 48);
 
 [[nodiscard]] Draw draw(const graph::Config& config, graph::Extent generator, float timestamp) noexcept;
 

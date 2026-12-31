@@ -70,7 +70,14 @@ if(NOT EXISTS "${_deko3d_stamp}")
 endif()
 
 # Linked ahead of deko3d: these objects stand in for deko3d's own.
-add_library(lsfg_deko3d_interop STATIC "${_deko3d_fork}/source/dk_memblock.cpp" "${_deko3d_fork}/source/dk_cmdbuf.cpp")
+# compute_wait.cpp is the project's, written with deko3d's inside.
+add_library(
+    lsfg_deko3d_interop
+    STATIC
+    "${_deko3d_fork}/source/dk_memblock.cpp"
+    "${_deko3d_fork}/source/dk_cmdbuf.cpp"
+    "${PROJECT_SOURCE_DIR}/runtime/deko3d/source/compute_wait.cpp"
+)
 add_library(lsfg::deko3d_interop ALIAS lsfg_deko3d_interop)
 
 target_include_directories(
@@ -80,6 +87,7 @@ target_include_directories(
     PUBLIC "${_deko3d_fork}/include"
     PRIVATE "${_deko3d_fork}/source"
 )
+target_include_directories(lsfg_deko3d_interop PUBLIC "${PROJECT_SOURCE_DIR}/runtime/deko3d/include")
 target_compile_definitions(
     lsfg_deko3d_interop
     PRIVATE

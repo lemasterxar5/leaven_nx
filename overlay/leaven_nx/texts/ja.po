@@ -149,6 +149,10 @@ msgid "Light form"
 msgstr "軽量モード"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less ghosting"
+msgstr "ゴーストを減らす"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Scale generated frame once"
 msgstr "拡大を一度で行う"
 
@@ -221,6 +225,10 @@ msgstr "記録済みリスト"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Waves"
 msgstr "ウェーブ"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Compute-engine waits"
+msgstr "計算エンジンで待機"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "2D blit copies"

@@ -117,13 +117,21 @@ enum Optimization : std::uint32_t {
     // Each phase's list of dispatches recorded once and called every frame.
     // No pixel changed.
     opt_recorded = 1U << 22U,
+    // Less ghosting, with the light form: where the two real frames do not
+    // agree along the motion field, the motion they agree on best
+    // (backend/light.hpp). A little of the GPU's time; another image than
+    // the light form's own.
+    opt_agree = 1U << 23U,
+    // The waits between waves asked of the compute engine, not of the 3D
+    // one (lsfg/deko3d/compute_wait.hpp). No pixel changed.
+    opt_compute_wait = 1U << 24U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr | opt_scale_once
-    | opt_light | opt_recorded;
-inline constexpr std::uint32_t known_optimizations = (opt_recorded << 1U) - 1U;
+    | opt_light | opt_recorded | opt_agree | opt_compute_wait;
+inline constexpr std::uint32_t known_optimizations = (opt_compute_wait << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {

@@ -74,6 +74,8 @@ endfunction()
 lsfg_runtime_shader(present_vert vert "${PROJECT_SOURCE_DIR}/shaders/present/present.vert")
 lsfg_runtime_shader(present_frag frag "${PROJECT_SOURCE_DIR}/shaders/present/present.frag")
 lsfg_runtime_shader(light_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/light.frag")
+lsfg_runtime_shader(agree_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/agree.frag")
+lsfg_runtime_shader(light_agree_frag frag "${PROJECT_SOURCE_DIR}/shaders/lsfg/light_agree.frag")
 lsfg_runtime_shader(bilinear comp "${PROJECT_SOURCE_DIR}/shaders/mako/bilinear.comp")
 # FSR's gathers were what those pairs broke. Every pair apart costs these 1 %.
 set(_settle_arguments --all)

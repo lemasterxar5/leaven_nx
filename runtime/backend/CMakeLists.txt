@@ -12,6 +12,7 @@ target_link_libraries(
     PUBLIC
         lsfg::cache_store
         lsfg::image_graph
+        lsfg::policy
         lsfg_project_options
     PRIVATE
         lsfg::dksh_format

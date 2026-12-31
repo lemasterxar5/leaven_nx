@@ -535,9 +535,11 @@ private:
 
 // The next height to try under lines when the memory bar (memory_mb) has no
 // room for them, 0 when the generator is not made any smaller: 360 lines
-// (generator_max_height's own limit).
+// (generator_max_height's own limit). 640 and 512 are whole tiles of the
+// images NVN lays out, 128 rows each: 540 lines take as much as 640, and 648
+// as much as 768.
 [[nodiscard]] constexpr std::uint32_t lower_height(const std::uint32_t lines) noexcept {
-    constexpr std::array<std::uint32_t, 11> heights{1080, 900, 810, 720, 648, 600, 540, 512, 480, 432, 360};
+    constexpr std::array<std::uint32_t, 12> heights{1080, 900, 810, 720, 648, 640, 600, 540, 512, 480, 432, 360};
     for (const std::uint32_t height : heights) {
         if (height < lines) {
             return height;

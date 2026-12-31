@@ -149,6 +149,10 @@ msgid "Light form"
 msgstr "Forma ligera"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less ghosting"
+msgstr "Menos ghosting"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Scale generated frame once"
 msgstr "Escalar una sola vez"
 
@@ -221,6 +225,10 @@ msgstr "Listas grabadas"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Waves"
 msgstr "Oleadas"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Compute-engine waits"
+msgstr "Esperas en el motor de cómputo"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "2D blit copies"

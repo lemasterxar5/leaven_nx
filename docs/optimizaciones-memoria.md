@@ -176,3 +176,33 @@ Idénticas pero no viables ahora, o no idénticas:
 | 58 | Uniformes y descriptores en un bloque | KB |
 | 59 | Memoria de comandos de la ventana virtual | 16 KB |
 | 60 | Granularidad del pool de 16 a 8 bytes | KB |
+
+## Segunda tanda (2026-12-31)
+
+La imagen no cambia. Calculado con los tamaños que usan deko3d y el puente; **sin medir en la consola**.
+
+| Qué | Ahorra |
+|---|---|
+| Scratch por warp de 4 a 2 KiB, lo que piden todos los shaders | 256 KiB |
+| Memoria de comandos de la cola de 512 a 256 KiB (un cuadro escribe 38, 88 con la cadena entera) | 256 KiB |
+| Porciones de comandos de 256 a 64 KiB, dos (un cuadro usa menos de 8) | 384 KiB |
+| Código solo de los pases que se ejecutan | ~70 KiB |
+| Historia del generador en bloques de 4 u 8 GOBs donde los de 16 dejan filas vacías (`block_linear::tightest_gobs`): 540 líneas ocupaban 640 y ahora 544 | 720 KiB a 540 líneas, 960 a 1080; nada a 512 ni a 640. No con ventana compartida, donde la dispone NVN |
+
+`opt_agree` gasta parte: la segunda imagen de brillo y la del movimiento acordado.
+
+El plugin cuenta además lo que va a gastar con más exactitud: antes suponía de más y elegía una altura menor de la que cabía.
+Generador y puente, en KiB, con ventana de 1080 líneas y flujo 1/4:
+
+| Altura | Ventana compartida | Ventana propia |
+|---|---|---|
+| 720 | 13.312 | 12.920 |
+| 648 | 12.132 | 11.196 |
+| **640** (nueva) | 10.284 | 10.212 |
+| 600 | 9.804 | 9.468 |
+| 540 | 8.752 | 7.960 |
+| 512 | 6.624 | 6.552 |
+
+640 líneas entra en la lista que prueba la altura automática: son bloques enteros de NVN y cuesta 1,8 MB menos que 648. En Breath
+of the Wild quedan unos 11.377 KiB para el generador y el puente, según el volcado del 2026-12-31: caben 640 líneas donde ahora
+usa 540, un 40 % más de píxeles.

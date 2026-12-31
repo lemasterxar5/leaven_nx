@@ -596,6 +596,19 @@ void test_protocol_v3() {
             }
             require(apart, "block-linear bytes do not overlap");
         }
+        // The blocks under an image: deko3d's own rule, and the ones that
+        // waste the fewest rows, never more than those.
+        require(bl::usual_gobs(8) == 1 && bl::usual_gobs(23) == 4 && bl::usual_gobs(80) == 8 && bl::usual_gobs(540) == 16,
+            "the usual blocks");
+        require(bl::tightest_gobs(540) == 4 && bl::tightest_gobs(720) == 4 && bl::tightest_gobs(1080) == 8
+                && bl::tightest_gobs(512) == 16 && bl::tightest_gobs(640) == 16,
+            "the tightest blocks");
+        bool tight = true;
+        for (std::uint32_t rows = 1; rows <= 1200; ++rows) {
+            const std::uint32_t gobs = bl::tightest_gobs(rows);
+            tight = tight && gobs <= bl::usual_gobs(rows) && bl::size(256, rows, gobs) <= bl::size(256, rows, bl::usual_gobs(rows));
+        }
+        require(tight, "never more memory than the usual ones");
         require(bl::offset(16, 0, 256, 16) == 32 && bl::offset(0, 1, 256, 16) == 16 && bl::offset(0, 2, 256, 16) == 64
                 && bl::offset(32, 0, 256, 16) == 256 && bl::offset(0, 8, 256, 16) == 512
                 && bl::offset(64, 0, 256, 16) == 8192 && bl::offset(0, 128, 256, 16) == 32768,
@@ -712,8 +725,9 @@ void test_lower_height() {
         lines = next;
         ++steps;
     }
-    require(lines == 360 && steps == 10, "down to 360");
+    require(lines == 360 && steps == 11, "down to 360");
     require(lower_height(720) == 648 && lower_height(700) == 648, "from any height, the next one down");
+    require(lower_height(648) == 640 && lower_height(600) == 540, "640 lines, whole tiles, among them");
     require(lower_height(512) == 480 && lower_height(432) == 360 && lower_height(360) == 0, "never under 360");
 }
 

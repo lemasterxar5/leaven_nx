@@ -3,19 +3,67 @@
 
 #include <lsfg/backend/light.hpp>
 
+#include <lsfg/common/block_linear.hpp>
 #include <lsfg/common/shader_set.hpp>
 
+#include <algorithm>
 #include <span>
 
 namespace lsfg::backend::light {
 namespace {
 
-constexpr std::uint32_t none = 0xFFFF'FFFFU;
+constexpr std::uint32_t none = no_image;
 
 [[nodiscard]] std::string_view name_of(const graph::Graph& graph, const std::uint32_t dispatch) noexcept {
     const std::span<const shaders::ChainSlot> slots = shaders::chain_slots();
     const std::uint32_t slot = graph.dispatches[dispatch].slot;
     return slot < slots.size() ? std::string_view{slots[slot].name} : std::string_view{};
+}
+
+// The image Plan::luma names: the one-channel image of the flow's own size
+// that the first pass stores, whole, in every phase, and that nothing else
+// stores and the passes that stay sample only after it in the same frame.
+// Then writing it by turns into two images changes nothing of the chain's.
+[[nodiscard]] std::uint32_t brightness(const graph::Graph& graph, const Plan& plan) {
+    if (graph.dispatches.empty() || plan.skip[0] != 0) {
+        return none;
+    }
+    order::Access first;
+    if (!order::access_of(graph, 0, 0, first)) {
+        return none;
+    }
+    std::uint32_t found = none;
+    for (std::uint32_t index = 0; index < first.write_count; ++index) {
+        const graph::ImageDesc& image = graph.images[first.writes[index]];
+        if (static_cast<graph::ExtentBase>(image.base) == graph::ExtentBase::flow && image.shift_before == 0
+            && image.ceil_halvings == 0 && image.shift_after == 0
+            && static_cast<graph::Format>(image.format) == graph::Format::r8
+            && static_cast<graph::ImageRole>(image.role) == graph::ImageRole::internal) {
+            if (found != none) {
+                return none;
+            }
+            found = first.writes[index];
+        }
+    }
+    if (found == none) {
+        return none;
+    }
+    for (std::uint32_t dispatch = 0; dispatch < graph.dispatches.size(); ++dispatch) {
+        for (std::uint32_t variant = 0; variant < graph.dispatches[dispatch].variant_count; ++variant) {
+            order::Access access;
+            if (!order::access_of(graph, dispatch, variant, access)) {
+                return none;
+            }
+            const std::span<const std::uint32_t> reads{access.reads, access.read_count};
+            const std::span<const std::uint32_t> writes{access.writes, access.write_count};
+            const bool sampled = std::find(reads.begin(), reads.end(), found) != reads.end();
+            const bool stored = std::find(writes.begin(), writes.end(), found) != writes.end();
+            if (stored != (dispatch == 0) || (dispatch == 0 && sampled)) {
+                return none;
+            }
+        }
+    }
+    return found;
 }
 
 } // namespace
@@ -127,6 +175,7 @@ bool plan(const graph::Graph& graph, Plan& out) {
             return refuse("a pass that stays stores the generated frame");
         }
     }
+    out.luma = brightness(graph, out);
     return true;
 }
 
@@ -147,13 +196,44 @@ std::uint64_t owned_memory_bytes(const graph::Graph& graph, const Plan& plan, co
     return total;
 }
 
+std::uint64_t laid_out_bytes(
+    const graph::Graph& graph, const Plan* const plan, const graph::Extent output, const bool agree) noexcept {
+    const graph::Extent flow = graph::flow_extent(graph.config, output);
+    std::uint64_t total = 0;
+    const auto add = [&total](const graph::Extent extent, const graph::Format format) noexcept {
+        const std::uint32_t gobs = block_linear::usual_gobs(extent.height);
+        const std::uint64_t block = std::uint64_t{gobs} * block_linear::gob_bytes;
+        total = (total + block - 1U) / block * block
+            + block_linear::size(extent.width * graph::bytes_per_pixel(format), extent.height, gobs);
+    };
+    for (std::size_t image = 0; image < graph.images.size(); ++image) {
+        const graph::ImageDesc& desc = graph.images[image];
+        const auto role = static_cast<graph::ImageRole>(desc.role);
+        if (role == graph::ImageRole::history || role == graph::ImageRole::generated
+            || (plan != nullptr && image < plan->used.size() && plan->used[image] == 0)) {
+            continue;
+        }
+        add(graph::evaluate(desc, output, flow), static_cast<graph::Format>(desc.format));
+    }
+    if (agree && plan != nullptr && plan->luma < graph.images.size()) {
+        const graph::ImageDesc& desc = graph.images[plan->luma];
+        add(graph::evaluate(desc, output, flow), static_cast<graph::Format>(desc.format));
+        add(agree_extent(output), graph::Format::rgba16f);
+    }
+    return total;
+}
+
 Draw draw(const graph::Config& config, const graph::Extent generator, const float timestamp) noexcept {
     const float scale = graph::constant_buffer(1, config).resolution_inverse_scale;
     const float before = 2.0F * timestamp * scale;
     const float after = 2.0F * (1.0F - timestamp) * scale;
     const auto width = static_cast<float>(generator.width == 0 ? 1U : generator.width);
     const auto height = static_cast<float>(generator.height == 0 ? 1U : generator.height);
-    return Draw{{before / width, before / height, after / width, after / height}, {1.0F - timestamp, timestamp}, {}};
+    const graph::Extent cells = agree_extent(generator);
+    return Draw{{before / width, before / height, after / width, after / height}, {1.0F - timestamp, timestamp},
+        {1.0F / static_cast<float>(cells.width == 0 ? 1U : cells.width),
+            1.0F / static_cast<float>(cells.height == 0 ? 1U : cells.height)},
+        {agree_step / width, agree_step / height}, {}};
 }
 
 } // namespace lsfg::backend::light

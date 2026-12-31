@@ -149,6 +149,10 @@ msgid "Light form"
 msgstr "가벼운 방식"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Less ghosting"
+msgstr "잔상 줄이기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Scale generated frame once"
 msgstr "한 번만 확대"
 
@@ -221,6 +225,10 @@ msgstr "기록된 목록"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Waves"
 msgstr "웨이브"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Compute-engine waits"
+msgstr "컴퓨트 엔진에서 대기"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "2D blit copies"

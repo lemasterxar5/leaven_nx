@@ -177,6 +177,8 @@ Preview::GenConfig Preview::wanted_config() const noexcept {
     config.performance = settings.preset == protocol::QualityPreset::performance;
     config.sampler_base_level = has(settings, protocol::opt_sampler_base_level);
     config.light = has(settings, protocol::opt_light);
+    config.agree = config.light && has(settings, protocol::opt_agree);
+    config.compute_wait = has(settings, protocol::opt_compute_wait);
     return config;
 }
 

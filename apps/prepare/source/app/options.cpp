@@ -217,6 +217,10 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the "
         "same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off.",
         {{"Half the GPU time", true}, {"Less memory", true}}, Example::generated, Focus::street));
+    image.options.push_back(optimization<protocol::opt_agree>("Less ghosting",
+        "Where the two real frames do not match, looks for the movement they agree on instead of mixing them, so what moves "
+        "fast leaves less of a double image. It costs very little GPU time and works only with Light form.",
+        {{"Cleaner movement", true}, {"More GPU", false}}, Example::generated, Focus::street));
     image.options.push_back({"Preset",
         "The network that follows what moves. Performance is the light one. Balanced and Conservative use the full one, "
         "which costs about twice the GPU time and rarely looks better.",
@@ -321,6 +325,9 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "Writes the GPU's orders once and repeats them in every frame. It saves a little CPU. The picture is the same.", {{"Less CPU", true}}));
     speed.options.push_back(optimization<protocol::opt_waves>("Waves",
         "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same.", {{"Less GPU", true}}));
+    speed.options.push_back(optimization<protocol::opt_compute_wait>("Compute-engine waits",
+        "The generator's steps wait for each other without the GPU changing engines in between. The picture is the same.",
+        {{"Less GPU", true}}));
     speed.options.push_back(optimization<protocol::opt_blit_copies>("2D blit copies",
         "Copies pictures with the GPU's 2D engine, which is faster. The picture is the same.", {{"Less GPU", true}}));
     speed.options.push_back(optimization<protocol::opt_direct_out>("Direct output",

@@ -303,7 +303,7 @@ struct OptimizationName {
     protocol::Optimization bit;
 };
 
-constexpr std::array<OptimizationName, 23> optimization_names{{
+constexpr std::array<OptimizationName, 25> optimization_names{{
     {"opt_waves", protocol::opt_waves},
     {"opt_direct_out", protocol::opt_direct_out},
     {"opt_real_from_history", protocol::opt_real_from_history},
@@ -327,6 +327,8 @@ constexpr std::array<OptimizationName, 23> optimization_names{{
     {"opt_start_at_once", protocol::opt_start_at_once},
     {"opt_light", protocol::opt_light},
     {"opt_recorded", protocol::opt_recorded},
+    {"opt_agree", protocol::opt_agree},
+    {"opt_compute_wait", protocol::opt_compute_wait},
 }};
 
 template <std::size_t N>

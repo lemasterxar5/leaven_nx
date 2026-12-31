@@ -635,6 +635,9 @@ public:
         // LSFG's whole chain.
         list->addItem(new tsl::elm::CategoryHeader(tr("Less GPU, slightly different image")));
         list->addItem(optimization_item(tr("Light form"), protocol::opt_light));
+        // With it: a small draw first, for the motion the real frames agree
+        // on where they would leave a double image.
+        list->addItem(optimization_item(tr("Less ghosting"), protocol::opt_agree));
         // The generator smaller than the window: its frame scaled once, by
         // NVN's copy into the window, with no draw before it, and less
         // memory. The filter is NVN's, not the draw's: not the same bit for
@@ -708,6 +711,7 @@ public:
         // The chain's commands recorded once and called each frame.
         list->addItem(optimization_item(tr("Recorded lists"), protocol::opt_recorded));
         list->addItem(optimization_item(tr("Waves"), protocol::opt_waves));
+        list->addItem(optimization_item(tr("Compute-engine waits"), protocol::opt_compute_wait));
         list->addItem(optimization_item(tr("2D blit copies"), protocol::opt_blit_copies));
         // renut's direct out under the bridge: LSFG's last pass writes the
         // generated frame's output itself, with no draw after the chain,
@@ -1480,6 +1484,12 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
         std::fprintf(file, "LSFG light form (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_light) != 0 ? "on" : "off",
             (status.active_optimizations & protocol::opt_light) != 0 ? "in use" : "not in use");
+        std::fprintf(file, "LSFG less ghosting (Optimizations): %s, %s\n",
+            (control.optimizations & protocol::opt_agree) != 0 ? "on" : "off",
+            (status.active_optimizations & protocol::opt_agree) != 0 ? "in use" : "not in use");
+        std::fprintf(file, "LSFG compute-engine waits (Optimizations): %s, %s\n",
+            (control.optimizations & protocol::opt_compute_wait) != 0 ? "on" : "off",
+            (status.active_optimizations & protocol::opt_compute_wait) != 0 ? "in use" : "not in use");
         std::fprintf(file, "LSFG recorded lists (Optimizations): %s, %s\n",
             (control.optimizations & protocol::opt_recorded) != 0 ? "on" : "off",
             (status.active_optimizations & protocol::opt_recorded) != 0 ? "in use" : "not in use");

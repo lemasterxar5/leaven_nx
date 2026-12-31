@@ -236,6 +236,7 @@ msgstr "更清晰"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "更多 GPU"
 
@@ -339,6 +340,7 @@ msgstr "在几乎没有细节的地方（例如晴朗的天空）使用简单滤
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "更少 GPU"
 
@@ -370,6 +372,18 @@ msgstr "GPU 时间减半"
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
 msgstr "更少内存"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less ghosting"
+msgstr "减少重影"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Where the two real frames do not match, looks for the movement they agree on instead of mixing them, so what moves fast leaves less of a double image. It costs very little GPU time and works only with Light form."
+msgstr "当两帧真实画面对不上时，会寻找它们一致的运动，而不是把两帧混在一起，因此快速移动的物体重影更少。只占用极少的 GPU 时间，且仅在开启轻量模式时有效。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Cleaner movement"
+msgstr "运动更干净"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Preset"
@@ -579,6 +593,14 @@ msgstr "分波执行"
 #: apps/prepare/source/app/options.cpp
 msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
 msgstr "重新安排生成器的步骤，让 GPU 在步骤之间的停顿减半。画面相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Compute-engine waits"
+msgstr "在计算引擎中等待"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The generator's steps wait for each other without the GPU changing engines in between. The picture is the same."
+msgstr "生成器的各个步骤互相等待时，GPU 不再切换引擎。画面不变。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "2D blit copies"

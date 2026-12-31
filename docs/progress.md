@@ -339,3 +339,9 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Era el caso de tamaño fijo: pide 3120 MB, que reparte en 32 para su `malloc` y 3088 para lo demás. El plugin se queda los 14 MB que sobran y su `malloc` le da otros 14; usa 28.276 KiB de 30.336.
   - Al proceso le quedan 644 KiB sin asignar, siempre los mismos. Sin probar: portátil, más de 540 líneas, los escaladores y partidas largas.
   - En este juego no hay que apartar memoria antes del arranque («Set aside for this game» con «Take it from the running game» apagada): lo cierra.
+- 2026-12-31: menos ghosting, menos memoria y menos GPU en LSFG, a petición del usuario («reducir el ghosting y el uso de memoria y gpu del lsfg lo maximo que puedas»). **Medido y simulado en PC; en la consola, ni visto ni medido.** Detalle al final de `docs/optimizaciones-gpu.md` y de `docs/optimizaciones-memoria.md`.
+  - `opt_agree` («Less ghosting»): donde los dos reales no coinciden busca el movimiento en que sí. En 12 vídeos a 1/4, +0,6 dB y un 22 % menos de doble imagen; a 1/2 y 1/1 también mejora. Cuesta unos 0,07 ms en la GPU del PC. Cambia la imagen.
+  - `opt_compute_wait` («Compute-engine waits»): la cadena ya no salta al motor 3D en cada espera. Y con ventana compartida NVN escribe en la entrada del generador, sin la copia de deko3d. Misma imagen las dos.
+  - Memoria: ~1 MB fijo menos, 0,7 MB más a 540 líneas en juegos con ventana propia, y cuentas más exactas. Altura nueva de 640 líneas en la automática: en Breath of the Wild debería pasar de 540 a 640.
+  - Las dos opciones, encendidas de fábrica también en los perfiles que no las nombran, están en el overlay y en la app, en los diez idiomas.
+  - 15 pruebas bien, sin avisos al compilar.

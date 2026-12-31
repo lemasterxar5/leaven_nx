@@ -236,6 +236,7 @@ msgstr "Più nitido"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "Più GPU"
 
@@ -339,6 +340,7 @@ msgstr "Usa un filtro semplice dove non c'è quasi dettaglio, come un cielo sere
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "Meno GPU"
 
@@ -370,6 +372,18 @@ msgstr "Metà tempo di GPU"
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
 msgstr "Meno memoria"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less ghosting"
+msgstr "Meno ghosting"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Where the two real frames do not match, looks for the movement they agree on instead of mixing them, so what moves fast leaves less of a double image. It costs very little GPU time and works only with Light form."
+msgstr "Dove i due fotogrammi reali non coincidono, cerca il movimento su cui concordano invece di mescolarli, così ciò che si muove in fretta lascia meno immagine doppia. Costa pochissimo tempo di GPU e funziona solo con la Forma leggera."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Cleaner movement"
+msgstr "Movimento più pulito"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Preset"
@@ -579,6 +593,14 @@ msgstr "Ondate"
 #: apps/prepare/source/app/options.cpp
 msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
 msgstr "Ordina i passi del generatore in modo che la GPU si fermi la metà delle volte. L'immagine è la stessa."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Compute-engine waits"
+msgstr "Attese nel motore di calcolo"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The generator's steps wait for each other without the GPU changing engines in between. The picture is the same."
+msgstr "I passi del generatore si aspettano a vicenda senza che la GPU cambi motore nel mezzo. L'immagine è la stessa."
 
 #: apps/prepare/source/app/options.cpp
 msgid "2D blit copies"

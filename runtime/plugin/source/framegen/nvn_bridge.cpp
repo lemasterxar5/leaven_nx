@@ -152,6 +152,10 @@ void NvnBridge::destroy() noexcept {
     for (Shared& image : scaled_) {
         drop(image);
     }
+    for (Shared& image : inputs_) {
+        drop(image);
+    }
+    input_commands_ = {};
     scaled_ready_ = false;
     scaled_shown_ = {};
     scaled_width_ = 0;
@@ -234,7 +238,8 @@ std::size_t NvnBridge::slot_bytes(const std::uint32_t width, const std::uint32_t
     const std::uint32_t image_size = align_up(std::uint64_t{stride} * height, texture_alignment);
     const std::size_t scaled = scaled_bytes(scaled_width, scaled_height);
     const std::uint32_t images = from_drawn ? 0U : images_per_slot(outputs, scaled != 0);
-    return std::size_t{image_size} * images + scaled + command_memory + control_memory;
+    return std::size_t{image_size} * images + scaled * (from_drawn ? 1U + input_count : 1U) + command_memory
+        + control_memory;
 }
 
 bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint32_t width, const std::uint32_t height,
@@ -299,7 +304,11 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
         scaled_[slot].offset = static_cast<std::uint32_t>(images_end + slot * scaled_size);
     }
-    storage_size_ = align_up(images_end + std::uint64_t{scaled_size} * slots_, pool_alignment);
+    for (std::uint32_t index = 0; index < input_count; ++index) {
+        inputs_[index].offset = static_cast<std::uint32_t>(images_end + (slots_ + index) * scaled_size);
+    }
+    storage_size_ = align_up(
+        images_end + std::uint64_t{scaled_size} * (slots_ + (from_drawn() ? input_count : 0U)), pool_alignment);
     storage_ = std::aligned_alloc(texture_alignment, storage_size_);
     control_ = std::aligned_alloc(16, control_bytes_);
     if (storage_ == nullptr || control_ == nullptr) {
@@ -419,7 +428,17 @@ bool NvnBridge::make_scaled() noexcept {
     }
     const std::uint32_t row_bytes = scaled_width_ * 4U;
     const std::size_t room = scaled_bytes(scaled_width_, scaled_height_);
+    // A scaled image per slot and, from_drawn, the two inputs: all alike.
+    std::array<Shared*, max_slots + input_count> images{};
+    std::uint32_t count = 0;
     for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        images[count++] = &scaled_[slot];
+    }
+    for (std::uint32_t index = 0; from_drawn() && index < input_count; ++index) {
+        images[count++] = &inputs_[index];
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        Shared& shared = *images[index];
         NvnObject builder;
         void* const tb = builder.bytes.data();
         fn<TexBuilderDefaults>(procs_.texture_builder_set_defaults)(tb);
@@ -432,9 +451,9 @@ bool NvnBridge::make_scaled() noexcept {
             return false;
         }
         fn<TexBuilderStorage>(procs_.texture_builder_set_storage)(tb, pool_.bytes.data(),
-            static_cast<std::ptrdiff_t>(scaled_[slot].offset));
-        scaled_[slot].nvn_ready = fn<TexInitialize>(procs_.texture_initialize)(scaled_[slot].texture.bytes.data(), tb) != 0;
-        if (!scaled_[slot].nvn_ready) {
+            static_cast<std::ptrdiff_t>(shared.offset));
+        shared.nvn_ready = fn<TexInitialize>(procs_.texture_initialize)(shared.texture.bytes.data(), tb) != 0;
+        if (!shared.nvn_ready) {
             return false;
         }
     }
@@ -479,24 +498,24 @@ bool NvnBridge::make_scaled() noexcept {
     }
     const auto shift = static_cast<std::uint32_t>(__builtin_ctz(possible));
     scaled_gobs_ = 1U << shift;
-    for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+    for (std::uint32_t index = 0; index < count; ++index) {
+        Shared& shared = *images[index];
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, dk_);
-        // LSFG's light form draws into it, and the 2D engine reads it as the
-        // capture: flags deko3d only checks, the layout is the same.
+        // LSFG's light form draws into the scaled ones: flags deko3d only
+        // checks, the layout is the same.
         maker.flags = DkImageFlags_BlockLinear | DkImageFlags_CustomTileSize | DkImageFlags_UsageLoadStore
-            | DkImageFlags_UsageRender
-            | (from_drawn() ? static_cast<std::uint32_t>(DkImageFlags_Usage2DEngine) : 0U);
+            | DkImageFlags_UsageRender;
         // The window's bytes, whatever its format makes of them (sRGB).
         maker.format = DkImageFormat_RGBA8_Unorm;
         maker.dimensions[0] = scaled_width_;
         maker.dimensions[1] = scaled_height_;
         maker.tileSize = static_cast<DkTileSize>(DkTileSize_OneGob + shift);
-        dkImageLayoutInitialize(&scaled_[slot].layout, &maker);
-        if (dkImageLayoutGetSize(&scaled_[slot].layout) > room) {
+        dkImageLayoutInitialize(&shared.layout, &maker);
+        if (dkImageLayoutGetSize(&shared.layout) > room) {
             return false;
         }
-        dkImageInitialize(&scaled_[slot].image, &scaled_[slot].layout, dk_memory_, scaled_[slot].offset);
+        dkImageInitialize(&shared.image, &shared.layout, dk_memory_, shared.offset);
     }
     return true;
 }
@@ -606,12 +625,12 @@ bool NvnBridge::record() noexcept {
         }
     };
     if (from_drawn()) {
-        for (std::uint32_t slot = 0; slot < slots_; ++slot) {
+        for (std::uint32_t index = 0; index < input_count; ++index) {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
             fresh();
-            copy(commands, window_[drawn_], nullptr, &seen_region, scaled_[slot].texture.bytes.data(), nullptr,
+            copy(commands, window_[drawn_], nullptr, &seen_region, inputs_[index].texture.bytes.data(), nullptr,
                 &scaled_whole, copy_linear_filter);
-            capture_commands_[slot][drawn_] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
+            input_commands_[index] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
         }
     }
     for (std::uint32_t texture = 0; texture < window_count_; ++texture) {

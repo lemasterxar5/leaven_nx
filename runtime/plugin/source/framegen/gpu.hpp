@@ -35,15 +35,19 @@ public:
     // (the next is recorded once its presents are done): two slices, not
     // renut's four, and 512 KiB less.
     static constexpr std::uint32_t slices = 2;
-    static constexpr std::uint32_t slice_size = 256U * 1024U;
+    // A frame's commands take under 8 KiB: the dispatches' jobs go into the
+    // queue's own memory (below), not here. The app's scenes take more, and
+    // it asks for it (create).
+    static constexpr std::uint32_t usual_slice = 64U * 1024U;
     // The queue's ring of compute jobs (QMD and constants, 1 KiB each):
     // deko3d waits for the GPU to be idle and invalidates the constant cache
     // each time it wraps. deko3d's default.
     static constexpr std::uint32_t compute_job_slots = 128;
     // The queue's own command memory, where deko3d writes each job (about
-    // 0.9 KiB a dispatch, 88 KiB a frame), signalling a fence every
-    // sixteenth and kicking the GPU off past the threshold.
-    static constexpr std::uint32_t queue_command_memory = 512U * 1024U;
+    // 0.9 KiB a dispatch, 88 KiB a frame of the whole chain, 38 of the light
+    // form), signalling a fence every sixteenth and kicking the GPU off past
+    // the threshold, which a frame does not reach.
+    static constexpr std::uint32_t queue_command_memory = 256U * 1024U;
     static constexpr std::uint32_t queue_flush_threshold = queue_command_memory / 2U;
 
     Gpu() noexcept = default;
@@ -51,7 +55,15 @@ public:
     Gpu(const Gpu&) = delete;
     Gpu& operator=(const Gpu&) = delete;
 
-    [[nodiscard]] ErrorCode create() noexcept;
+    // What it takes of the game's memory, a piece at a time: the queue's
+    // work memory (scratch and jobs) and command memory, the slices, the
+    // programs' code, and the tables and deko3d's own objects.
+    static constexpr std::array<std::uint32_t, 5> pieces{
+        queue_scratch_per_warp * 128U + compute_job_slots * 1024U + (16U << 10U), queue_command_memory + (8U << 10U),
+        slices * usual_slice + (8U << 10U), 176U << 10U, 64U << 10U};
+
+    // slice: the command memory of one frame.
+    [[nodiscard]] ErrorCode create(std::uint32_t slice = usual_slice) noexcept;
     [[nodiscard]] bool valid() const noexcept {
         return device_ != nullptr && (queue_ != nullptr || released_);
     }
@@ -110,7 +122,8 @@ public:
     void draw_bound(DkCmdBuf commands, DkResHandle texture, Rect from, std::uint32_t src_width,
         std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width, std::uint32_t dst_height) noexcept;
     // The generated frame of LSFG's light form, drawn from the chain's tables
-    // into the whole of dst (FrameGen::light_draw).
+    // into the whole of dst (FrameGen::light_draw), after the small draw that
+    // looks for the agreed motion when it has one.
     void draw_light(DkCmdBuf commands, const LightDraw& light, const DkImage& dst, std::uint32_t dst_width,
         std::uint32_t dst_height) noexcept;
     // The chain bound its own tables since: the next draw or upscale binds
@@ -175,6 +188,7 @@ private:
     Block command_memory_;
     std::array<DkFence, slices> fences_{};
     std::array<bool, slices> fence_used_{};
+    std::uint32_t slice_size_{};
     std::uint32_t slice_{};
     std::uint32_t current_{};
 
@@ -182,6 +196,8 @@ private:
     DkShader present_vertex_{};
     DkShader present_fragment_{};
     DkShader light_fragment_{};
+    DkShader agree_fragment_{};
+    DkShader light_agree_fragment_{};
     DkShader mako_{};
     DkShader mako_flat_{};
     DkShader mako_marks_{};

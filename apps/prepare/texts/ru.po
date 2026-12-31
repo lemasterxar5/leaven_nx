@@ -236,6 +236,7 @@ msgstr "Чётче"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "Больше GPU"
 
@@ -339,6 +340,7 @@ msgstr "Там, где почти нет деталей, например на �
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "Меньше GPU"
 
@@ -370,6 +372,18 @@ msgstr "Вдвое меньше времени GPU"
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
 msgstr "Меньше памяти"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Less ghosting"
+msgstr "Меньше двоения"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Where the two real frames do not match, looks for the movement they agree on instead of mixing them, so what moves fast leaves less of a double image. It costs very little GPU time and works only with Light form."
+msgstr "Там, где два настоящих кадра не совпадают, ищет движение, в котором они сходятся, а не смешивает их, поэтому быстрые объекты меньше двоятся. Стоит очень мало времени GPU и работает только с Лёгкой формой."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Cleaner movement"
+msgstr "Движение чище"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Preset"
@@ -579,6 +593,14 @@ msgstr "Волны"
 #: apps/prepare/source/app/options.cpp
 msgid "Orders the generator's steps so the GPU stops half as many times between them. The picture is the same."
 msgstr "Упорядочивает шаги генератора так, что GPU вдвое реже останавливается между ними. Картинка та же."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Compute-engine waits"
+msgstr "Ожидания в вычислительном блоке"
+
+#: apps/prepare/source/app/options.cpp
+msgid "The generator's steps wait for each other without the GPU changing engines in between. The picture is the same."
+msgstr "Шаги генератора ждут друг друга, и GPU не переключает блоки между ними. Картинка та же."
 
 #: apps/prepare/source/app/options.cpp
 msgid "2D blit copies"

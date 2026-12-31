@@ -1053,3 +1053,49 @@ quedarían en unos 2 y unos 5,3. **Sin medir en la consola.**
   propósito, los seis detectados.
 - El código de uam, en el intérprete: igual que la GPU del PC a 1 paso (Mako con bordes, 0 píxeles por encima; FSR 1 con
   bordes, 2).
+
+# Menos ghosting en la forma ligera (`opt_agree`)
+
+Encendida de fábrica. En el overlay: **Advanced** → **Image quality** → «Less ghosting», bajo «Light form», de la que depende.
+**Medida en PC; en la consola, ni vista ni medida.** Cambia la imagen.
+
+La doble imagen sale de mezclar dos reales que no coinciden a lo largo del movimiento: en el borde de algo que se mueve,
+el campo es una mezcla de dos movimientos. Ahora son dos dibujos:
+
+1. `shaders/lsfg/agree.frag`, pequeño (una celda por cada 16 píxeles del generador): prueba el movimiento del campo, el de ocho
+   vecinos y ninguno, y se queda con aquel en que más se parecen los dos reales. Compara el brillo que la cadena ya calcula
+   (imagen 4), del que se guarda también el del real anterior, por turnos en dos imágenes. Donde el campo ya acierta no busca.
+2. `shaders/lsfg/light_agree.frag`: la mezcla de antes y, donde los dos reales no coinciden, también la del movimiento
+   acordado. Pesa cada una por lo que coinciden sus dos texels; elegir una sola por píxel rompía las cosas finas.
+
+Doce tramos de vídeos del usuario con el cuadro real de en medio como referencia. «Peor 5 %» es el error medio del 5 % de
+píxeles que peor quedan, y «bordes», los bordes que el generado tiene de más (la doble imagen); en las dos, menos es mejor.
+ms del dibujo en la GPU del PC:
+
+| Tamaño y flujo | PSNR | SSIM | Peor 5 % | Bordes | Dibujo |
+|---|---|---|---|---|---|
+| 1280x720, 1/4 | 26,09 a 26,69 | 0,826 a 0,844 | 52,0 a 50,0 | 0,353 a 0,275 | 0,19 a 0,26 |
+| 912x512, 1/4 | 24,96 a 25,59 | 0,801 a 0,823 | 54,9 a 52,4 | 0,260 a 0,196 | 0,10 a 0,15 |
+| 1280x720, 1/2 | 26,76 a 27,07 | 0,846 a 0,854 | 50,3 a 49,1 | 0,335 a 0,270 | 0,26 |
+| 1280x720, 1/1 | 27,13 a 27,20 | 0,853 a 0,857 | 48,9 a 48,3 | 0,335 a 0,271 | 0,28 |
+
+No lo arregla todo: un poste que cruza muy deprisa y los números del marcador sobre un fondo en movimiento siguen mal en todas
+las variantes probadas, porque en ninguno de los dos reales está lo que falta.
+
+# Las esperas entre oleadas en el motor de cómputo (`opt_compute_wait`)
+
+Encendida de fábrica. **Advanced** → **Optimizations** → «Compute-engine waits». La imagen es la misma. **Sin medir en la consola.**
+
+`dkCmdBufBarrier` escribe la espera en el subcanal 3D. Cada oleada (26 en la forma ligera) pasaba así del motor de cómputo al
+3D y de vuelta, y cada cambio de subcanal para la GPU. La clase de cómputo tiene los mismos métodos (`clb1c0.h` de NVIDIA:
+`WAIT_FOR_IDLE` 0x0110 e `INVALIDATE_TEXTURE_DATA_CACHE_NO_WFI` 0x1288), así que `runtime/deko3d` los escribe ahí y la
+cadena no sale del motor de cómputo hasta el dibujo.
+
+# Con ventana compartida, NVN escribe en la entrada del generador
+
+Antes NVN escalaba el cuadro del juego a una imagen y deko3d la copiaba a la historia del generador. Ahora la historia son dos
+imágenes del puente y NVN escribe directamente en la que toca (`NvnBridge::input`, `FrameGen::set_history`): una copia menos por
+cuadro, la misma imagen y la misma memoria. Con un solo cuadro en vuelo, nada lee la imagen que se está escribiendo.
+
+En el simulador del PC, con las dos entradas modeladas, 48 partidas al azar (ventanas nuevas, recortes, pausas y ajustes) sin
+errores; con las entradas cambiadas a propósito, miles.

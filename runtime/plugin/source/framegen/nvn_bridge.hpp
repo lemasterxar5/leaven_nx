@@ -144,9 +144,10 @@ public:
         std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0, bool from_drawn = false) noexcept;
     // Without a capture: the real frame goes to the window straight from the
     // texture the game drew it in, and the generator's input is that texture
-    // scaled by NVN's filtered copy into the scaled image, which holds the
-    // generated frame afterwards. One copy of the window's size fewer each
-    // frame, and its image (8 MiB at 1080p) not made.
+    // scaled by NVN's filtered copy, straight into the generator's own
+    // history (inputs, two images by turns, made here for NVN to write). One
+    // copy of the window's size fewer each frame, and its image (8 MiB at
+    // 1080p) not made; nor a copy of deko3d's from one to the other.
     [[nodiscard]] bool from_drawn() const noexcept {
         return drawn_ != no_texture;
     }
@@ -223,10 +224,13 @@ public:
     [[nodiscard]] bool set_crop(CropRect crop) noexcept;
 
     // deko3d's views of the shared images, by slot. The capture is of the
-    // window's size, or from_drawn of the scaled image's, and then only good
-    // until the generated frame is stored over it.
+    // window's size; from_drawn has none, but the two inputs.
     [[nodiscard]] const DkImage& capture(std::uint32_t slot) const noexcept {
-        return from_drawn() ? scaled_[slot].image : captures_[slot].image;
+        return captures_[slot].image;
+    }
+    static constexpr std::uint32_t input_count = 2;
+    [[nodiscard]] const DkImage& input(const std::uint32_t index) const noexcept {
+        return inputs_[index].image;
     }
     // A texel of a capture or an output, read by the CPU (the pool is CPU
     // uncached): x, y in the image. 0 for a capture not kept.
@@ -272,8 +276,10 @@ public:
     [[nodiscard]] std::uint32_t window_count() const noexcept {
         return window_count_;
     }
-    [[nodiscard]] std::uint64_t capture_from(std::uint32_t texture, std::uint32_t slot) const noexcept {
-        return capture_commands_[slot][texture];
+    // input: from_drawn, which of the inputs the copy goes into.
+    [[nodiscard]] std::uint64_t capture_from(
+        std::uint32_t texture, std::uint32_t slot, std::uint32_t input) const noexcept {
+        return from_drawn() ? input_commands_[input % input_count] : capture_commands_[slot][texture];
     }
     [[nodiscard]] std::uint64_t present_from(std::uint32_t slot, std::uint32_t output, std::uint32_t texture) const noexcept {
         if (output == 0 && scaled_shown_[slot]) {
@@ -358,6 +364,9 @@ private:
     std::uint32_t copy_width_{};
     std::uint32_t copy_height_{};
     std::array<Shared, max_slots> scaled_{};
+    // from_drawn: the generator's history, laid out as the scaled images.
+    std::array<Shared, input_count> inputs_{};
+    std::array<std::uint64_t, input_count> input_commands_{};
     std::array<std::array<std::uint64_t, max_window_textures>, max_slots> scaled_commands_{};
     std::array<bool, max_slots> scaled_shown_{};
     std::uint32_t scaled_width_{};

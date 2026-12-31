@@ -171,6 +171,52 @@ void check_chain(const bool performance, const Flow flow) {
         fail(name + ": the images it does without");
     }
 
+    // Less ghosting: the brightness is a one-channel image of the flow's size,
+    // stored by the first pass alone, and with two of them by turns every
+    // pass that stays samples what it did.
+    if (plan.luma == light::no_image || g.images[plan.luma].format != static_cast<std::uint8_t>(graph::Format::r8)
+        || graph::evaluate(g.images[plan.luma], output, graph::flow_extent(config, output)).width
+            != graph::flow_extent(config, output).width) {
+        fail(name + ": no brightness to keep");
+    } else {
+        for (std::uint32_t phase = 0; phase < schedule.cycle; ++phase) {
+            bool stored = false;
+            for (std::uint32_t dispatch = 0; dispatch < g.dispatches.size(); ++dispatch) {
+                order::Access access;
+                if (plan.skip[dispatch] != 0 || !order::access_of(g, dispatch, phase, access)) {
+                    continue;
+                }
+                for (std::uint32_t index = 0; index < access.read_count; ++index) {
+                    if (access.reads[index] == plan.luma && !stored) {
+                        fail(name + ": a pass samples the last frame's brightness");
+                    }
+                }
+                for (std::uint32_t index = 0; index < access.write_count; ++index) {
+                    if (access.writes[index] == plan.luma) {
+                        stored = true;
+                        if (dispatch != 0) {
+                            fail(name + ": another pass stores the brightness");
+                        }
+                    }
+                }
+            }
+            if (!stored) {
+                fail(name + ": a phase without its brightness");
+            }
+        }
+        if (schedule.cycle % 2U != 0) {
+            fail(name + ": a cycle of phases that two images by turns do not fit");
+        }
+    }
+    // As laid out in memory: more than the texels alone, less ghosting two
+    // images more, and never the whole chain's.
+    const std::uint64_t laid = light::laid_out_bytes(g, &plan, output, false);
+    const std::uint64_t laid_agree = light::laid_out_bytes(g, &plan, output, true);
+    if (laid < less || laid_agree <= laid || laid_agree - laid > (2ULL << 20U)
+        || laid_agree >= light::laid_out_bytes(g, nullptr, output, true)) {
+        fail(name + ": the images as laid out");
+    }
+
     // The draw's constants: what "generate" reaches with, at any timestamp.
     const float unit = static_cast<float>(flow.denominator) / static_cast<float>(flow.numerator);
     for (const float t : {0.5F, 0.375F, 0.7F}) {
@@ -179,7 +225,9 @@ void check_chain(const bool performance, const Flow flow) {
             || std::fabs(draw.reach[1] * 720.0F - 2.0F * t * unit) > 1e-4F
             || std::fabs(draw.reach[2] * 1280.0F - 2.0F * (1.0F - t) * unit) > 1e-4F
             || std::fabs(draw.reach[3] * 720.0F - 2.0F * (1.0F - t) * unit) > 1e-4F
-            || std::fabs(draw.weight[0] - (1.0F - t)) > 1e-6F || std::fabs(draw.weight[1] - t) > 1e-6F) {
+            || std::fabs(draw.weight[0] - (1.0F - t)) > 1e-6F || std::fabs(draw.weight[1] - t) > 1e-6F
+            || std::fabs(draw.cell[0] * 1280.0F - 16.0F) > 1e-3F || std::fabs(draw.cell[1] * 720.0F - 16.0F) > 1e-3F
+            || std::fabs(draw.step[0] * 1280.0F - 8.0F) > 1e-3F || std::fabs(draw.step[1] * 720.0F - 8.0F) > 1e-3F) {
             fail(name + ": the draw's constants");
         }
     }
@@ -200,6 +248,15 @@ void check_chain(const bool performance, const Flow flow) {
         return x.bindings.data() + x.variants[x.dispatches[dispatch].variant_first + variant].binding_first;
     };
     const auto last = static_cast<std::uint32_t>(g.dispatches.size() - 1U);
+    // A graph whose first pass is another keeps the form without that draw.
+    {
+        graph::Graph other = g;
+        light::Plan taken;
+        other.images[plan.luma].format = static_cast<std::uint8_t>(graph::Format::rgba8);
+        if (!light::plan(other, taken) || taken.luma != light::no_image) {
+            fail(name + ": a brightness of four channels");
+        }
+    }
     refused("two generated frames", [](graph::Graph& x) { x.config.generated_frames = 2; });
     refused("another last pass", [&](graph::Graph& x) { std::swap(x.dispatches[last], x.dispatches[last - 1U]); });
     refused("the blend with its two frames the other way", [&](graph::Graph& x) {

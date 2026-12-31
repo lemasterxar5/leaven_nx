@@ -486,7 +486,7 @@ int main() {
     bool started = false;
     {
         auto gpu = std::make_unique<Gpu>();
-        const lsfg::ErrorCode made = gpu->create();
+        const lsfg::ErrorCode made = gpu->create(256U << 10U);
         if (lsfg::succeeded(made)) {
             started = run(*gpu);
         } else {

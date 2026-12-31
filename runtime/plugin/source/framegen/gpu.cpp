@@ -5,10 +5,12 @@
 
 #include "mako_params.hpp"
 
+#include <agree_frag_dksh.h>
 #include <bilinear_dksh.h>
 #include <fsr1_dksh.h>
 #include <fsr1_edges_dksh.h>
 #include <fsr1_marks_dksh.h>
+#include <light_agree_frag_dksh.h>
 #include <light_frag_dksh.h>
 #include <mako_dksh.h>
 #include <mako_edges_dksh.h>
@@ -93,8 +95,8 @@ bool Gpu::create_queue() noexcept {
     // deko3d's 64 KiB, flushed at 8 KiB, kicked the GPU off about every nine
     // dispatches inside the chain, each kick followed by invalidating every
     // cache and flushing and invalidating the L2 (Queue::postSubmitFlush),
-    // and signalled a fence every 4 KiB. With 512 KiB flushed at 256, a
-    // frame's jobs go out with its own flush and a fence every 32 KiB.
+    // and signalled a fence every 4 KiB. With 256 KiB flushed at 128, a
+    // frame's jobs go out with its own flush and a fence every 16 KiB.
     queue_maker.commandMemorySize = queue_command_memory;
     queue_maker.flushThreshold = queue_flush_threshold;
     queue_ = dkQueueCreate(&queue_maker);
@@ -127,7 +129,8 @@ bool Gpu::restore_queue() noexcept {
     return true;
 }
 
-ErrorCode Gpu::create() noexcept {
+ErrorCode Gpu::create(const std::uint32_t slice) noexcept {
+    slice_size_ = slice;
     // Where a start that never ends stopped, for the overlay's dump
     // ("worker stage"): 30 the device, 31 the queue, 32 the commands, 33 the
     // code; 40-42 inside the device, the game's nvmap file.
@@ -149,14 +152,16 @@ ErrorCode Gpu::create() noexcept {
     dkCmdBufMakerDefaults(&buffer_maker, device_);
     commands_ = dkCmdBufCreate(&buffer_maker);
     if (commands_ == nullptr
-        || !command_memory_.create(device_, slices * slice_size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
+        || !command_memory_.create(device_, slices * slice_size_, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)) {
         return ErrorCode::out_of_memory;
     }
 
-    std::array<Program, 13> programs{{
+    std::array<Program, 15> programs{{
         {present_vert_dksh, present_vert_dksh_size, &present_vertex_},
         {present_frag_dksh, present_frag_dksh_size, &present_fragment_},
         {light_frag_dksh, light_frag_dksh_size, &light_fragment_},
+        {agree_frag_dksh, agree_frag_dksh_size, &agree_fragment_},
+        {light_agree_frag_dksh, light_agree_frag_dksh_size, &light_agree_fragment_},
         {mako_dksh, mako_dksh_size, &mako_},
         {mako_flat_dksh, mako_flat_dksh_size, &mako_flat_},
         {mako_marks_dksh, mako_marks_dksh_size, &mako_marks_},
@@ -249,7 +254,7 @@ DkCmdBuf Gpu::begin() noexcept {
         wait_fence(fences_[current_]);
     }
     dkCmdBufClear(commands_);
-    dkCmdBufAddMemory(commands_, command_memory_.handle(), current_ * slice_size, slice_size);
+    dkCmdBufAddMemory(commands_, command_memory_.handle(), current_ * slice_size_, slice_size_);
     tables_ = Tables::none;
     // A list begun again without its submit never ran.
     upscale_list_ = Pushed{};
@@ -359,9 +364,20 @@ void Gpu::draw_states(const DkCmdBuf commands, const DkResHandle texture, const 
 
 void Gpu::draw_light(const DkCmdBuf commands, const LightDraw& light, const DkImage& dst, const std::uint32_t dst_width,
     const std::uint32_t dst_height) noexcept {
-    const std::array<DkResHandle, 3> textures{light.before, light.now, light.motion};
-    draw_whole(commands, light_fragment_, &light.params, sizeof(light.params), textures.data(), textures.size(), dst,
-        dst_width, dst_height);
+    if (light.agreed_image == nullptr) {
+        const std::array<DkResHandle, 3> textures{light.before, light.now, light.motion};
+        draw_whole(commands, light_fragment_, &light.params, sizeof(light.params), textures.data(), textures.size(),
+            dst, dst_width, dst_height);
+        return;
+    }
+    const std::array<DkResHandle, 3> small{light.luma_before, light.luma_now, light.motion};
+    draw_whole(commands, agree_fragment_, &light.params, sizeof(light.params), small.data(), small.size(),
+        *light.agreed_image, light.agreed_width, light.agreed_height);
+    // The next one samples what this one drew.
+    dkCmdBufBarrier(commands, DkBarrier_Fragments, DkInvalidateFlags_Image);
+    const std::array<DkResHandle, 4> textures{light.before, light.now, light.motion, light.agreed};
+    draw_whole(commands, light_agree_fragment_, &light.params, sizeof(light.params), textures.data(), textures.size(),
+        dst, dst_width, dst_height);
 }
 
 void Gpu::draw_whole(const DkCmdBuf commands, const DkShader& fragment, const void* const params,
