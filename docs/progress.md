@@ -302,3 +302,5 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - El texto de FSR 1 decía «un quinto más» de tiempo; en el vídeo son 8,5 a 8,9 ms frente a 5,2 a 5,3 de Mako: ahora dice un 60 %.
   - Icono nuevo, menos formal: «leaven» en Fredoka y «nx» en una píldora azul (solo la imagen).
   - 13 pruebas y el banco del overlay bien; sin avisos al compilar.
+- 2026-12-30: el icono de la app es ahora una levadura brotando (célula, núcleo, vacuola y yema), en el mismo azul sobre negro y sin letras, a petición del usuario. Instalado por FTP a las 20:27 (`prepare.nro`, 4.131.942 bytes), leído de vuelta e igual; plugin y overlay no cambian.
+  - Registro de las 20:25, con la 0.1.2 ya en marcha: 59,9 fps, 1,88 ms generando y 8,93 ms escalando con FSR 1. Cómo se ve FSR en la consola, sin confirmar. Decía «46 of 275 frames generated» porque contaba también los fotogramas de la página del escalador, que no genera; ya no los cuenta.

@@ -542,8 +542,11 @@ void Preview::update(const unsigned ticks) {
         for (unsigned tick = 0; tick < std::min(ticks, 4U); ++tick) {
             if (half_ == 0) {
                 half_ = 1;
-                ++seen_;
-                generated_ += moment(shown_).generated ? 1U : 0U;
+                // The upscaler's own example generates nothing.
+                if (moment(shown_).example != app::Example::upscaler) {
+                    ++seen_;
+                    generated_ += moment(shown_).generated ? 1U : 0U;
+                }
             } else {
                 next();
             }
