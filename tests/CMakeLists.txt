@@ -142,6 +142,11 @@ lsfg_shader_for_tests(edges_mako upscale/edges.comp)
 lsfg_shader_for_tests(edges_fsr1 upscale/edges.comp LSFG_FSR)
 add_test(NAME lsfg_mako_tests COMMAND lsfg_mako_tests)
 
+add_executable(lsfg_antialias_tests antialias_tests.cpp)
+target_link_libraries(lsfg_antialias_tests PRIVATE lsfg::protocol lsfg_project_options)
+target_include_directories(lsfg_antialias_tests PRIVATE "${PROJECT_SOURCE_DIR}/runtime/plugin/source")
+add_test(NAME lsfg_antialias_tests COMMAND lsfg_antialias_tests)
+
 # The app's portable half.
 set(_app_source "${PROJECT_SOURCE_DIR}/apps/prepare/source")
 add_executable(

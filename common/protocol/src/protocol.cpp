@@ -69,6 +69,9 @@ ErrorCode validate(const ControlBlock& control) noexcept {
             return ErrorCode::protocol_message_invalid;
         }
     }
+    if (control.antialiasing > Antialiasing::smaa) {
+        return ErrorCode::protocol_message_invalid;
+    }
     if (control.max_height < 360 || control.max_height > 1080) {
         return ErrorCode::protocol_message_invalid;
     }
@@ -233,6 +236,18 @@ std::string_view filter_name(const UpscaleFilter filter) noexcept {
         return "FSR 1";
     case UpscaleFilter::bilinear:
         return "Bilinear";
+    }
+    return "unknown";
+}
+
+std::string_view antialiasing_name(const Antialiasing kind) noexcept {
+    switch (kind) {
+    case Antialiasing::off:
+        return "Off";
+    case Antialiasing::fxaa:
+        return "FXAA";
+    case Antialiasing::smaa:
+        return "SMAA";
     }
     return "unknown";
 }

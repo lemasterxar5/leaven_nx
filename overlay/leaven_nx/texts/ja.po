@@ -12,6 +12,7 @@ msgstr ""
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Off"
@@ -82,6 +83,14 @@ msgid "Always"
 msgstr "常に"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (no memory)"
+msgstr "（メモリ不足）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (not in this game)"
+msgstr "（このゲームは非対応）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "unavailable"
 msgstr "利用不可"
 
@@ -139,6 +148,14 @@ msgstr "プリセット"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Flow scale"
 msgstr "フローの縮尺"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Jagged edges (more GPU)"
+msgstr "輪郭のギザギザ（GPU 使用増）"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "アンチエイリアス"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"

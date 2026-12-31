@@ -441,6 +441,23 @@ inline const char* upscale_mode_name(const protocol::UpscaleMode mode) {
     return "?";
 }
 
+// The antialiasing asked for, and why it does not run when it cannot.
+inline std::string antialiasing_text() {
+    if (g_control.antialiasing == protocol::Antialiasing::off) {
+        return tr("Off");
+    }
+    std::string text(protocol::antialiasing_name(g_control.antialiasing));
+    protocol::StatusBlock status;
+    if (g_control.enabled != 0 && read_status(status)) {
+        if ((status.flags & protocol::status_antialiasing_no_memory) != 0) {
+            text += tr(" (no memory)");
+        } else if ((status.flags & protocol::status_antialiasing_no_format) != 0) {
+            text += tr(" (not in this game)");
+        }
+    }
+    return text;
+}
+
 inline const char* state_text(const protocol::RuntimeState state) {
     switch (state) {
     case protocol::RuntimeState::unavailable:
@@ -630,6 +647,15 @@ public:
             static constexpr std::uint8_t flows[] = {1, 2, 4};
             g_control.flow_denominator = next_of(g_control.flow_denominator, flows);
         }));
+        // The game's own picture, smoothed before it is upscaled, generated
+        // from and shown: FXAA or SMAA 1x.
+        list->addItem(new tsl::elm::CategoryHeader(tr("Jagged edges (more GPU)")));
+        smoothing_ = cycle_item(tr("Antialiasing"), [] { return antialiasing_text(); }, [] {
+            static constexpr protocol::Antialiasing kinds[] = {
+                protocol::Antialiasing::off, protocol::Antialiasing::fxaa, protocol::Antialiasing::smaa};
+            g_control.antialiasing = next_of(g_control.antialiasing, kinds);
+        });
+        list->addItem(smoothing_);
         // LSFG's light form: the chain ends at the motion field, and the
         // generated frame is one draw of the two real ones along it. Off,
         // LSFG's whole chain.
@@ -646,6 +672,21 @@ public:
         frame->setContent(list);
         return frame;
     }
+
+    void update() override {
+        SettingsGui::update();
+        // A moment after a press the plugin says whether it had room for it.
+        if (tick_ % 15 == 1 && smoothing_ != nullptr) {
+            if (const std::string text = antialiasing_text(); text != shown_) {
+                smoothing_->setValue(text);
+                shown_ = text;
+            }
+        }
+    }
+
+private:
+    tsl::elm::ListItem* smoothing_{};
+    std::string shown_;
 };
 
 class PacingGui : public SettingsGui {
@@ -1028,6 +1069,11 @@ public:
                 std::snprintf(status_[4 + index], sizeof(status_[4]), "%s", index < lines.size() ? lines[index].c_str() : "");
             }
         }
+        if ((status.flags & (protocol::status_fxaa | protocol::status_smaa)) != 0 && status_[5][0] == '\0') {
+            std::snprintf(status_[5], sizeof(status_[5]), "%s %.2f ms",
+                (status.flags & protocol::status_smaa) != 0 ? "SMAA" : "FXAA",
+                ms(average(protocol::diag_gpu_aa_avg_us, 0U)));
+        }
     }
 
 private:
@@ -1226,6 +1272,13 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 : (status.flags & protocol::status_lsfg_check_failed) != 0 ? "DIFFERENT (draw kept)"
                                                                              : "not checked yet");
         }
+        std::fprintf(file, "antialiasing: %s, %u us of GPU a real frame\n",
+            (status.flags & protocol::status_smaa) != 0                         ? "SMAA"
+            : (status.flags & protocol::status_fxaa) != 0                       ? "FXAA"
+            : (status.flags & protocol::status_antialiasing_no_memory) != 0     ? "left out, no memory for it"
+            : (status.flags & protocol::status_antialiasing_no_format) != 0     ? "left out, the window's format"
+                                                                                : "not running",
+            static_cast<unsigned>(link()->diag.counters[protocol::diag_gpu_aa_avg_us]));
         std::fprintf(file, "status sequence %llu\n", static_cast<unsigned long long>(link()->status.sequence));
     } else {
         std::fprintf(file, "status: not readable (block %s)\n", link() != nullptr ? "found" : "missing");
@@ -1464,6 +1517,8 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
                 settings.smooth_edges != 0 ? "on" : "off", static_cast<unsigned>(settings.sharpness_milli),
                 static_cast<unsigned>(settings.flat_milli));
         };
+        const std::string smoothing(protocol::antialiasing_name(control.antialiasing));
+        std::fprintf(file, "antialiasing asked for: %s\n", smoothing.c_str());
         upscaler("docked", control.upscale_docked);
         upscaler("handheld", control.upscale_handheld);
         std::fprintf(file, "Mako writes the real frame itself (Optimizations): RGBA8 games %s, BGRX/BGRA games %s\n",

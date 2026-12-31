@@ -158,6 +158,7 @@ flow = 2
 low_latency = false
 docked_refresh = 90
 steady_pace = false
+antialiasing = smaa
 height_docked = 900
 height_handheld = 540
 max_height = 720
@@ -189,6 +190,7 @@ handheld = off
     require(settings.preset == lsfg::protocol::QualityPreset::balanced && settings.flow_denominator == 2, "preset and flow");
     require(settings.low_latency == 0 && settings.docked_refresh_hz == 90, "latency and refresh");
     require(settings.pace_as_ready == 1, "the steady pace off");
+    require(settings.antialiasing == lsfg::protocol::Antialiasing::smaa, "antialiasing");
     require(settings.height_docked == 900 && settings.height_handheld == 540, "heights");
     require(settings.fps_target == 30, "limiter target");
     require(settings.memory_mb == 28, "the memory bar");
@@ -199,6 +201,7 @@ handheld = off
         lsfg::profile::Profile again;
         require(size < sizeof(saved) && lsfg::succeeded(lsfg::profile::parse({saved, size}, again)), "saved settings parse");
         require(again.settings.memory_mb == 28, "the memory bar is saved");
+        require(again.settings.antialiasing == lsfg::protocol::Antialiasing::smaa, "the antialiasing is saved");
         for (const auto& [value, good] : {std::pair{"0", true}, {"16", true}, {"128", true}, {"15", false}, {"129", false}, {"x", false}}) {
             lsfg::profile::Profile bar;
             const std::string one = std::string("[title]\ntitle_id = 0100ECD018EBE000\n[lsfg]\nenabled = true\nmemory_mb = ") + value + "\n";
@@ -233,6 +236,7 @@ handheld = off
             "window textures default to auto");
         require(plain.settings.pace_as_ready == 0, "the steady pace on by default");
         require(plain.settings.memory_mb == 0, "no memory bar by default");
+        require(plain.settings.antialiasing == lsfg::protocol::Antialiasing::off, "no antialiasing by default");
         lsfg::profile::Profile shared;
         require(lsfg::succeeded(lsfg::profile::parse(
                     "[title]\ntitle_id = 0100F8F0000A2000\n[presentation]\nwindow_textures = shared\n", shared))

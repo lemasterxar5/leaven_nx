@@ -29,7 +29,8 @@ namespace lsfg::protocol {
 // after it).
 // 9: memory_mb, the overlay's memory bar, and what it came to
 // (diag_memory_state and the five after it).
-inline constexpr std::uint32_t abi_version = 9;
+// 10: the antialiasing's GPU average (diag_gpu_aa_avg_us).
+inline constexpr std::uint32_t abi_version = 10;
 
 // memory_mb's range, 0 aside.
 inline constexpr std::uint32_t min_memory_mb = 16;
@@ -162,6 +163,15 @@ struct alignas(4) UpscaleSettings {
 
 static_assert(sizeof(UpscaleSettings) == 8);
 
+// The steps of slanted edges smoothed in the game's finished picture, before
+// anything else is done with it. Off by default: it changes the image and
+// takes GPU time.
+enum class Antialiasing : std::uint8_t {
+    off = 0,
+    fxaa = 1,
+    smaa = 2,
+};
+
 enum class QualityPreset : std::uint8_t {
     conservative = 0,
     balanced = 1,
@@ -206,7 +216,9 @@ struct alignas(8) ControlBlock {
     // Sampled before any generated presentation work rather than at the normal
     // control boundary, so it cannot be delayed by a frame in flight.
     std::uint8_t emergency_bypass{};
-    std::uint8_t reserved0_[2]{};
+    // Was a reserved byte, so off is what an older profile gives.
+    Antialiasing antialiasing{Antialiasing::off};
+    std::uint8_t reserved0_[1]{};
 
     std::uint32_t reset_history_counter{};
     std::uint32_t max_generation_time_us{};
@@ -290,6 +302,12 @@ enum StatusFlag : std::uint32_t {
     // start (a game that starts so has next to nothing hooked).
     status_off_at_start = 1U << 16U,
     status_smooth_edges = 1U << 15U,  // the upscaler straightens edges (asked for, and the sizes fit its tile)
+    // The antialiasing that runs, one of the two or neither; and asked for but
+    // left out: there was no memory for it, or the window's format is another.
+    status_fxaa = 1U << 17U,
+    status_smaa = 1U << 18U,
+    status_antialiasing_no_memory = 1U << 19U,
+    status_antialiasing_no_format = 1U << 20U,
 };
 
 // Written by the runtime, read by the overlay.
@@ -552,6 +570,7 @@ enum DiagCounter : std::uint32_t {
     diag_gpu_mako_avg_us,
     diag_gpu_chain_avg_us,
     diag_gpu_list_avg_us,
+    diag_gpu_aa_avg_us,  // and the antialiasing's part of it
     // The memory taken while the game runs (the profile's reserve_when =
     // running, all 0 without it): mapped for the plugin's pool, KiB; why the
     // last piece was refused (MappedRefusal, or the nn::Result), and
@@ -682,5 +701,6 @@ void set_message(StatusBlock& status, std::string_view message) noexcept;
 [[nodiscard]] std::string_view state_name(RuntimeState state) noexcept;
 [[nodiscard]] std::string_view mode_name(GenerationMode mode) noexcept;
 [[nodiscard]] std::string_view filter_name(UpscaleFilter filter) noexcept;
+[[nodiscard]] std::string_view antialiasing_name(Antialiasing kind) noexcept;
 
 } // namespace lsfg::protocol

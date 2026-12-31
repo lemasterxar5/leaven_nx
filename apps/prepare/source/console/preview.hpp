@@ -115,6 +115,7 @@ private:
         Block memory;
         DkImage image{};
     };
+    std::unique_ptr<lsfg::plugin::framegen::Antialias> smoother_;
     std::unique_ptr<Depth> depth_;
     std::unique_ptr<Depth> low_depth_;
     [[nodiscard]] std::unique_ptr<Depth> make_depth(std::uint32_t width, std::uint32_t height) const;

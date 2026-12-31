@@ -977,11 +977,13 @@ void App::preview_pane(const Rect box, const Option* const option) {
     }
 
     canvas_->lens(textures::without, left, part(left), inner, shade, 1.0F, zoom != 0);
-    const bool real_thing = example == Example::upscaler || shown.generated;
+    const bool smoothing = example == Example::antialiasing;
+    const bool real_thing = example == Example::upscaler || smoothing || shown.generated;
     canvas_->lens(textures::with, right, part(right), inner, shade, real_thing ? 1.0F : 0.22F, zoom != 0);
     if (!real_thing) {
         words(right, shown.loading ? tr("Loading...") : said(shown.problem), ink);
     }
+    const char* const smoother = values_.control.antialiasing == protocol::Antialiasing::fxaa ? "FXAA" : "SMAA";
     const char* filter = tr("Upscaled");
     switch (values_.control.upscale_docked.filter) {
     case protocol::UpscaleFilter::mako: filter = "Mako"; break;
@@ -995,8 +997,8 @@ void App::preview_pane(const Rect box, const Option* const option) {
         canvas_->fill(at, 14.0F, mine ? made : real);
         canvas_->text(x, at.y + 14.0F - size * 0.69F, size, text, on_bright, Align::centre);
     };
-    label(before.x, example == Example::motion ? "30 fps" : example == Example::upscaler ? tr("Stretched") : tr("Really drawn"), false);
-    label(after.x, example == Example::motion ? tr("30 + 30 generated") : example == Example::upscaler ? filter : frozen_ ? tr("Generated") : tr("With your settings"), true);
+    label(before.x, example == Example::motion ? "30 fps" : example == Example::upscaler ? tr("Stretched") : smoothing ? tr("As the game draws it") : tr("Really drawn"), false);
+    label(after.x, example == Example::motion ? tr("30 + 30 generated") : example == Example::upscaler ? filter : smoothing ? smoother : frozen_ ? tr("Generated") : tr("With your settings"), true);
 }
 
 void App::option_text(const Rect box, const Option& option) {
@@ -1173,6 +1175,9 @@ void App::game() {
     if (state.ready && example == Example::upscaler) {
         facts = format(tr("%s: %ux%u to %ux%u, %.1f ms of GPU here"), docked ? tr("TV") : tr("Handheld"), state.game_width, state.game_height,
             state.width, state.height, static_cast<double>(state.upscale_ms));
+    } else if (state.ready && example == Example::antialiasing) {
+        facts = format(tr("%s: %ux%u, %.1f ms of GPU here"), docked ? tr("TV") : tr("Handheld"), state.width, state.height,
+            static_cast<double>(state.upscale_ms));
     } else if (state.ready && example != Example::none && state.generated) {
         facts = format(tr("%s: generated at %ux%u, %.1f ms of GPU here"), docked ? tr("TV") : tr("Handheld"), state.made_width, state.made_height,
             static_cast<double>(state.generate_ms));

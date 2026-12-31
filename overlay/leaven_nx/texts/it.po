@@ -12,6 +12,7 @@ msgstr ""
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Off"
@@ -82,6 +83,14 @@ msgid "Always"
 msgstr "Sempre"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (no memory)"
+msgstr " (niente memoria)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (not in this game)"
+msgstr " (non in questo gioco)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "unavailable"
 msgstr "non disponibile"
 
@@ -139,6 +148,14 @@ msgstr "Profilo"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Flow scale"
 msgstr "Scala del flusso"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Jagged edges (more GPU)"
+msgstr "Bordi a scaletta (più GPU)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "Antialiasing"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"

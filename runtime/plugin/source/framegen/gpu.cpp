@@ -4,6 +4,7 @@
 #include "gpu.hpp"
 
 #include "mako_params.hpp"
+#include "programs.hpp"
 
 #include <agree_frag_dksh.h>
 #include <bilinear_dksh.h>
@@ -54,12 +55,6 @@ struct PresentParams {
     float padding[2];
 };
 
-struct Program {
-    const std::uint8_t* bytes;
-    std::size_t size;
-    DkShader* shader;
-};
-
 [[nodiscard]] std::uint32_t code_size_of(const std::uint8_t* const bytes) noexcept {
     dksh::FileHeader header;
     std::memcpy(&header, bytes, sizeof(header));
@@ -67,6 +62,45 @@ struct Program {
 }
 
 } // namespace
+
+ErrorCode load_programs(const DkDevice device, const std::span<const Program> programs, Block& code) noexcept {
+    std::uint32_t code_bytes = DK_SHADER_CODE_UNUSABLE_SIZE;
+    for (const Program& program : programs) {
+        if (program.bytes != nullptr) {
+            code_bytes += (code_size_of(program.bytes) + DK_SHADER_CODE_ALIGNMENT - 1U) & ~(DK_SHADER_CODE_ALIGNMENT - 1U);
+        }
+    }
+    if (!code.create(device, code_bytes, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code)) {
+        return ErrorCode::out_of_memory;
+    }
+    std::uint32_t offset = 0;
+    for (const Program& program : programs) {
+        if (program.bytes == nullptr) {
+            continue;
+        }
+        dksh::FileHeader header;
+        std::memcpy(&header, program.bytes, sizeof(header));
+        // Each program within the queue's scratch.
+        for (std::uint32_t index = 0; index < header.program_count; ++index) {
+            std::uint32_t scratch = 0;
+            std::memcpy(&scratch, program.bytes + header.programs_offset + index * dksh::program_header_size + 20U,
+                sizeof(scratch));
+            if (scratch > queue_scratch_per_warp) {
+                return ErrorCode::unsupported;
+            }
+        }
+        std::memcpy(static_cast<std::uint8_t*>(code.cpu()) + offset, program.bytes + header.control_size, header.code_size);
+        DkShaderMaker maker;
+        dkShaderMakerDefaults(&maker, code.handle(), offset);
+        maker.control = program.bytes;
+        dkShaderInitialize(program.shader, &maker);
+        if (!dkShaderIsValid(program.shader)) {
+            return ErrorCode::shader_interface_mismatch;
+        }
+        offset += (header.code_size + DK_SHADER_CODE_ALIGNMENT - 1U) & ~(DK_SHADER_CODE_ALIGNMENT - 1U);
+    }
+    return ErrorCode::ok;
+}
 
 Gpu::~Gpu() {
     if (queue_ != nullptr) {
@@ -177,41 +211,9 @@ ErrorCode Gpu::create(const std::uint32_t slice) noexcept {
         {nullptr, 0, nullptr},
 #endif
     }};
-    std::uint32_t code_bytes = DK_SHADER_CODE_UNUSABLE_SIZE;
-    for (const Program& program : programs) {
-        if (program.bytes != nullptr) {
-            code_bytes += (code_size_of(program.bytes) + DK_SHADER_CODE_ALIGNMENT - 1U) & ~(DK_SHADER_CODE_ALIGNMENT - 1U);
-        }
-    }
     lsfg_plugin_mark(33);
-    if (!code_.create(device_, code_bytes, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code)) {
-        return ErrorCode::out_of_memory;
-    }
-    std::uint32_t offset = 0;
-    for (const Program& program : programs) {
-        if (program.bytes == nullptr) {
-            continue;
-        }
-        dksh::FileHeader header;
-        std::memcpy(&header, program.bytes, sizeof(header));
-        // Each program within the queue's scratch.
-        for (std::uint32_t index = 0; index < header.program_count; ++index) {
-            std::uint32_t scratch = 0;
-            std::memcpy(&scratch, program.bytes + header.programs_offset + index * dksh::program_header_size + 20U,
-                sizeof(scratch));
-            if (scratch > queue_scratch_per_warp) {
-                return ErrorCode::unsupported;
-            }
-        }
-        std::memcpy(static_cast<std::uint8_t*>(code_.cpu()) + offset, program.bytes + header.control_size, header.code_size);
-        DkShaderMaker maker;
-        dkShaderMakerDefaults(&maker, code_.handle(), offset);
-        maker.control = program.bytes;
-        dkShaderInitialize(program.shader, &maker);
-        if (!dkShaderIsValid(program.shader)) {
-            return ErrorCode::shader_interface_mismatch;
-        }
-        offset += (header.code_size + DK_SHADER_CODE_ALIGNMENT - 1U) & ~(DK_SHADER_CODE_ALIGNMENT - 1U);
+    if (const ErrorCode loaded = load_programs(device_, programs, code_); !succeeded(loaded)) {
+        return loaded;
     }
 #if LSFG_HAVE_MAKO_FP16
     fp16_valid_ = true;

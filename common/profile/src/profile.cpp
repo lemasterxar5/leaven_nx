@@ -298,6 +298,12 @@ constexpr std::array<Named, 3> filter_names{{
     {"bilinear", static_cast<std::uint8_t>(protocol::UpscaleFilter::bilinear)},
 }};
 
+constexpr std::array<Named, 3> antialiasing_names{{
+    {"off", static_cast<std::uint8_t>(protocol::Antialiasing::off)},
+    {"fxaa", static_cast<std::uint8_t>(protocol::Antialiasing::fxaa)},
+    {"smaa", static_cast<std::uint8_t>(protocol::Antialiasing::smaa)},
+}};
+
 struct OptimizationName {
     std::string_view key;
     protocol::Optimization bit;
@@ -409,6 +415,9 @@ template <typename Number>
         }
         out.pace_as_ready = on ? 0 : 1;
         return ErrorCode::ok;
+    }
+    if (key == "antialiasing") {
+        return set_named(value, antialiasing_names, out.antialiasing);
     }
     if (key == "height_docked") {
         return set_number(value, 1080, out.height_docked);
@@ -553,6 +562,7 @@ std::size_t write_settings(const protocol::ControlBlock& settings, char* const o
     writer.line("low_latency", flag(settings.low_latency));
     writer.line("docked_refresh", settings.docked_refresh_hz);
     writer.line("steady_pace", flag(settings.pace_as_ready == 0 ? 1 : 0));
+    writer.line("antialiasing", name_of(static_cast<std::uint8_t>(settings.antialiasing), antialiasing_names));
     writer.line("height_docked", settings.height_docked);
     writer.line("height_handheld", settings.height_handheld);
     writer.line("max_height", settings.max_height);

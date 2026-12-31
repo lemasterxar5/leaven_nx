@@ -12,6 +12,7 @@ msgstr ""
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Off"
@@ -82,6 +83,14 @@ msgid "Always"
 msgstr "항상"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (no memory)"
+msgstr " (메모리 부족)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid " (not in this game)"
+msgstr " (이 게임은 불가)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "unavailable"
 msgstr "사용 불가"
 
@@ -139,6 +148,14 @@ msgstr "프리셋"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Flow scale"
 msgstr "흐름 배율"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Jagged edges (more GPU)"
+msgstr "가장자리 계단 현상 (GPU 더 사용)"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "안티앨리어싱"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"

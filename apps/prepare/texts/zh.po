@@ -172,6 +172,7 @@ msgstr "无法替换文件：%s。一切保持原样。"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -237,6 +238,7 @@ msgstr "更清晰"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "更多 GPU"
 
@@ -271,8 +273,8 @@ msgid "Mode"
 msgstr "模式"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "适合绘制像素少于屏幕的游戏。它不是拉伸画面，而是重建边缘。无论帧生成开或关都能用。“自动”只在游戏画面小于屏幕时使用。"
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "适合绘制像素少于屏幕的游戏。它不是拉伸画面，而是重建边缘。在帧生成开启时工作。“自动”只在游戏画面小于屏幕时使用。"
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -317,12 +319,17 @@ msgid "Straightens the staircase on slanted edges before upscaling. For games th
 msgstr "在超分之前拉直斜边上的锯齿。适合没有抗锯齿的游戏；如果游戏已经平滑了边缘，只会浪费 GPU 时间。用于 Mako 和 FSR 1。"
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Fewer jagged edges"
 msgstr "锯齿更少"
 
 #: apps/prepare/source/app/options.cpp
 msgid "It does nothing with the Bilinear filter."
 msgstr "对双线性滤镜无效。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Not used while Antialiasing is on: that one smooths them already."
+msgstr "抗锯齿开启时不使用：它已经平滑了边缘。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Skip flat areas"
@@ -355,6 +362,18 @@ msgstr "用一半大小的数字计算 Mako，安装包带有该形式时，这�
 #: apps/prepare/source/app/options.cpp
 msgid "Image"
 msgstr "图像"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Antialiasing"
+msgstr "抗锯齿"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooths the staircase on the edges of all the game draws, its menus and letters too. FXAA is the lighter one and softens the picture a little. SMAA follows each edge and keeps it sharper. In a game that already smooths its edges it only takes GPU time."
+msgstr "平滑游戏所绘制一切内容边缘的锯齿，菜单和文字也包括在内。FXAA 更轻，画面会稍微变柔。SMAA 沿着每条边缘处理，画面更清晰。如果游戏本身已平滑边缘，它只会占用 GPU。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what SMAA would do."
+msgstr "此游戏中已关闭：示例显示 SMAA 的效果。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"
@@ -879,6 +898,10 @@ msgid "Stretched"
 msgstr "拉伸"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "As the game draws it"
+msgstr "游戏原本的画面"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Really drawn"
 msgstr "真实绘制"
 
@@ -940,14 +963,20 @@ msgstr "%s：%ux%u 到 %ux%u，此处 GPU %.1f 毫秒"
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "TV"
 msgstr "电视"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Handheld"
 msgstr "掌机"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u, %.1f ms of GPU here"
+msgstr "%s：%ux%u，此处 GPU %.1f 毫秒"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: generated at %ux%u, %.1f ms of GPU here"

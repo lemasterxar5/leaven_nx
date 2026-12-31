@@ -1,0 +1,85 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// After SMAA (https://github.com/iryoku/smaa), MIT: Copyright (C) 2013 Jorge
+// Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego
+// Gutierrez. The notice is in THIRD_PARTY_NOTICES.md.
+
+// SMAA 1x, first pass: where the brightness steps, a bit a pixel for its top
+// edge and another for its left one. A tile leaves 64 words of two: its rows
+// (top edges, left edges) and its columns (left edges first there: the ones
+// along them), so the next pass follows a line of either kind along one word.
+// Around the picture a border of tiles, where it goes on as it ends.
+//
+// A pixel's brightness is a whole number of 65535: a step exactly on the
+// threshold is one on every GPU.
+
+#version 460
+
+layout(local_size_x = 32) in;
+
+//@include "common.glsl"
+layout(std430, binding = 0) writeonly buffer Marks { uvec2 marks[]; };
+layout(std430, binding = 2) writeonly buffer Count { uint late_count; };
+
+// The tile's pixels and what their edges look at, two before and one after:
+// 18 x 18 squares of four, two pixels of a row to a word.
+shared uint luma[18 * 36];
+shared uvec2 turning[32];
+const float least = 6553.5;   // the threshold, a tenth
+
+vec2 two(uint w) { return vec2(w & 0xffffu, w >> 16u); }
+
+void main()
+{
+    uint lane = gl_LocalInvocationID.x;
+    ivec2 tile = ivec2(gl_WorkGroupID.x, int(gl_WorkGroupID.y) - 1), corner = tile * 32, room = p.size - corner;
+    // The last row's groups past a row of tiles are the next one's border.
+    uint at = (gl_WorkGroupID.y * p.across + uint(tile.x) + 1u) * 64u;
+    if (gl_WorkGroupID.x + gl_WorkGroupID.y + lane == 0u) late_count = 0u;
+    if (room.x <= 0 || corner.y < 0 || room.y <= 0) {
+        marks[at + lane] = uvec2(room.x <= 0 ? 0xffffffffu : 0u, 0u);
+        marks[at + 32u + lane] = uvec2(corner.y < 0 || room.y <= 0 ? 0xffffffffu : 0u, 0u);
+        return;
+    }
+    // Neighbouring invocations read neighbouring squares.
+    for (uint k = lane; k < 324u; k += 32u) {
+        uint y = k / 18u, x = k - y * 18u;
+        vec2 uv = vec2(corner - 1 + 2 * ivec2(x, y)) * p.tex_inv;
+        uvec4 l = uvec4(p.luma.x * textureGather(src, uv, 0) + p.luma.y * textureGather(src, uv, 1)
+            + p.luma.z * textureGather(src, uv, 2) + 0.5);
+        uint w = y * 36u + x;
+        luma[w] = l.w | l.z << 16u;
+        luma[w + 18u] = l.x | l.y << 16u;
+    }
+    barrier();
+    uint g = 0u, r = 0u;
+    {
+        uint w = lane * 18u + 37u;
+        vec2 before = two(luma[w - 1u]), me = two(luma[w]);
+        float last = before.y, left = abs(before.y - before.x);
+        for (uint x = 0u; x < 32u; x += 2u, ++w) {
+            vec2 n = two(luma[w + 18u]), u = two(luma[w - 18u]), uu = two(luma[w - 36u]), next = two(luma[w + 1u]);
+            vec2 up = abs(me - u), high = max(max(up, abs(u - uu)), abs(n - me));
+            float d0 = abs(me.x - last), d1 = abs(me.y - me.x), d2 = abs(next.x - me.y), d01 = max(d0, d1);
+            // Half the largest step around it hides a smaller one.
+            vec2 need = max(vec2(least), 0.5 * max(high, vec2(max(left, d01), max(d01, d2))));
+            g |= ((up.x >= need.x ? 1u : 0u) | (up.y >= need.y ? 2u : 0u)) << x;
+            r |= ((d0 >= need.x ? 1u : 0u) | (d1 >= need.y ? 2u : 0u)) << x;
+            left = d1; last = me.y; me = next;
+        }
+    }
+    uint columns = room.x < 32 ? (1u << uint(room.x)) - 1u : 0xffffffffu;
+    uint rows = room.y < 32 ? (1u << uint(room.y)) - 1u : 0xffffffffu;
+    uvec2 v = int(lane) < room.y ? uvec2(g, r) & columns : uvec2(0u);
+    marks[at + lane] = uvec2(v.x | ~columns, v.y);
+    // The same by columns: the tile's bits turned over, half against half.
+#define TURN(j, m) turning[lane] = v; barrier(); \
+    { uvec2 o = turning[lane ^ j]; v = (lane & j) == 0u ? (v & m) | (o & m) << j : (v & ~m) | (o >> j) & m; } barrier();
+    TURN(16u, 0x0000ffffu)
+    TURN(8u, 0x00ff00ffu)
+    TURN(4u, 0x0f0f0f0fu)
+    TURN(2u, 0x33333333u)
+    TURN(1u, 0x55555555u)
+#undef TURN
+    marks[at + 32u + lane] = uvec2(v.y | (int(lane) < room.x ? ~rows : 0u), v.x);
+}

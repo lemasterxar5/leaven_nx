@@ -1099,3 +1099,58 @@ cuadro, la misma imagen y la misma memoria. Con un solo cuadro en vuelo, nada le
 
 En el simulador del PC, con las dos entradas modeladas, 48 partidas al azar (ventanas nuevas, recortes, pausas y ajustes) sin
 errores; con las entradas cambiadas a propósito, miles.
+
+# Antialiasing: FXAA y SMAA (`shaders/aa`)
+
+Apagado de fábrica. En el overlay: **Advanced** → **Image quality** → «Antialiasing» (Off, FXAA, SMAA); en la app, el
+primero de **Image**, con su ejemplo. En el perfil, `antialiasing = off | fxaa | smaa`, el mismo para dock y portátil.
+**Medido en PC; en la consola, ni visto ni medido.** Cambia la imagen: para eso está.
+
+## Qué hace
+
+- Suaviza el cuadro terminado del juego, en su sitio, antes de nada: el cuadro real que se enseña, el escalador y el
+  generador parten todos de él. También suaviza menús y letras, porque el plugin solo ve la imagen acabada.
+- SMAA 1x con los ajustes HIGH del original. FXAA, con la fórmula de renut.
+- Con él encendido no se usa «Smooth edges»: ya los ha suavizado.
+- Necesita Frame Generation encendido, como el escalador.
+
+## Por qué gasta poco
+
+- SMAA va por bloques de 32x32 píxeles. El primer pase deja los bordes en bits, 32 píxeles en una palabra; el segundo mide
+  cada borde contando bits en vez de leer texels uno a uno, y escribe en la misma imagen. Los pocos píxeles que lee otro
+  bloque esperan en una lista para el tercero.
+- FXAA lee la imagen una vez y calcula solo los píxeles que están en un escalón.
+- El original de SMAA pide imágenes aparte: bordes, pesos y salida, 20,7 MB a 1080 líneas; el de FXAA, 8,3 MB. Aquí las
+  marcas y la lista van en memoria que el cuadro aún no usa (la salida del hueco, o la imagen escalada y la entrada del
+  generador): se añaden 88 KB. Solo si no caben ahí se pide un bloque propio (1,3 MB en SMAA y 3,3 en FXAA a 1080 líneas).
+- Sin memoria para él se queda fuera y el overlay lo dice; nunca baja la altura del generador ni lo deja sin generar.
+- En una ventana compartida hace falta la copia del cuadro que ahí se ahorraba (8,3 MB a 1080 líneas).
+
+## Medido en PC (Quadro M3000M, Maxwell como la consola; media de siete imágenes)
+
+| | Original | Aquí | |
+| --- | --- | --- | --- |
+| SMAA, 1920x1080 | 0,85 ms | 0,40 ms | 0,47 |
+| SMAA, 1280x720 | 0,42 ms | 0,21 ms | 0,51 |
+| FXAA, 1920x1080 | 0,32 ms | 0,31 ms | 0,96 |
+| FXAA, 1280x720 | 0,15 ms | 0,16 ms | 1,05 |
+
+FXAA ya era de una pasada: aquí no se gana tiempo, se gana la imagen de 8,3 MB. Por lo que tarda esa GPU frente a la
+consola a 768 MHz, saldrían unos 2 ms de SMAA y 1,5 de FXAA por cuadro real a 1080 líneas. **Sin medir en la consola.**
+
+## La imagen, frente a los originales
+
+Siete imágenes en cinco tamaños, en RGBA y en BGR. SMAA: de 3 a 29 píxeles con más de 1/255 de diferencia, sumadas las
+siete, y de 141 a 214 en los 34 píxeles del marco. FXAA: de 34 a 146. En ruido puro la lista de SMAA se llena y lo que no
+cabe se escribe en el momento.
+
+## Cómo se comprobó
+
+- Los propios shaders del proyecto contra los originales en la GPU del PC.
+- El código final de uam, el de la consola, en el intérprete, en el sitio y con los bloques en orden al azar, contra la misma
+  GPU: SMAA, 8 píxeles de 465.548 con más de 1/255; FXAA, de 8 a 38 por imagen (más si la lista se llena, como con ruido).
+  Ninguna escritura fuera ni repetida.
+- `lsfg_antialias_tests`: las marcas y la lista no se salen de la memoria dada ni se pisan, y ningún píxel queda sin grupo.
+- El presentador entero en el simulador: con la opción apagada, 120 partidas al azar con las mismas llamadas a NVN que el
+  plugin anterior. Encendida o cambiando en marcha, 360 más: va una sola vez por cuadro, antes que lo demás y con sitio.
+  Nueve fallaron, y las nueve fallan igual con la opción apagada.

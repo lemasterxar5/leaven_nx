@@ -8,6 +8,7 @@
 // the presenter records besides the chain: copies, the present draw and the
 // upscalers.
 
+#include "antialias.hpp"
 #include "frame_gen.hpp"
 
 #include <lsfg/common/error.hpp>
@@ -147,6 +148,15 @@ public:
         return filter != protocol::UpscaleFilter::bilinear
             && marks_refused_.load(std::memory_order_relaxed) == ~0U;
     }
+
+    // FXAA or SMAA 1x of a finished picture, in place: an RGBA8 image that
+    // takes shader stores, of width x height and no more (bgr: its channels
+    // are in B, G, R order). first and second: memory nothing needs until
+    // the barrier after it, for its marks and list. Everything after waits
+    // for a full barrier with the image cache invalidated, the caller's.
+    // False, nothing recorded, when they do not fit there.
+    [[nodiscard]] bool antialias(DkCmdBuf commands, Antialias& filter, const DkImage& picture, std::uint32_t width,
+        std::uint32_t height, bool bgr, aa::Scratch first = {}, aa::Scratch second = {}) noexcept;
 
     // A GPU timestamp into report slot index (renut_lsfg_profile).
     void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;

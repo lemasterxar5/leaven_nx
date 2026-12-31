@@ -32,6 +32,7 @@ add_executable(
     source/console/stand_ins.cpp
     source/console/updater.cpp
     source/console/worker.cpp
+    "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/antialias.cpp"
     "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/frame_gen.cpp"
     "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/gpu.cpp"
 )

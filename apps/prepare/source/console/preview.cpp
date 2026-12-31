@@ -56,6 +56,16 @@ constexpr std::array<DkVtxAttribState, 5> attributes{
         && a.smooth_edges == b.smooth_edges && a.fp16 == b.fp16;
 }
 
+// What the example of the antialiasing shows: with it off, SMAA.
+[[nodiscard]] protocol::Antialiasing smoothing(const protocol::ControlBlock& settings) noexcept {
+    return settings.antialiasing == protocol::Antialiasing::fxaa ? protocol::Antialiasing::fxaa : protocol::Antialiasing::smaa;
+}
+
+// The examples that need nothing of the generator.
+[[nodiscard]] bool still(const app::Example example) noexcept {
+    return example == app::Example::upscaler || example == app::Example::antialiasing;
+}
+
 [[nodiscard]] Rect whole(const std::uint32_t width, const std::uint32_t height) noexcept {
     return {0, 0, width, height};
 }
@@ -114,6 +124,7 @@ void Preview::drop_images() {
     }
     low_.reset();
     small_.reset();
+    smoother_.reset();
     depth_.reset();
     low_depth_.reset();
     width_ = 0;
@@ -211,7 +222,7 @@ void Preview::look_after_generator() {
             restart();
         }
     }
-    if (ask_.example == app::Example::upscaler || loading_ != nullptr) {
+    if (still(ask_.example) || loading_ != nullptr) {
         return;
     }
     const GenConfig config = wanted_config();
@@ -241,6 +252,7 @@ bool Preview::restarts(const app::PreviewAsk& was, const app::PreviewAsk& now) c
     // Stopped, nothing new comes by itself.
     return was.view.yaw != now.view.yaw || was.view.pitch != now.view.pitch
         || !same_upscale(was.settings.upscale_docked, now.settings.upscale_docked)
+        || smoothing(was.settings) != smoothing(now.settings)
         || has(was.settings, protocol::opt_scale_once) != has(now.settings, protocol::opt_scale_once);
 }
 
@@ -335,7 +347,7 @@ void Preview::finish_job() {
     ++finished_;
     const std::uint64_t start = gpu_.timestamp_ns(job_ * 2U);
     const std::uint64_t end = gpu_.timestamp_ns(job_ * 2U + 1U);
-    if (running_.example == app::Example::upscaler || moment(finished_).generated) {
+    if (still(running_.example) || moment(finished_).generated) {
         if (times_.size() >= 15U) {
             times_.erase(times_.begin());
         }
@@ -380,6 +392,39 @@ void Preview::start_job() {
         gpu_.upscale(commands, how.filter, how.fp16 != 0, how.smooth_edges != 0, low_->image(),
             whole(low_->width(), low_->height()), low_->width(), low_->height(), now.made.image(), width_, height_,
             static_cast<float>(how.sharpness_milli) / 1000.0F, static_cast<float>(how.flat_milli) / 1000.0F);
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        gpu_.timestamp(commands, job_ * 2U + 1U);
+        gpu_.submit(false);
+        real_ = number;
+        working_ = true;
+        job_finishes_ = true;
+        return;
+    }
+
+    if (running_.example == app::Example::antialiasing) {
+        const protocol::Antialiasing kind = smoothing(running_.settings);
+        if (!free(now)) {
+            return;
+        }
+        if (smoother_ == nullptr || smoother_->kind() != kind) {
+            gpu_.idle();
+            smoother_ = std::make_unique<lsfg::plugin::framegen::Antialias>();
+            if (!smoother_->create(gpu_.device(), kind, lsfg::plugin::framegen::aa::own_bytes(kind, width_, height_))) {
+                smoother_.reset();
+                return;
+            }
+        }
+        const DkCmdBuf commands = gpu_.begin();
+        now.time = time_of(number);
+        now.example = running_.example;
+        draw_scene(commands, now.other, depth_->image, now.time, now.real_clip);
+        now.made_clip = now.real_clip;
+        now.generated = false;
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        gpu_.blit(commands, now.other.image(), whole(width_, height_), now.made.image(), whole(width_, height_));
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        gpu_.timestamp(commands, job_ * 2U);
+        static_cast<void>(gpu_.antialias(commands, *smoother_, now.made.image(), width_, height_, false));
         dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
         gpu_.timestamp(commands, job_ * 2U + 1U);
         gpu_.submit(false);
@@ -466,8 +511,7 @@ void Preview::start_job() {
 void Preview::show() {
     state_.width = width_;
     state_.height = height_;
-    // The upscalers need nothing of the generator.
-    const bool generates = running_.example != app::Example::upscaler;
+    const bool generates = !still(running_.example);
     state_.loading = generates && loading_ != nullptr;
     state_.problem = generates && failed_ ? problem_ : std::string{};
     if (shown_ < 0) {
@@ -478,7 +522,7 @@ void Preview::show() {
     now.last_seen = screen_.frames();
     const auto place = static_cast<std::uint32_t>(static_cast<std::size_t>(shown_) % moments) * 3U;
     // As it was made: the example can be another one since.
-    const bool upscaler = now.example == app::Example::upscaler;
+    const bool upscaler = still(now.example);
     const bool between = half_ != 0;
     // Without a generated one the game's own frame stays.
     const bool made = upscaler || (between && now.generated);
@@ -497,7 +541,7 @@ void Preview::show() {
     if (!times_.empty()) {
         std::vector<float> sorted = times_;
         std::sort(sorted.begin(), sorted.end());
-        (running_.example == app::Example::upscaler ? state_.upscale_ms : state_.generate_ms) = sorted[sorted.size() / 2U];
+        (still(running_.example) ? state_.upscale_ms : state_.generate_ms) = sorted[sorted.size() / 2U];
     }
 }
 
@@ -547,8 +591,8 @@ void Preview::update(const unsigned ticks) {
         for (unsigned tick = 0; tick < std::min(ticks, 4U); ++tick) {
             if (half_ == 0) {
                 half_ = 1;
-                // The upscaler's own example generates nothing.
-                if (moment(shown_).example != app::Example::upscaler) {
+                // The upscaler's own example generates nothing, nor the antialiasing's.
+                if (!still(moment(shown_).example)) {
                     ++seen_;
                     generated_ += moment(shown_).generated ? 1U : 0U;
                 }

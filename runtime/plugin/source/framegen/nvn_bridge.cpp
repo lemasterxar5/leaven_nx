@@ -227,6 +227,39 @@ bool NvnBridge::init_like_output(DkImageLayout& layout, DkImage& image, const Dk
     return true;
 }
 
+bool NvnBridge::init_capture_part(const std::uint32_t slot, const std::uint32_t width, const std::uint32_t height,
+    DkImage& image) const noexcept {
+    if (!valid_ || from_drawn() || slot >= slots_ || width == 0 || height == 0 || width > width_ || height > height_
+        || !antialiased_format(format_)) {
+        return false;
+    }
+    DkImageLayoutMaker maker;
+    dkImageLayoutMakerDefaults(&maker, dk_);
+    maker.flags = DkImageFlags_PitchLinear | DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine
+        | DkImageFlags_UsageLoadStore;
+    maker.format = DkImageFormat_RGBA8_Unorm;
+    maker.dimensions[0] = width;
+    maker.dimensions[1] = height;
+    maker.pitchStride = stride_;
+    DkImageLayout layout;
+    dkImageLayoutInitialize(&layout, &maker);
+    dkImageInitialize(&image, &layout, dk_memory_, captures_[slot].offset);
+    return true;
+}
+
+DkGpuAddr NvnBridge::free_address(const std::uint32_t slot) const noexcept {
+    const bool output = first_output_ < output_count_;
+    return dkMemBlockGetGpuAddr(dk_memory_) + (output ? outputs_[slot][first_output_].offset : scaled_[slot].offset);
+}
+
+std::size_t NvnBridge::free_bytes(const std::uint32_t width, const std::uint32_t height, const std::uint32_t outputs,
+    const std::uint32_t scaled_width, const std::uint32_t scaled_height) noexcept {
+    const std::size_t scaled = scaled_bytes(scaled_width, scaled_height);
+    return images_per_slot(outputs, scaled != 0) > 1U
+        ? std::size_t{align_up(std::uint64_t{width} * 4U, stride_alignment)} * height
+        : scaled;
+}
+
 std::size_t NvnBridge::scaled_bytes(const std::uint32_t width, const std::uint32_t height) noexcept {
     // The tallest blocks take the most.
     return width == 0 || height == 0 ? 0U : align_up(block_linear::size(width * 4U, height, 16), texture_alignment);

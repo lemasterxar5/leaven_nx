@@ -172,6 +172,7 @@ msgstr "Un fichier n'a pas pu être remplacé : %s. Tout est resté comme avant.
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -237,6 +238,7 @@ msgstr "Plus net"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "Plus de GPU"
 
@@ -271,8 +273,8 @@ msgid "Mode"
 msgstr "Mode"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "Pour les jeux qui dessinent moins de pixels que l'écran n'en a. Au lieu d'étirer leur image, il reconstruit les bords. Il marche avec ou sans génération. Auto ne l'utilise que si l'image du jeu est plus petite que l'écran."
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "Pour les jeux qui dessinent moins de pixels que l'écran n'en a. Au lieu d'étirer leur image, il reconstruit les bords. Il marche quand la génération est activée. Auto ne l'utilise que si l'image du jeu est plus petite que l'écran."
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -317,12 +319,17 @@ msgid "Straightens the staircase on slanted edges before upscaling. For games th
 msgstr "Redresse les escaliers des bords inclinés avant l'upscaler. Pour les jeux sans anticrénelage ; dans un jeu qui lisse déjà ses bords, cela ne prend que du temps de GPU. Avec Mako et FSR 1."
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Fewer jagged edges"
 msgstr "Moins de crénelage"
 
 #: apps/prepare/source/app/options.cpp
 msgid "It does nothing with the Bilinear filter."
 msgstr "Sans effet avec le filtre Bilinéaire."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Not used while Antialiasing is on: that one smooths them already."
+msgstr "Inutilisé quand l'anticrénelage est activé : il les lisse déjà."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Skip flat areas"
@@ -355,6 +362,18 @@ msgstr "Mako avec des nombres de moitié plus petits, que ce GPU calcule plus vi
 #: apps/prepare/source/app/options.cpp
 msgid "Image"
 msgstr "Image"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Antialiasing"
+msgstr "Anticrénelage"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooths the staircase on the edges of all the game draws, its menus and letters too. FXAA is the lighter one and softens the picture a little. SMAA follows each edge and keeps it sharper. In a game that already smooths its edges it only takes GPU time."
+msgstr "Lisse les marches d'escalier sur les bords de tout ce que le jeu dessine, menus et textes compris. FXAA est le plus léger et adoucit un peu l'image. SMAA suit chaque bord et la garde plus nette. Si le jeu lisse déjà ses bords, il ne fait que consommer du GPU."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what SMAA would do."
+msgstr "Désactivé dans ce jeu : l'exemple montre ce que ferait SMAA."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"
@@ -879,6 +898,10 @@ msgid "Stretched"
 msgstr "Étirée"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "As the game draws it"
+msgstr "Tel que le jeu le dessine"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Really drawn"
 msgstr "Vraiment dessinée"
 
@@ -940,14 +963,20 @@ msgstr "%s : %ux%u vers %ux%u, %.1f ms de GPU ici"
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "TV"
 msgstr "TV"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Handheld"
 msgstr "Portable"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u, %.1f ms of GPU here"
+msgstr "%s : %ux%u, %.1f ms de GPU ici"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: generated at %ux%u, %.1f ms of GPU here"

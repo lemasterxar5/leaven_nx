@@ -1,0 +1,32 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// FXAA's pixels from the pool into the picture, once every tile has read it.
+
+#version 460
+
+layout(local_size_x = 32) in;
+
+//@include "common.glsl"
+//@include "jobs.glsl"
+layout(binding = 0, rgba8) uniform writeonly image2D dst;
+layout(std430, binding = 0) readonly buffer Marks { uint marks[]; };
+layout(std430, binding = 1) readonly buffer Pool { uint pool[]; };
+layout(std430, binding = 2) writeonly buffer Count { uint used, used_more; };
+layout(std430, binding = 3) readonly buffer More { uint more[]; };
+
+void main()
+{
+    uint own = gl_LocalInvocationID.x, tile = (gl_WorkGroupID.y * (p.across - 1u) + gl_WorkGroupID.x) * 33u;
+    if (gl_WorkGroupID.x + gl_WorkGroupID.y + own == 0u) { used = 0u; used_more = 0u; }   // for the next frame
+    uint base = marks[tile + 32u];
+    if (base == 0xffffffffu) return;
+    if (own < 4u) eight[own] = 0u;
+    barrier();
+    uint total = share_out(own, marks[tile + own]);
+    ivec2 corner = ivec2(gl_WorkGroupID.xy) * 32;
+    for (uint i = own; i < total; i += 32u) {
+        uint c = base < 0x80000000u ? pool[base + i] : more[(base & 0x7fffffffu) + i];
+        imageStore(dst, corner + ivec2(job(i)), unpackUnorm4x8(c));
+    }
+}

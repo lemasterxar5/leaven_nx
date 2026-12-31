@@ -64,6 +64,8 @@ public:
     // What it takes, the memory's alignment included.
     [[nodiscard]] static std::size_t bytes(
         std::uint32_t width, std::uint32_t height, std::uint32_t bytes_per_texel = 4) noexcept;
+    // memory_bytes() of an RGBA8 one not made yet.
+    [[nodiscard]] static std::size_t usable_bytes(std::uint32_t width, std::uint32_t height) noexcept;
     [[nodiscard]] bool create(DkDevice device, std::uint32_t width, std::uint32_t height,
         DkImageFormat format = DkImageFormat_RGBA8_Unorm) noexcept;
 
@@ -75,6 +77,13 @@ public:
     }
     [[nodiscard]] std::uint32_t height() const noexcept {
         return height_;
+    }
+    // Its memory, for what may write there while nothing needs the image.
+    [[nodiscard]] DkGpuAddr memory() const noexcept {
+        return memory_.gpu();
+    }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept {
+        return static_cast<std::size_t>(dkImageLayoutGetSize(&layout_));
     }
 
 private:
@@ -199,6 +208,11 @@ public:
 
     [[nodiscard]] const DkImage& input() const noexcept {
         return history(phase_);
+    }
+    // The generator's own image under input(), null when it is the caller's:
+    // until the real frame goes into it, nothing reads what its memory has.
+    [[nodiscard]] const OwnImage* own_input() const noexcept {
+        return external_history() ? nullptr : history_[input_index()].get();
     }
     [[nodiscard]] std::uint32_t input_index() const noexcept {
         return phase_ % graph::history_image_count;

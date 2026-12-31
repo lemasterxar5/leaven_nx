@@ -89,6 +89,8 @@ struct Build {
     bool agree{};
     // Waits between waves from the compute engine (opt_compute_wait).
     bool compute_wait{};
+    // FXAA or SMAA of the capture before anything else (Antialias).
+    protocol::Antialiasing antialiasing{protocol::Antialiasing::off};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -124,13 +126,15 @@ std::atomic<DirectCheck> g_lsfg_direct{};
     return g_mako_direct[store == MakoStore::bgr ? 1 : 0];
 }
 // GPU timestamps: 1 Mako's end and the chain's start, 3 the chain's end,
-// 4 and 5 around the whole list. The list's start is also Mako's (Mako is
-// its first work) or, without Mako, the chain's: nothing is recorded
-// between them (0 and 2 were the same moment written once more).
+// 4 and 5 around the whole list, 6 the antialiasing's end. The list's start
+// is also that of its first work: the antialiasing, Mako or the chain,
+// whichever comes first (work_start). Nothing is recorded between one's end
+// and the next one's start (0 and 2 were the same moment written once more).
 constexpr std::uint32_t timestamp_mako_end = 1;
 constexpr std::uint32_t timestamp_chain_end = 3;
 constexpr std::uint32_t timestamp_list_start = 4;
 constexpr std::uint32_t timestamp_list_end = 5;
+constexpr std::uint32_t timestamp_aa_end = 6;
 
 // One row in eight of the check's frame, every byte of it (the pool is CPU
 // uncached: 2 MB read at 1080p, where the whole frame was 16 MB on the
@@ -167,6 +171,7 @@ struct Frame {
     std::uint32_t max_generation_us{};
     bool check{};  // renut_lsfg_check on this frame
     bool generated_only{};  // DebugView::generated_only: the real frame's slot shows the generated one
+    bool antialias{};       // the build has the antialiasing: over the capture, once (generate_frame)
     CropRect crop{};  // the game's crop at this present: the part of the texture shown
 };
 
@@ -186,6 +191,13 @@ bool g_configured{};
 bool g_started_off{};
 OeQuery g_operation_mode{};
 OeQuery g_focus_state{};
+
+// The last frame's capture was smoothed ("Antialiasing"); a build could not
+// have it (the worker's word to the present thread); and why it is left out
+// though asked for, as the status says it.
+std::atomic<bool> g_smoothed{false};
+std::atomic<bool> g_antialias_short{false};
+std::uint32_t g_antialias_left_out{};
 
 Mutex g_queue_lock{};
 Mutex g_state_lock{};
@@ -372,6 +384,8 @@ Gpu g_gpu;
 NvnBridge g_bridge;
 std::unique_ptr<FrameGen> g_gen;
 std::unique_ptr<OwnImage> g_upscaled;
+// Only with "Antialiasing" on, and null then too when it could not be made.
+std::unique_ptr<Antialias> g_antialias;
 Build g_built{};
 bool g_build_ok{};
 std::atomic<bool> g_build_failed_once{false};
@@ -647,7 +661,8 @@ bool g_scaled_refused{};
 // set aside in all: neither fitted with the other).
 [[nodiscard]] bool from_drawn(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
-    return g_shared_window && !wanted.upscale
+    // The antialiasing works on the capture.
+    return g_shared_window && !wanted.upscale && wanted.antialiasing == protocol::Antialiasing::off
         && scaled_extent(wanted, window_width, window_height, window_format).width != 0;
 }
 
@@ -703,6 +718,26 @@ void generator_pieces(const Build& wanted, const bool outside, Piece&& piece) no
         + (16U << 10U));
 }
 
+// The memory of its own the antialiasing needs in a build: none when what it
+// writes down fits where the frame has nothing yet, the slot's output or, when
+// NVN scales the generated frame, that one's image and the generator's input
+// (generate_frame gives it the same two).
+[[nodiscard]] std::size_t antialias_own_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
+    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    const std::size_t slot = NvnBridge::free_bytes(
+        window_width, window_height, wanted.upscale ? 2U : 1U, scaled.width, scaled.height);
+    const std::size_t input = wanted.generate ? OwnImage::usable_bytes(wanted.width, wanted.height) : 0U;
+    return aa::place(wanted.antialiasing, window_width, window_height, aa::Scratch{0, slot}, aa::Scratch{0, input}).fits
+        ? 0U
+        : aa::own_bytes(wanted.antialiasing, window_width, window_height);
+}
+
+// Whether the antialiasing there is does for a build.
+[[nodiscard]] bool antialias_serves(const Build& wanted, const std::size_t own) noexcept {
+    return g_antialias && g_antialias->kind() == wanted.antialiasing && g_antialias->own() == own;
+}
+
 // What a build takes from the pool, a piece at a time in the order it makes
 // them. What is made already and kept is not counted. two_slots: a bridge
 // made anew with two.
@@ -734,6 +769,13 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
         piece(std::size_t{6U << 16U});
         piece(std::size_t{4U << 16U});
         generator_pieces(wanted, drawn, piece);
+    }
+    if (wanted.antialiasing != protocol::Antialiasing::off) {
+        const std::size_t own = antialias_own_bytes(wanted, window_width, window_height, window_format);
+        if (!antialias_serves(wanted, own)) {
+            piece(Antialias::fixed_bytes);
+            piece(own == 0 ? 0U : own + (8U << 10U));
+        }
     }
     // Small blocks, wherever they fit.
     for (std::uint32_t part = 0; part < 4U; ++part) {
@@ -806,6 +848,7 @@ struct Fit {
     std::uint64_t generation{};
     std::uint32_t memory_mb{};
     Build asked{};           // at the height asked for, the copies' reach aside
+    bool antialiased{};      // with the antialiasing asked for: there was memory for it too
     std::uint32_t lines{};   // 0: none fits
     std::uint32_t why{};     // why not more of them (protocol::MemoryRefusal)
     std::size_t base{};      // the pool's in use without a build
@@ -937,8 +980,14 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
             && g_drawn_holds.load(std::memory_order_relaxed) >= drawn_holds_known);
 }
 
+[[nodiscard]] Build without_antialiasing(Build wanted) noexcept {
+    wanted.antialiasing = protocol::Antialiasing::off;
+    return wanted;
+}
+
 // The build a window of this size will want, as plan() makes it, for the
-// memory to leave it when the window's textures are made. The new window's
+// memory to leave it when the window's textures are made (the antialiasing
+// aside: no window is made another way for it). The new window's
 // crop is not known yet: Mako is counted when the game drew into less than
 // the window it replaces (Sparking Zero draws all of both).
 [[nodiscard]] Build expected_build(const std::uint32_t width, const std::uint32_t height) noexcept {
@@ -1174,6 +1223,21 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             }
         }
         static_cast<void>(g_gen->set_outputs(outputs));
+    }
+    // Last, so what it lacks is never taken from the generator: without it
+    // the frames go on as with the option off.
+    const std::size_t aa_own
+        = antialias_own_bytes(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
+    if (wanted.antialiasing == protocol::Antialiasing::off) {
+        g_antialias.reset();
+    } else if (!antialias_serves(wanted, aa_own)) {
+        g_antialias.reset();
+        auto made = std::make_unique<Antialias>();
+        if (made->create(g_gpu.device(), wanted.antialiasing, aa_own)) {
+            g_antialias = std::move(made);
+        } else {
+            g_antialias_short.store(true, std::memory_order_release);
+        }
     }
     g_built = wanted;
     // The sync for acquiring window textures, made here, on the worker, not
@@ -1511,9 +1575,10 @@ void present_game(const Frame& frame) noexcept {
 // texture, which the game may be drawing into again by now: the crop and
 // its margin, as the real frame after the generated ones. Without a virtual
 // window, the game's window texture as it is.
+// With the antialiasing, from the capture then too: it is smoothed there.
 void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone) noexcept {
     g_present_content_ns = frame.submitted_ns;
-    if (frame.game >= 0) {
+    if (frame.game >= 0 || (frame.antialias && !g_bridge.from_drawn())) {
         const int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
         if (target < 0) {
             return;
@@ -1547,6 +1612,9 @@ struct Pending {
     // The chain's last timestamp: its own, or the list's end when nothing
     // follows the chain (LSFG's own store, no draw, no copy of Mako's image).
     std::uint32_t chain_end{timestamp_chain_end};
+    // Where the work after the antialiasing starts: its end, or the list's
+    // start without it.
+    std::uint32_t work_start{timestamp_list_start};
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1716,6 +1784,25 @@ void run_frame(const Frame& frame) noexcept {
     const DkImage* mako = nullptr;
     // What the chain's begin() follows in this list.
     Before before = Before::nothing;
+    // The antialiasing first, over the capture: the real frame shown, the
+    // upscaler and the generator all take it from there. It writes down its
+    // marks where this frame has nothing yet: the slot's output (or scaled
+    // image) and the generator's input, both written further on.
+    bool smoothed = false;
+    if (Antialias* const filter = frame.antialias ? g_antialias.get() : nullptr; filter != nullptr) {
+        DkImage part;
+        const OwnImage* const input = gen != nullptr ? gen->own_input() : nullptr;
+        smoothed = g_bridge.init_capture_part(capture, real_crop.width, real_crop.height, part)
+            && g_gpu.antialias(commands, *filter, part, real_crop.width, real_crop.height, g_bridge.bgr(),
+                aa::Scratch{g_bridge.free_address(capture), g_bridge.free_bytes()},
+                input != nullptr ? aa::Scratch{input->memory(), input->memory_bytes()} : aa::Scratch{});
+        if (smoothed) {
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+            g_gpu.timestamp(commands, timestamp_aa_end);
+            before = Before::tables;
+        }
+    }
+    g_smoothed.store(smoothed, std::memory_order_relaxed);
     if (frame.upscale) {
         mako = into_input ? &gen->input() : mako_alone ? mako_output : &g_upscaled->image();
         // The list's first work (its start is the list's timestamp): its
@@ -1932,7 +2019,8 @@ void run_frame(const Frame& frame) noexcept {
     g_gpu.submit(false);
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
-            mako_check ? store : MakoStore::copy, lsfg_check, chain_end};
+            mako_check ? store : MakoStore::copy, lsfg_check, chain_end,
+            smoothed ? timestamp_aa_end : timestamp_list_start};
     g_pending_valid = true;
     return true;
 }
@@ -1967,6 +2055,7 @@ void average_into(const protocol::DiagCounter counter, float& average, const std
     link::set(counter, static_cast<std::uint32_t>(average + 0.5F));
 }
 float g_mako_avg_us{};
+float g_aa_avg_us{};
 float g_chain_avg_us{};
 float g_list_avg_us{};
 
@@ -2240,6 +2329,7 @@ void finish_frame_body() noexcept {
     const MakoStore mako_check = g_pending.mako_check;
     const bool lsfg_check = g_pending.lsfg_check;
     const std::uint32_t chain_end = g_pending.chain_end;
+    const std::uint32_t work_start = g_pending.work_start;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -2285,12 +2375,16 @@ void finish_frame_body() noexcept {
     if (!late) {
         average_into(protocol::diag_gpu_list_avg_us, g_list_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
             g_gpu.timestamp_ns(timestamp_list_end));
+        if (work_start == timestamp_aa_end) {
+            average_into(protocol::diag_gpu_aa_avg_us, g_aa_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
+                g_gpu.timestamp_ns(timestamp_aa_end));
+        }
     }
 
     // The chain's time, from a list where something waited for it before
     // the last timestamp (a frame not drawn closes no barrier on it).
     if (gen != nullptr && !late && (shown || checking)) {
-        const std::uint32_t chain_start = frame.upscale ? timestamp_mako_end : timestamp_list_start;
+        const std::uint32_t chain_start = frame.upscale ? timestamp_mako_end : work_start;
         const std::uint64_t spent = g_gpu.timestamp_ns(chain_end) - g_gpu.timestamp_ns(chain_start);
         average_into(protocol::diag_gpu_chain_avg_us, g_chain_avg_us, g_gpu.timestamp_ns(chain_start),
             g_gpu.timestamp_ns(chain_end));
@@ -2338,9 +2432,9 @@ void finish_frame_body() noexcept {
     }
     if (frame.upscale && !late) {
         g_upscale_time_us.store(static_cast<std::uint32_t>(
-                                    (g_gpu.timestamp_ns(timestamp_mako_end) - g_gpu.timestamp_ns(timestamp_list_start)) / 1000U),
+                                    (g_gpu.timestamp_ns(timestamp_mako_end) - g_gpu.timestamp_ns(work_start)) / 1000U),
             std::memory_order_relaxed);
-        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
+        average_into(protocol::diag_gpu_mako_avg_us, g_mako_avg_us, g_gpu.timestamp_ns(work_start),
             g_gpu.timestamp_ns(timestamp_mako_end));
     }
 
@@ -2600,6 +2694,12 @@ void worker(void*) {
             set_worker_priority(worker_priority);
             stage(1);
             build(wanted, generation, map, crop);
+            if (!g_build_ok && wanted.antialiasing != protocol::Antialiasing::off) {
+                // Whatever it lacked, generation goes before the antialiasing.
+                g_antialias.reset();
+                g_antialias_short.store(true, std::memory_order_release);
+                build(without_antialiasing(wanted), generation, map, crop);
+            }
             stage(g_build_ok ? 2 : 3);
             if (!g_build_ok) {
                 link::count(protocol::diag_builds_failed);
@@ -2990,7 +3090,8 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     status.active_mode = mode;
     const protocol::UpscaleSettings& upscaler = g_docked ? g_control.upscale_docked : g_control.upscale_handheld;
     status.upscale_filter = upscaler.filter;
-    const bool smooth_edges = upscale && upscaler.smooth_edges != 0
+    const bool smoothed = (mode != GenerationMode::off || upscale) && g_smoothed.load(std::memory_order_relaxed);
+    const bool smooth_edges = upscale && upscaler.smooth_edges != 0 && !smoothed
         && g_gpu.smooths_edges(upscaler.filter);
     // The way Mako's store takes with this window, and how its check went.
     const MakoStore store = upscale ? mako_store(g_control.optimizations) : MakoStore::copy;
@@ -3015,6 +3116,10 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
               ? protocol::status_mako_fp16
               : 0U)
         | (smooth_edges ? protocol::status_smooth_edges : 0U)
+        | (!smoothed                                               ? 0U
+                  : g_built.antialiasing == protocol::Antialiasing::smaa ? protocol::status_smaa
+                                                                   : protocol::status_fxaa)
+        | g_antialias_left_out
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
         | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
@@ -3140,6 +3245,7 @@ void release_build() noexcept {
     g_check_bytes = 0;
     g_lsfg_twin.reset();
     g_upscaled.reset();
+    g_antialias.reset();
     g_bridge.destroy();
     g_gen.reset();
 }
@@ -3441,11 +3547,33 @@ namespace {
 
 enum class Fitted : std::uint8_t { ready, later, none };
 
+// What the antialiasing was refused for: a build, the copies' reach aside, in
+// a window and with a memory bar.
+struct AntialiasRefused {
+    Build build{};
+    std::uint64_t generation{};
+    std::uint32_t memory_mb{};
+    friend bool operator==(const AntialiasRefused&, const AntialiasRefused&) = default;
+};
+AntialiasRefused g_antialias_refused{};
+[[nodiscard]] AntialiasRefused refused_key(Build wanted) noexcept {
+    wanted.copy_width = 0;
+    wanted.copy_height = 0;
+    // The bar's own choice of height comes after.
+    if (g_control.memory_mb != 0) {
+        wanted.width = 0;
+        wanted.height = 0;
+    }
+    return AntialiasRefused{wanted, g_map_generation, g_control.memory_mb};
+}
+
 // The generator's height within the memory bar, into wanted, chosen again
 // when the bar, the window or a setting changes: the build there is goes
 // first, what the pool has of the game's goes back to it, and the tallest
 // that can be had is asked for. The bar moved to where the same generator
 // comes out changes nothing.
+// The antialiasing goes after it: never fewer lines for its sake, but no
+// antialiasing when there is no memory for both (wanted without it, then).
 [[nodiscard]] Fitted fit_to_bar(Build& wanted) noexcept {
     const policy::Extent window{g_map.textures[0].width, g_map.textures[0].height};
     const std::uint32_t format = g_map.textures[0].format;
@@ -3453,8 +3581,26 @@ enum class Fitted : std::uint8_t { ready, later, none };
     Build asked = wanted;
     asked.copy_width = 0;
     asked.copy_height = 0;
+    const Build plain = without_antialiasing(asked);
+    const bool smooth = asked.antialiasing != protocol::Antialiasing::off;
+    // The antialiasing alone changed: the build there is stays, and what it
+    // adds, a little or nothing, goes beside it. A shared window's bridge is
+    // another with it.
+    if (g_fit.valid && g_fit.generation == g_map_generation && g_fit.memory_mb == mb && g_fit.lines != 0
+        && !g_shared_window && g_build_ok && g_fit.asked != asked && without_antialiasing(g_fit.asked) == plain) {
+        mutexLock(&g_state_lock);
+        const bool building = g_build_pending;
+        mutexUnlock(&g_state_lock);
+        if (building) {
+            return Fitted::later;
+        }
+        std::uint32_t why = 0;
+        g_fit.asked = asked;
+        g_fit.antialiased = smooth && room_for(at_height(asked, window, g_fit.lines), window, format, 0, 0, why);
+    }
     const bool same = g_fit.valid && g_fit.generation == g_map_generation && g_fit.asked == asked;
     if (same && g_fit.memory_mb != mb && g_build_ok && g_fit.lines != 0
+        && (!smooth || g_fit.antialiased || mb < g_fit.memory_mb)
         && g_fit.best(game_heap::limit()) == g_fit.lines && pool_used() <= game_heap::limit()) {
         g_fit.memory_mb = mb;
     }
@@ -3487,7 +3633,7 @@ enum class Fitted : std::uint8_t { ready, later, none };
         g_fit.base = pool_used();
         for (std::uint32_t lines = asked.height; lines != 0 && g_fit.count < Fit::most;
              lines = policy::lower_height(lines)) {
-            const Build build = at_height(asked, window, lines);
+            const Build build = at_height(plain, window, lines);
             g_fit.heights[g_fit.count] = lines;
             g_fit.bytes[g_fit.count++] = build_bytes(build, window.width, window.height, format);
             if (g_fit.lines != 0) {
@@ -3505,9 +3651,17 @@ enum class Fitted : std::uint8_t { ready, later, none };
         }
         if (g_fit.lines == 0) {
             game_heap::trim();
+        } else if (smooth) {
+            std::uint32_t why = 0;
+            g_fit.antialiased = room_for(at_height(asked, window, g_fit.lines), window, format, 0, 0, why);
+            // What was set ready for both goes to the generator's alone.
+            if (!g_fit.antialiased && !room_for(at_height(plain, window, g_fit.lines), window, format, 0, 0, why)) {
+                game_heap::trim();
+                static_cast<void>(room_for(at_height(plain, window, g_fit.lines), window, format, 0, 0, why));
+            }
         }
         g_build_failed_once = false;
-        note_sizes(asked, window, format, g_fit.lines, g_fit.why);
+        note_sizes(plain, window, format, g_fit.lines, g_fit.why);
         if (g_fit.lines == 0) {
             link::count(protocol::diag_heap_short);
             static std::array<char, protocol::message_capacity> message{};
@@ -3528,6 +3682,9 @@ enum class Fitted : std::uint8_t { ready, later, none };
         return Fitted::none;
     }
     wanted = at_height(wanted, window, g_fit.lines);
+    if (smooth && !g_fit.antialiased) {
+        wanted.antialiasing = protocol::Antialiasing::off;
+    }
     return Fitted::ready;
 }
 
@@ -3685,6 +3842,19 @@ bool planned(const nvn::Window* const window) noexcept {
         wanted.copy_width = std::max(wanted.copy_width, g_built.copy_width);
         wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
     }
+    const protocol::Antialiasing smoothing = g_control.antialiasing;
+    if (NvnBridge::antialiased_format(g_map.textures[0].format)) {
+        wanted.antialiasing = smoothing;
+    }
+    // Refused already for these settings and this window: not asked again.
+    if (g_antialias_short.exchange(false, std::memory_order_acquire)) {
+        mutexLock(&g_state_lock);
+        g_antialias_refused = refused_key(g_wanted_build);
+        mutexUnlock(&g_state_lock);
+    }
+    if (wanted.antialiasing != protocol::Antialiasing::off && g_antialias_refused == refused_key(wanted)) {
+        wanted.antialiasing = protocol::Antialiasing::off;
+    }
     if (wanted.generate && g_control.memory_mb != 0) {
         if (fit_to_bar(wanted) != Fitted::ready) {
             if (++g_frames % status_period == 0) {
@@ -3695,6 +3865,9 @@ bool planned(const nvn::Window* const window) noexcept {
     } else {
         g_fit.valid = false;
     }
+    g_antialias_left_out = wanted.antialiasing == smoothing ? 0U
+        : NvnBridge::antialiased_format(g_map.textures[0].format) ? protocol::status_antialiasing_no_memory
+                                                                 : protocol::status_antialiasing_no_format;
     const bool rebuild = wanted != g_built || g_bridge_generation != g_map_generation;
     // A build that failed is not tried again for the same settings and the
     // same window: the game runs on without generation until the overlay
@@ -3757,6 +3930,11 @@ bool planned(const nvn::Window* const window) noexcept {
                 = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                     g_map.textures[0].format));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
+            if (!enough && wanted.antialiasing != protocol::Antialiasing::off) {
+                // Without it, at the next present.
+                g_antialias_refused = refused_key(wanted);
+                return false;
+            }
             if (!enough) {
                 // deko3d aborts the process when an allocation fails: no
                 // build without the memory it needs.
@@ -4173,7 +4351,9 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.optimizations = g_control.optimizations;
     frame.filter = settings.filter;
     frame.fp16 = settings.fp16 != 0;
-    frame.edges = settings.smooth_edges != 0;
+    frame.antialias = g_built.antialiasing != protocol::Antialiasing::off && g_antialias != nullptr;
+    // The antialiasing smoothed them already.
+    frame.edges = settings.smooth_edges != 0 && !frame.antialias;
     frame.sharpness = milli(settings.sharpness_milli);
     frame.flat = milli(settings.flat_milli);
     frame.max_generation_us = g_control.max_generation_time_us;

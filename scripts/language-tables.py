@@ -36,7 +36,7 @@ GROUPS = [
             "common/protocol/src/protocol.cpp"]),
 ]
 # The same in every language.
-NAMES = {"Mako", "FSR 1", "FP16", "Lossless.dll"}
+NAMES = {"Mako", "FSR 1", "FXAA", "SMAA", "FP16", "Lossless.dll"}
 
 TOKEN = re.compile(r"""
     (?P<skip>//[^\n]*|/\*.*?\*/|^[ \t]*\#[^\n]*|'(?:\\.|[^'\\\n])+')

@@ -172,6 +172,7 @@ msgstr "파일을 바꿀 수 없습니다: %s. 모두 원래대로 두었습니�
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -237,6 +238,7 @@ msgstr "더 선명함"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "More GPU"
 msgstr "GPU 증가"
 
@@ -271,8 +273,8 @@ msgid "Mode"
 msgstr "모드"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "화면보다 적은 픽셀로 그리는 게임을 위한 것입니다. 그림을 늘리는 대신 가장자리를 다시 만듭니다. 프레임 생성을 켜든 끄든 쓸 수 있습니다. 자동은 게임 그림이 화면보다 작을 때만 씁니다."
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
+msgstr "화면보다 적은 픽셀로 그리는 게임을 위한 것입니다. 그림을 늘리는 대신 가장자리를 다시 만듭니다. 프레임 생성이 켜져 있을 때 작동합니다. 자동은 게임 그림이 화면보다 작을 때만 씁니다."
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -317,12 +319,17 @@ msgid "Straightens the staircase on slanted edges before upscaling. For games th
 msgstr "확대하기 전에 비스듬한 가장자리의 계단을 폅니다. 안티에일리어싱이 없는 게임용입니다. 이미 다듬는 게임에서는 GPU 시간만 씁니다. Mako와 FSR 1에서 됩니다."
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Fewer jagged edges"
 msgstr "계단 현상 감소"
 
 #: apps/prepare/source/app/options.cpp
 msgid "It does nothing with the Bilinear filter."
 msgstr "이중 선형 필터에서는 효과가 없습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Not used while Antialiasing is on: that one smooths them already."
+msgstr "안티앨리어싱이 켜져 있으면 쓰지 않습니다. 이미 가장자리를 다듬기 때문입니다."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Skip flat areas"
@@ -355,6 +362,18 @@ msgstr "절반 크기의 숫자로 Mako를 계산합니다. 패키지에 그 형
 #: apps/prepare/source/app/options.cpp
 msgid "Image"
 msgstr "이미지"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Antialiasing"
+msgstr "안티앨리어싱"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Smooths the staircase on the edges of all the game draws, its menus and letters too. FXAA is the lighter one and softens the picture a little. SMAA follows each edge and keeps it sharper. In a game that already smooths its edges it only takes GPU time."
+msgstr "게임이 그리는 모든 것의 가장자리 계단 현상을 다듬습니다. 메뉴와 글자도 포함됩니다. FXAA는 더 가볍고 그림이 조금 부드러워집니다. SMAA는 가장자리를 하나씩 따라가며 더 또렷하게 유지합니다. 이미 가장자리를 다듬는 게임에서는 GPU 시간만 씁니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off in this game: the example shows what SMAA would do."
+msgstr "이 게임에서는 꺼져 있습니다. 예시는 SMAA의 효과를 보여 줍니다."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"
@@ -879,6 +898,10 @@ msgid "Stretched"
 msgstr "늘림"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "As the game draws it"
+msgstr "게임이 그린 그대로"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Really drawn"
 msgstr "실제로 그림"
 
@@ -940,14 +963,20 @@ msgstr "%s: %ux%u에서 %ux%u, 여기서 GPU %.1f ms"
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "TV"
 msgstr "TV"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Handheld"
 msgstr "휴대"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s: %ux%u, %.1f ms of GPU here"
+msgstr "%s: %ux%u, 여기서 GPU %.1f ms"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: generated at %ux%u, %.1f ms of GPU here"

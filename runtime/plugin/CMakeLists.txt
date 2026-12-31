@@ -63,6 +63,8 @@ function(lsfg_expanded_shader name source)
             "${PROJECT_SOURCE_DIR}/shaders/upscale/walk.glsl"
             "${PROJECT_SOURCE_DIR}/shaders/mako/mako_at.glsl"
             "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1_at.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/aa/common.glsl"
+            "${PROJECT_SOURCE_DIR}/shaders/aa/jobs.glsl"
             "${_script}"
         COMMENT "Expanding ${name}"
         VERBATIM
@@ -88,13 +90,19 @@ lsfg_expanded_shader(mako_flat_marks "${PROJECT_SOURCE_DIR}/shaders/mako/mako.co
 lsfg_expanded_shader(mako_edges "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.comp")
 lsfg_expanded_shader(fsr1_marks "${PROJECT_SOURCE_DIR}/shaders/fsr/fsr1.comp" LSFG_EDGES)
 lsfg_expanded_shader(fsr1_edges "${PROJECT_SOURCE_DIR}/shaders/upscale/edges.comp" LSFG_FSR)
+# "Antialiasing".
+lsfg_expanded_shader(fxaa "${PROJECT_SOURCE_DIR}/shaders/aa/fxaa.comp")
+lsfg_expanded_shader(fxaa_put "${PROJECT_SOURCE_DIR}/shaders/aa/fxaa_put.comp")
+lsfg_expanded_shader(smaa_edges "${PROJECT_SOURCE_DIR}/shaders/aa/smaa_edges.comp")
+lsfg_expanded_shader(smaa "${PROJECT_SOURCE_DIR}/shaders/aa/smaa.comp")
+lsfg_expanded_shader(smaa_late "${PROJECT_SOURCE_DIR}/shaders/aa/late.comp")
 set(_settle_arguments "")
 set(_have_mako_fp16 0)
 if(LSFG_UAM_H2OP_TOOL)
     lsfg_runtime_shader(mako_fp16 comp "${PROJECT_SOURCE_DIR}/shaders/mako/mako_fp16.comp" "${LSFG_UAM_H2OP_TOOL}")
     set(_have_mako_fp16 1)
 endif()
-# What framegen/gpu.cpp needs, for the app too (apps/prepare).
+# What framegen/gpu.cpp and antialias.cpp need, for the app too (apps/prepare).
 add_library(lsfg_framegen_shaders INTERFACE)
 target_link_libraries(lsfg_framegen_shaders INTERFACE ${_runtime_shader_libraries})
 # Object libraries give what they hold only to who links them directly.
@@ -125,6 +133,7 @@ add_executable(
     source/coexistence.cpp
     source/deferred.cpp
     source/deferred_thunk.s
+    source/framegen/antialias.cpp
     source/framegen/frame_gen.cpp
     source/framegen/gpu.cpp
     source/framegen/nvn_bridge.cpp

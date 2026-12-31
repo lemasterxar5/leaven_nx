@@ -116,7 +116,7 @@ private:
     float save_in_{};
     int group_{};
     std::array<int, 8> group_cursor_{};
-    std::array<int, 4> zoom_{0, 0, 2, 2};
+    std::array<int, example_count> zoom_{0, 0, 2, 2, 2};
     bool frozen_{};
     int screen_choice_{-1};  // -1: the console's own; 0 handheld, 1 TV
     scene::View view_{};

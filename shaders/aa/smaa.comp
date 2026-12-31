@@ -1,0 +1,280 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// After SMAA (https://github.com/iryoku/smaa), MIT: Copyright (C) 2013 Jorge
+// Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego
+// Gutierrez. The notice is in THIRD_PARTY_NOTICES.md.
+
+// SMAA 1x, second pass: for each edge of a tile, how far its line goes on
+// both ways and what crosses its ends (or, along a diagonal, the same), from
+// the bits of the first pass; how much of each pixel the other side of the
+// edge covers, from SMAA's table; and those pixels, mixed with their
+// neighbours by it, written in place. A pixel another tile reads waits in the
+// late list for the last pass.
+//
+// Equal to SMAA.hlsl's preset HIGH: threshold 0.1, 16 steps of two pixels, 8
+// along diagonals, corners rounded a quarter.
+
+#version 460
+
+layout(local_size_x = 64) in;
+
+//@include "common.glsl"
+layout(binding = 1) uniform sampler2D areas;
+layout(binding = 0, rgba8) uniform writeonly image2D dst;
+layout(std430, binding = 0) readonly buffer Marks { uvec2 marks[]; };
+layout(std430, binding = 1) writeonly buffer Late { uvec2 late[]; };
+layout(std430, binding = 2) buffer Count { uint late_count; };
+
+const uint batch = 128u;
+shared uint total;
+shared uint slants;          // whether the tile has diagonals
+shared uint list[128];       // this turn's jobs
+shared uint done[34];        // rows: the pixels a diagonal settled; the last: those of the column after the tile
+shared uint moved[32];       // rows: the pixels with a weight
+shared uint cells[1024];     // each pixel's four weights (give), then its colour
+
+vec2 area_diagonal(vec2 d, vec2 e) { return textureLod(areas, (vec2(80.5, 0.5) + 20.0 * e + d) / vec2(160.0, 80.0), 0.0).rg; }
+
+uint tile_of(ivec2 q) { return (uint((q.y >> 5) + 1) * p.across + uint((q.x >> 5) + 1)) * 64u; }
+
+// Runs of a diagonal are looked at five steps at a time: two bits a step, the edge there and the one of the pixel
+// after it (before it, going left)
+uint run_g[4], run_r[4];   // down to the left, up to the right, up to the left, down to the right
+
+void look(uvec4 at, uint s, uint first)
+{
+    uint side = p.across * 64u;
+#define FIELD(v, from, k) (((v >> (from)) & 3u) << (2u * (k)))
+#define STEP(n) { uint k = first + n, u = at.x - k, d = at.x + k; \
+        if (k > at.y) u -= side - 32u; if (k + at.y > 31u) d += side - 32u; \
+        uvec2 w0 = marks[u], w1 = marks[u + 64u]; uvec2 up = w0 >> s | (w1 << 1u) << (31u - s); \
+        w0 = marks[d]; w1 = marks[d + 64u]; uvec2 down = w0 >> s | (w1 << 1u) << (31u - s); \
+        run_g[0] |= FIELD(down.x, 15u - k, k); run_r[0] |= FIELD(down.y, 15u - k, k); \
+        run_g[1] |= FIELD(up.x, 16u + k, k); run_r[1] |= FIELD(up.y, 16u + k, k); \
+        run_g[2] |= FIELD(up.x, 15u - k, k); run_r[2] |= FIELD(up.y, 16u - k, k); \
+        run_g[3] |= FIELD(down.x, 16u + k, k); run_r[3] |= FIELD(down.y, 17u + k, k); }
+    STEP(0u) STEP(1u) STEP(2u) STEP(3u) STEP(4u)
+}
+
+// How many steps after the first have both edges
+uint passed(uint g, uint r) { return uint(findLSB(~(g & r | 0xaaaaaaabu))) >> 1u; }
+
+vec2 diagonal(ivec2 q)
+{
+    // the 32 columns from 16 before the pixel
+    ivec2 from = q - ivec2(16, 0);
+    uint s = uint(from.x & 31), line = uint(q.y & 31);
+    uvec4 at = uvec4(tile_of(from) + line, line, 0u, 0u);
+    for (int i = 0; i < 4; ++i) { run_g[i] = 0u; run_r[i] = 0u; }
+    look(at, s, 0u);
+    // left ones: the pixel is the second bit of its step
+#define G0 (run_g[0] >> 1u)
+#define R0 (run_r[0] >> 1u)
+#define G2 (run_g[2] >> 1u)
+    uvec4 n = uvec4(passed(G0, R0), passed(run_g[1], run_r[1]), passed(G2, run_r[2] >> 1u), passed(run_g[3], run_r[3])) - 1u;
+    if (max(max(n.x, n.y), max(n.z, n.w)) >= 4u) {
+        look(at, s, 5u);
+        n = uvec4(passed(G0, R0), passed(run_g[1], run_r[1]), passed(G2, run_r[2] >> 1u), passed(run_g[3], run_r[3])) - 1u;
+    }
+#undef FIELD
+#define BIT(v, k) (((v) >> (2u * (k))) & 1u)
+    vec2 w = vec2(0.0);
+    bvec4 whole = greaterThan(n, uvec4(7u));
+    n = min(n, uvec4(7u));
+    if (BIT(R0, 0u) != 0u) n.x += BIT(G0, n.x + 1u); else n.x = 0u;
+    if (BIT(run_r[3], 0u) != 0u) n.w += BIT(run_g[3], n.w + 1u); else n.w = 0u;
+    if (BIT(R0, 0u) == 0u) whole.x = false;
+    if (n.x + n.y > 2u) {
+        uint e1 = whole.x ? 0u : 2u * BIT(run_g[0], n.x) + BIT(R0, n.x), e2 = whole.y ? 0u : 2u * BIT(run_g[1] >> 1u, n.y) + BIT(run_r[1], n.y + 1u);
+        w = area_diagonal(vec2(n.xy), vec2(e1, e2));
+    }
+    if (n.z + n.w > 2u) {
+        // up to the left, the edge of the pixel itself on the row above: a step on, the bit after
+        uint e1 = whole.z ? 0u : 2u * BIT(run_g[2], n.z) + BIT(run_r[2] >> 1u, n.z + 1u), e2 = whole.w ? 0u : 2u * BIT(run_g[3] >> 1u, n.w) + BIT(run_r[3], n.w);
+        w += area_diagonal(vec2(n.zw), vec2(e1, e2)).gr;
+    }
+    return w;
+}
+
+uint back(uint before, uint here, uint at) { return here << (31u - at) | before >> 1u >> at; }
+uint ahead(uint here, uint after, uint at) { return here >> 1u >> at | after << (31u - at); }
+
+vec2 weigh(ivec2 q, bool top)
+{
+    uint along = top ? 64u : p.across * 64u, side = top ? p.across * 64u : 64u;
+    uint at = uint(top ? q.x : q.y) & 31u, line = uint(top ? q.y : q.x) & 31u;
+    uint base = tile_of(q) + (top ? 0u : 32u);
+    uint l0 = base + line, l1 = line >= 1u ? l0 - 1u : l0 + 31u - side, l2 = line >= 2u ? l0 - 2u : l0 + 30u - side, ln = line < 31u ? l0 + 1u : l0 - 31u + side;
+    uvec2 a0 = marks[l0 - along], b0 = marks[l0], c0 = marks[l0 + along];
+    uint a1 = marks[l1 - along].y, b1 = marks[l1].y, c1 = marks[l1 + along].y;
+    uint a2 = marks[l2 - along].y, b2 = marks[l2].y, c2 = marks[l2 + along].y;
+    uint an = marks[ln - along].y, bn = marks[ln].y, cn = marks[ln + along].y;
+    uint near0 = back(a0.y, b0.y, at), near1 = back(a1, b1, at), far0 = ahead(b0.y, c0.y, at), far1 = ahead(b1, c1, at);
+    uint stop = ~(back(a0.x, b0.x, at) << 1u) | near0 | near1;
+    uint d1 = 31u - uint(findMSB(stop));
+    stop = ~ahead(b0.x, c0.x, at) | far0 | far1;
+    uint d2 = min(uint(findLSB(stop)), 32u);
+    uint s1 = 31u - d1;
+    uint e1 = 3u * ((near0 >> s1) & 1u) + ((near1 >> s1) & 1u), e2;
+    if (d2 < 32u) e2 = 3u * ((far0 >> d2) & 1u) + ((far1 >> d2) & 1u); else e2 = 3u * ((c0.y >> 1u >> at) & 1u) + ((c1 >> 1u >> at) & 1u);
+    vec2 w = textureLod(areas, (16.0 * vec2(e1, e2) + sqrt(vec2(d1, d2)) + 0.5) / vec2(160.0, 80.0), 0.0).rg;
+    float corner = d1 == d2 ? 0.375 : 0.75;
+    vec2 f = vec2(1.0);
+    if (d1 <= d2) f -= corner * vec2((back(an, bn, at) >> s1) & 1u, (back(a2, b2, at) >> s1) & 1u);
+    if (d2 <= d1) f -= corner * vec2((ahead(bn, cn, at) >> d2) & 1u, (ahead(b2, c2, at) >> d2) & 1u);
+    return round(clamp(w * clamp(f, 0.0, 1.0), 0.0, 1.0) * 255.0);
+}
+
+uvec2 l_[7], c_[7], r_[7];
+#define SHIFT(p, k, n) ((n) == 0 ? c_[k].p : (n) > 0 ? c_[k].p >> uint(n) | r_[k].p << uint(32 - (n)) : c_[k].p << uint(-(n)) | l_[k].p >> uint(32 + (n)))
+#define GS(k, n) SHIFT(x, k, n)
+#define RS(k, n) SHIFT(y, k, n)
+uint slanted(int k)
+{
+    uint r0 = RS(k, 0), r1 = RS(k, 1);
+    uint a1 = r0 & GS(k + 1, -1), u1 = a1 & RS(k + 1, -1);
+    uint a2 = u1 & GS(k + 2, -2), a3 = a2 & RS(k + 2, -2) & GS(k + 3, -3);
+    uint v1 = GS(k - 1, 1) & RS(k - 1, 1), v2 = v1 & GS(k - 2, 2) & RS(k - 2, 2), v3 = v2 & GS(k - 3, 3) & RS(k - 3, 3);
+    uint b1 = GS(k - 1, -1) & RS(k - 1, 0), b2 = b1 & GS(k - 2, -2) & RS(k - 2, -1), b3 = b2 & GS(k - 3, -3) & RS(k - 3, -2);
+    uint c1 = r1 & GS(k + 1, 1), t1 = c1 & RS(k + 1, 2);
+    uint c2 = t1 & GS(k + 2, 2), c3 = c2 & RS(k + 2, 3) & GS(k + 3, 3);
+    return GS(k, 0) & (a3 | a2 & v1 | a1 & v2 | v3 | c3 | c2 & b1 | c1 & b2 | b3);
+}
+
+
+// The weights' places in a cell: with the pixel above 0, left 8, right 16, below 24
+void give(uint x, uint y, uint place, float w)
+{
+    if (w > 0.0 && x < 32u && y < 32u) { atomicAdd(cells[y * 32u + x], uint(w) << place); atomicOr(moved[y], 1u << x); }
+}
+
+void give_edge(uint x, uint y, bool top, vec2 w)
+{
+    give(x, y, top ? 0u : 8u, w.x);
+    if (top) give(x, y - 1u, 24u, w.y); else give(x - 1u, y, 16u, w.y);
+}
+
+void main()
+{
+    uint own = gl_LocalInvocationID.x, row = own & 31u;
+    bool tops = own < 32u;
+    uint at = ((gl_WorkGroupID.y + 1u) * p.across + gl_WorkGroupID.x + 1u) * 64u, down = p.across * 64u;
+    ivec2 corner = ivec2(gl_WorkGroupID.xy) * 32;
+    ivec2 room = p.size - corner;   // what of the picture is left from here
+    uint columns = room.x < 32 ? (1u << uint(room.x)) - 1u : 0xffffffffu;
+    uvec2 here = int(row) < room.y ? marks[at + row] & columns : uvec2(0u);
+    // the edges this invocation deals out: a row's top ones or its left ones; and past the tile, the top ones of the
+    // row below it and the left ones of the column after it, which move its last pixels
+    uint one = tops ? here.x : here.y, two = 0u;
+    if (own == 31u && room.y > 32) two = marks[at + down].x & columns;
+    if (own == 63u && room.x > 32) two = marks[at + 64u + 32u].x & (room.y < 32 ? (1u << uint(room.y)) - 1u : 0xffffffffu);
+    if (own == 0u) { total = 0u; slants = 0u; }
+    done[row] = 0u; done[32u + (own & 1u)] = 0u;
+    barrier();
+    if ((one | two) != 0u) atomicOr(total, 1u);
+    barrier();
+    if (total == 0u) return;
+    moved[row] = 0u;
+    for (uint k = 0u; k < 16u; ++k) cells[own + k * 64u] = 0u;
+
+    // Diagonals: rows 0 to 32 by the first 33 invocations, the column after by the last one
+    uint slow = 0u;
+    if (own <= 32u) {
+        uint line0 = own;
+        for (int k = 0; k < 7; ++k) {
+            int line = int(line0) + k - 3;
+            uint a = line < 0 ? at + uint(line + 32) - down : line < 32 ? at + uint(line) : at + uint(line - 32) + down;
+            l_[k] = marks[a - 64u]; c_[k] = marks[a]; r_[k] = marks[a + 64u];
+        }
+        slow = slanted(3) & columns;
+        if (int(own) >= room.y) slow = 0u;
+    }
+    if (own == 63u) slow = two & marks[at + 64u + 32u].y;
+    if (slow != 0u) atomicOr(slants, 1u);
+    barrier();
+    if (slants != 0u) {
+        for (;;) {
+            if (own == 0u) total = 0u;
+            barrier();
+            uint n = uint(bitCount(slow)), k = n != 0u ? atomicAdd(total, n) : 0u;
+            while (slow != 0u && k < batch) { uint x = uint(findLSB(slow)); list[k] = own == 63u ? 32u | x << 6u : x | own << 6u; ++k; slow &= slow - 1u; }
+            barrier();
+            uint count = total;
+            for (uint i = own; i < min(count, batch); i += 64u) {
+                uint x = list[i] & 63u, y = list[i] >> 6u;
+                vec2 w = diagonal(corner + ivec2(x, y));
+                if (w.x + w.y != 0.0) {
+                    if (x < 32u) { atomicOr(done[y], 1u << x); give_edge(x, y, true, round(w * 255.0)); } else atomicOr(done[33], 1u << y);
+                }
+            }
+            barrier();
+            if (count <= batch) break;
+        barrier();   // the count, read above, is not to be cleared yet
+        }
+        one &= ~done[row];
+        if (own == 31u) two &= ~done[32];
+        if (own == 63u) two &= ~done[33];
+    }
+
+    // Edges along rows and columns
+    for (;;) {
+        if (own == 0u) total = 0u;
+        barrier();
+        uint n = uint(bitCount(one) + bitCount(two)), k = n != 0u ? atomicAdd(total, n) : 0u;
+        while (one != 0u && k < batch) { list[k] = uint(findLSB(one)) | row << 6u | (tops ? 0u : 4096u); ++k; one &= one - 1u; }
+        while (two != 0u && k < batch) { uint x = uint(findLSB(two)); list[k] = tops ? x | 32u << 6u : 32u | x << 6u | 4096u; ++k; two &= two - 1u; }
+        barrier();
+        uint count = total;
+        for (uint i = own; i < min(count, batch); i += 64u) {
+            uint x = list[i] & 63u, y = (list[i] >> 6u) & 63u;
+            bool top = list[i] < 4096u;
+            give_edge(x, y, top, weigh(corner + ivec2(x, y), top));
+        }
+        barrier();
+        if (count <= batch) break;
+        barrier();   // the count, read above, is not to be cleared yet
+    }
+
+    // The pixels moved: half a row an invocation
+    uint mine = moved[row] & (tops ? 0xffffu : 0xffff0000u), left = mine;
+    barrier();
+    for (;;) {
+        if (own == 0u) total = 0u;
+        barrier();
+        uint n = uint(bitCount(left)), k = n != 0u ? atomicAdd(total, n) : 0u;
+        while (left != 0u && k < batch) { list[k] = uint(findLSB(left)) | row << 5u; ++k; left &= left - 1u; }
+        barrier();
+        uint count = total;
+        for (uint i = own; i < min(count, batch); i += 64u) {
+            uint v = list[i];
+            vec4 a = unpackUnorm4x8(cells[v]).zwyx;   // right, below, left, above
+            bool h = max(a.x, a.z) > max(a.y, a.w);
+            vec2 w = h ? a.xz : a.yw;
+            vec4 o = h ? vec4(a.x, 0.0, -a.z, 0.0) : vec4(0.0, a.y, 0.0, -a.w);
+            vec2 uv = vec2(corner + ivec2(v & 31u, v >> 5u)) + 0.5;
+            w /= w.x + w.y;
+            cells[v] = packUnorm4x8(w.x * textureLod(src, (uv + o.xy) * p.tex_inv, 0.0) + w.y * textureLod(src, (uv + o.zw) * p.tex_inv, 0.0));
+        }
+        barrier();
+        if (count <= batch) break;
+        barrier();   // the count, read above, is not to be cleared yet
+    }
+    // Read by the tile beside too: those at the border with an edge across it
+    if (mine != 0u) {
+        uint wait = here.y & 1u;
+        if (row == 0u) wait |= here.x;
+        if (row == 31u && room.y > 32) wait |= marks[at + down].x;
+        if (room.x > 32) wait |= marks[at + 64u + row].y << 31u;
+        do {
+            uint x = uint(findLSB(mine)), c = cells[row * 32u + x];
+            ivec2 q = corner + ivec2(x, row);
+            if (((wait >> x) & 1u) == 0u) imageStore(dst, q, unpackUnorm4x8(c));
+            else {
+                uint n = atomicAdd(late_count, 1u);
+                if (n < p.room) late[n] = uvec2(uint(q.x) | uint(q.y) << 16u, c);
+                else imageStore(dst, q, unpackUnorm4x8(c));   // no room: at once
+            }
+            mine &= mine - 1u;
+        } while (mine != 0u);
+    }
+}

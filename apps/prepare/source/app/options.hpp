@@ -35,7 +35,9 @@ enum class Example : std::uint8_t {
     motion,     // the game's frames alone, and with the generated ones
     generated,  // a frame really drawn, and the generated one in its place
     upscaler,   // the game's picture stretched, and upscaled
+    antialiasing,  // the game's picture as it draws it, and smoothed
 };
+inline constexpr std::size_t example_count = 5;
 
 // The part of the model it is best seen in.
 enum class Focus : std::uint8_t { middle, tail, letters, street };

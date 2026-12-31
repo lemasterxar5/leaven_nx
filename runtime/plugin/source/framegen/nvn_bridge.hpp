@@ -104,8 +104,10 @@ public:
     static constexpr std::uint32_t max_slots = 2;
     static constexpr std::uint32_t max_window_textures = 10;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
+    static constexpr std::uint32_t nvn_format_rgba8_srgb = 56;
     static constexpr std::uint32_t nvn_format_bgrx8 = 154;
     static constexpr std::uint32_t nvn_format_bgra8 = 155;
+    static constexpr std::uint32_t nvn_format_bgra8_srgb = 157;  // after BGRX8's
     static constexpr std::uint32_t no_texture = ~0U;
 
     NvnBridge() noexcept = default;
@@ -213,6 +215,32 @@ public:
     [[nodiscard]] static constexpr bool rgba8_format(const std::uint32_t format) noexcept {
         return format == 0 || format == nvn_format_rgba8;
     }
+    // Whether the antialiasing takes a window of this format, and in which
+    // order its channels are: RGBA8, BGRX8 and BGRA8, and each one's sRGB,
+    // whose bytes are the same.
+    [[nodiscard]] static constexpr bool antialiased_format(const std::uint32_t format) noexcept {
+        return rgba8_format(format) || format == nvn_format_rgba8_srgb || bgr_format(format);
+    }
+    [[nodiscard]] static constexpr bool bgr_format(const std::uint32_t format) noexcept {
+        return format >= nvn_format_bgrx8 && format <= nvn_format_bgra8_srgb;
+    }
+    [[nodiscard]] bool bgr() const noexcept {
+        return bgr_format(format_);
+    }
+    // The capture's first width x height pixels, all there is in this image:
+    // its bytes as RGBA8, for a pass that samples them and stores over them.
+    // False without a capture.
+    [[nodiscard]] bool init_capture_part(
+        std::uint32_t slot, std::uint32_t width, std::uint32_t height, DkImage& image) const noexcept;
+    // Memory of the slot's that nothing reads from its capture until the
+    // frame is upscaled or generated: an output's, or without any the scaled
+    // image's. What it will be, before the bridge is made.
+    [[nodiscard]] DkGpuAddr free_address(std::uint32_t slot) const noexcept;
+    [[nodiscard]] std::size_t free_bytes() const noexcept {
+        return free_bytes(width_, height_, output_count_, scaled_width_, scaled_height_);
+    }
+    [[nodiscard]] static std::size_t free_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t outputs,
+        std::uint32_t scaled_width, std::uint32_t scaled_height) noexcept;
     // Outputs made: the generated frame's, and the real one's with Mako.
     [[nodiscard]] std::uint32_t output_count() const noexcept {
         return output_count_;

@@ -1,0 +1,24 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// After SMAA (https://github.com/iryoku/smaa), MIT: Copyright (C) 2013 Jorge
+// Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego
+// Gutierrez. The notice is in THIRD_PARTY_NOTICES.md.
+
+// SMAA 1x, last pass: the pixels another tile read, once all have.
+
+#version 460
+
+layout(local_size_x = 32) in;
+
+//@include "common.glsl"
+layout(binding = 0, rgba8) uniform writeonly image2D dst;
+layout(std430, binding = 1) readonly buffer Late { uvec2 late[]; };
+layout(std430, binding = 2) readonly buffer Count { uint late_count; };
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= min(late_count, p.room)) return;
+    uvec2 v = late[i];
+    imageStore(dst, ivec2(v.x & 0xffffu, v.x >> 16u), unpackUnorm4x8(v.y));
+}

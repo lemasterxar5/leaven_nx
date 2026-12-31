@@ -109,6 +109,10 @@ std::size_t OwnImage::bytes(
     return align_up(image, DK_MEMBLOCK_ALIGNMENT) + DK_MEMBLOCK_ALIGNMENT;
 }
 
+std::size_t OwnImage::usable_bytes(const std::uint32_t width, const std::uint32_t height) noexcept {
+    return block_linear::size(width * 4U, height, block_linear::tightest_gobs(height));
+}
+
 bool OwnImage::create(const DkDevice device, const std::uint32_t width, const std::uint32_t height,
     const DkImageFormat format) noexcept {
     width_ = width;

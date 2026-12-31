@@ -153,7 +153,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     Group upscaler{"Upscaler", {}};
     upscaler.options.push_back({"Mode",
         "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. "
-        "It works with Frame Generation on or off. Auto runs it only when the game's picture is smaller than the screen.",
+        "It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen.",
         Example::upscaler, Focus::letters, Screen::any, {{"Sharper", true}, {"More GPU", false}},
         [](const Values&) { return Names{tr("Off"), tr("Auto"), tr("Always")}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).mode); },
@@ -191,7 +191,9 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
             change_upscale(v, [on](protocol::UpscaleSettings& s) { s.smooth_edges = on != 0 ? 1 : 0; });
         },
         [](const Values& v) {
-            return std::string(upscale(v).filter == protocol::UpscaleFilter::bilinear ? tr("It does nothing with the Bilinear filter.") : "");
+            return std::string(upscale(v).filter == protocol::UpscaleFilter::bilinear ? tr("It does nothing with the Bilinear filter.")
+                    : v.control.antialiasing != protocol::Antialiasing::off ? tr("Not used while Antialiasing is on: that one smooths them already.")
+                                                                           : "");
         }});
     upscaler.options.push_back({"Skip flat areas",
         "Uses a plain filter where there is nearly no detail, such as a clear sky, to save GPU time. The higher it is, the "
@@ -213,6 +215,17 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
 
     // ---- Image --------------------------------------------------------------
     Group image{"Image", {}};
+    image.options.push_back({"Antialiasing",
+        "Smooths the staircase on the edges of all the game draws, its menus and letters too. FXAA is the lighter one and softens "
+        "the picture a little. SMAA follows each edge and keeps it sharper. In a game that already smooths its edges it only takes GPU time.",
+        Example::antialiasing, Focus::tail, Screen::any, {{"Fewer jagged edges", true}, {"More GPU", false}},
+        [](const Values&) { return Names{tr("Off"), "FXAA", "SMAA"}; },
+        [](const Values& v) { return std::min<std::size_t>(static_cast<std::size_t>(v.control.antialiasing), 2U); },
+        [](Values& v, const std::size_t at) { v.control.antialiasing = static_cast<protocol::Antialiasing>(at); },
+        [](const Values& v) {
+            return std::string(v.control.antialiasing == protocol::Antialiasing::off
+                    ? tr("Off in this game: the example shows what SMAA would do.") : "");
+        }});
     image.options.push_back(optimization<protocol::opt_light>("Light form",
         "A shorter way of making each generated frame, in about half the GPU time and with 4 MB less. The picture is not the "
         "same as the full one, though in our tests it was as close to the real frame. If something moving looks wrong, try it off.",

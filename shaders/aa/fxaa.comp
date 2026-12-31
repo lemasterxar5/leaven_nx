@@ -1,0 +1,107 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// FXAA, the console form of renut's fxaa.hlsli (GPL-3.0, ChanseyIsTheBest):
+// every pixel on a step of its green is mixed along the edge there. The
+// picture is read once, in tiles, and only those pixels are solved. Another
+// one may read them up to five pixels away, so their colours wait in the pool
+// for fxaa_put.comp.
+
+#version 460
+
+layout(local_size_x = 32) in;
+
+//@include "common.glsl"
+//@include "jobs.glsl"
+layout(binding = 0, rgba8) uniform writeonly image2D dst;
+layout(std430, binding = 0) writeonly buffer Marks { uint marks[]; };   // a tile: its rows' pixels, then where in the pool
+layout(std430, binding = 1) writeonly buffer Pool { uint pool[]; };
+layout(std430, binding = 2) buffer Count { uint used, used_more; };
+// The pool goes on in another piece of memory: what is free is not in one.
+layout(std430, binding = 3) writeonly buffer More { uint more[]; };
+
+// The greens of the tile's pixels and of those around, from one before: 34
+// rows of nine words of four.
+shared uint green[34 * 9];
+shared uint base;   // where the tile's colours start: in the second piece with the top bit, nowhere with them all
+
+vec4 square(ivec2 first) { return textureGather(src, vec2(first + 1) * p.tex_inv, 1); }
+
+uint solve(uvec2 at, ivec2 corner)
+{
+    vec2 q = (vec2(corner + ivec2(at)) + 0.5) * p.tex_inv, h = 0.5 * p.tex_inv;
+    // The greens at its corners: above left and right, below left and right.
+    vec4 k = vec4(textureLod(src, q - h, 0.0).g, textureLod(src, vec2(q.x + h.x, q.y - h.y), 0.0).g + 1.0 / 384.0,
+        textureLod(src, vec2(q.x - h.x, q.y + h.y), 0.0).g, textureLod(src, q + h, 0.0).g);
+    float a = k.z - k.y, b = k.w - k.x;
+    vec2 dir = vec2(a + b, a - b);
+    vec2 d1 = dir * inversesqrt(dot(dir, dir));
+    vec2 d2 = clamp(d1 / max(min(abs(d1.x), abs(d1.y)) * 8.0, 1e-6), -2.0, 2.0) * (2.0 * p.tex_inv);
+    d1 *= h;
+    vec3 near = textureLod(src, q - d1, 0.0).rgb + textureLod(src, q + d1, 0.0).rgb;
+    vec3 all = (textureLod(src, q - d2, 0.0).rgb + textureLod(src, q + d2, 0.0).rgb) * 0.25 + near * 0.25;
+    float most = max(max(k.x, k.z), max(k.y, k.w)), least = min(min(k.x, k.z), min(k.y, k.w));
+    // The far ones left the edge: the near ones alone.
+    if (all.g < least - 0.00002 || all.g > most + 0.00002) all = near * 0.5;
+    return packUnorm4x8(vec4(all, 1.0));
+}
+
+void main()
+{
+    uint own = gl_LocalInvocationID.x, tile = (gl_WorkGroupID.y * (p.across - 1u) + gl_WorkGroupID.x) * 33u;
+    ivec2 corner = ivec2(gl_WorkGroupID.xy) * 32, room = p.size - corner;
+    for (uint k = own; k < 153u; k += 32u) {
+        uint y = k / 9u, x = k - y * 9u;
+        ivec2 at = corner - 1 + ivec2(4u * x, 2u * y);
+        vec4 a = square(at), b = square(at + ivec2(2, 0));
+        green[y * 18u + x] = packUnorm4x8(vec4(a.wz, b.wz));
+        green[y * 18u + x + 9u] = packUnorm4x8(vec4(a.xy, b.xy));
+    }
+    if (own < 4u) eight[own] = 0u;
+    barrier();
+    uint mine = 0u;
+    if (int(own) < room.y) {
+        uint w = own * 9u, u = green[w], m = green[w + 9u], d = green[w + 18u];
+        uint left = m & 255u, me = (m >> 8u) & 255u;
+        // A sixteenth at least, and an eighth of the brightest.
+#define PIXEL(up_, right_, down_, bit) { uint up = up_, right = right_, down = down_; \
+            uint most = max(max(max(up, down), max(left, right)), me), step = most - min(min(min(up, down), min(left, right)), me); \
+            if (step >= 16u && 8u * step >= most) mine |= bit << x; left = me; me = right; }
+        for (uint x = 0u; x < 32u; x += 4u) {
+            ++w;
+            uint u2 = green[w], m2 = green[w + 9u], d2 = green[w + 18u];
+            PIXEL((u >> 8u) & 255u, (m >> 16u) & 255u, (d >> 8u) & 255u, 1u)
+            PIXEL((u >> 16u) & 255u, m >> 24u, (d >> 16u) & 255u, 2u)
+            PIXEL(u >> 24u, m2 & 255u, d >> 24u, 4u)
+            PIXEL(u2 & 255u, (m2 >> 8u) & 255u, d2 & 255u, 8u)
+            u = u2; m = m2; d = d2;
+        }
+#undef PIXEL
+        if (room.x < 32) mine &= (1u << uint(room.x)) - 1u;
+    }
+    uint total = share_out(own, mine);
+    if (own == 0u) {
+        uint at = 0xffffffffu;
+        if (total != 0u) {
+            uint n = atomicAdd(used, total);
+            if (n + total <= p.room) at = n;
+            else {
+                n = atomicAdd(used_more, total);
+                if (n + total <= p.more) at = n | 0x80000000u;
+            }
+        }
+        base = at;
+        marks[tile + 32u] = at;
+    }
+    barrier();
+    if (total == 0u) return;
+    marks[tile + own] = mine;
+    uint first = base;
+    for (uint i = own; i < total; i += 32u) {
+        uvec2 at = job(i);
+        uint c = solve(at, corner);
+        if (first == 0xffffffffu) imageStore(dst, corner + ivec2(at), unpackUnorm4x8(c));   // no room: at once
+        else if (first < 0x80000000u) pool[first + i] = c;
+        else more[(first & 0x7fffffffu) + i] = c;
+    }
+}

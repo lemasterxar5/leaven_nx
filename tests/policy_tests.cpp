@@ -615,7 +615,7 @@ void test_protocol_v3() {
             "block-linear places as the Tegra X1 has them");
         require(bl::size(960 * 4, 540, 16) == 2457600, "a 960x540 image with blocks of 16 GOBs");
     }
-    require(lsfg::protocol::abi_version == 9, "protocol bumped to 9");
+    require(lsfg::protocol::abi_version == 10, "protocol bumped to 10");
     const auto second = lsfg::protocol::unpack_second(lsfg::protocol::pack_second({30, 29, 2, 50, 68}));
     require(second.reals == 30 && second.generated == 29 && second.late == 2 && second.longest_ms == 50
             && second.delay_ms == 68, "a second's word gives back what went in");
@@ -637,6 +637,7 @@ void test_protocol_v3() {
         "the upscaler is off by default, docked and handheld");
     require(control.upscale_docked.smooth_edges == 0 && control.upscale_handheld.smooth_edges == 0,
         "smooth edges are off by default");
+    require(control.antialiasing == lsfg::protocol::Antialiasing::off, "antialiasing is off by default");
     require(control.flow_denominator == 4 && control.height_docked == 0 && control.height_handheld == 0
             && control.max_height == 720,
         "renut's flow 1/4, and the default heights");
@@ -646,6 +647,11 @@ void test_protocol_v3() {
     control.mode = static_cast<GenerationMode>(6);
     require(!lsfg::succeeded(lsfg::protocol::validate(control)), "an unknown mode is refused");
 
+    lsfg::protocol::initialize(control);
+    control.antialiasing = lsfg::protocol::Antialiasing::smaa;
+    require(lsfg::succeeded(lsfg::protocol::validate(control)), "SMAA is valid");
+    control.antialiasing = static_cast<lsfg::protocol::Antialiasing>(3);
+    require(!lsfg::succeeded(lsfg::protocol::validate(control)), "an unknown antialiasing is refused");
     lsfg::protocol::initialize(control);
     control.flow_denominator = 3;
     require(!lsfg::succeeded(lsfg::protocol::validate(control)), "flow 1/3 is refused");
