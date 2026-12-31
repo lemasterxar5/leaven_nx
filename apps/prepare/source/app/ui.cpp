@@ -19,22 +19,41 @@ using language::format;
 using language::said;
 using language::tr;
 
-constexpr Colour night{0x0B, 0x0C, 0x0F};
-constexpr Colour deep{0x05, 0x06, 0x08};
-constexpr Colour panel{0x14, 0x16, 0x1A};
-constexpr Colour raised{0x1F, 0x22, 0x29};
-constexpr Colour line{0x2C, 0x30, 0x38};
-constexpr Colour ink{0xF1, 0xF2, 0xF5};
-constexpr Colour soft{0xA8, 0xAE, 0xBA};
-constexpr Colour faint{0x76, 0x7D, 0x8A};
-constexpr Colour accent{0x8C, 0xC8, 0xFF};
-constexpr Colour on_accent{0x06, 0x12, 0x1E};
-constexpr Colour warn{0xE9, 0xC1, 0x7B};
-constexpr Colour good{0x7F, 0xD1, 0xA0};
-constexpr Colour bad{0xFF, 0x91, 0x7C};
+// Under the microscope: blue is the game's, coral what leaven_nx adds to it.
+constexpr Colour night{0x0A, 0x13, 0x18};
+constexpr Colour deep{0x04, 0x08, 0x0A};
+constexpr Colour panel{0x0E, 0x1B, 0x22};
+constexpr Colour raised{0x1A, 0x2E, 0x39};
+constexpr Colour line{0x2C, 0x43, 0x50};
+constexpr Colour ink{0xEA, 0xF6, 0xFD};
+constexpr Colour soft{0xAE, 0xC5, 0xD1};
+constexpr Colour faint{0x7A, 0x93, 0xA0};
+constexpr Colour real{0xB3, 0xDB, 0xF5};
+constexpr Colour made{0xFF, 0x8A, 0x70};
+constexpr Colour on_bright{0x07, 0x14, 0x1C};
+constexpr Colour warn{0xEC, 0xC4, 0x6E};
+constexpr Colour good{0x8F, 0xE0, 0xB0};
+constexpr Colour bad{0xFF, 0x7F, 0xA5};
 
-constexpr float edge = 56.0F;
+constexpr float edge = 48.0F;
 constexpr float foot = 664.0F;
+constexpr std::size_t whole_game = 15;  // grown_'s place for Frame Generation itself
+
+[[nodiscard]] constexpr float mix(const float from, const float to, const float part) noexcept {
+    return from + (to - from) * part;
+}
+
+[[nodiscard]] constexpr Colour mix(const Colour from, const Colour to, const float part) noexcept {
+    const auto one = [part](const std::uint8_t a, const std::uint8_t b) {
+        return static_cast<std::uint8_t>(mix(static_cast<float>(a), static_cast<float>(b), part));
+    };
+    return {one(from.r, to.r), one(from.g, to.g), one(from.b, to.b), one(from.a, to.a)};
+}
+
+// How much of the way to go in this frame.
+[[nodiscard]] float ease(const float seconds, const float speed) noexcept {
+    return 1.0F - std::exp(-seconds * speed);
+}
 
 } // namespace
 
@@ -62,8 +81,9 @@ void App::go(const Page page) {
     save_now();
     page_ = page;
     page_age_ = 0.0F;
-    focus_jump_ = 0.0F;
-    focus_ = {};
+    focus_fresh_ = true;
+    grown_fresh_ = true;
+    peek_id_ = 0;
     frozen_ = false;
     view_ = {};
 }
@@ -145,11 +165,18 @@ PreviewAsk App::ask_for(const Example example, const bool docked) const {
 
 // ---- pieces ------------------------------------------------------------------
 
-void App::background(const bool picture) {
+void App::background() {
     canvas_->fade(1.0F, 0.0F);
     canvas_->fill({0, 0, screen_width, screen_height}, 0, night, deep);
-    if (picture) {
-        canvas_->image(textures::with, {0, 0, screen_width, screen_height}, {0, 0, 1, 1}, 0);
+    // The lamp under the dish, and what floats in it out of focus.
+    constexpr float lamp = 430.0F;
+    canvas_->shadow({900.0F - lamp, 300.0F - lamp, 2.0F * lamp, 2.0F * lamp}, lamp, lamp, Colour{0x1F, 0x40, 0x4E, 0xB0});
+    for (int index = 0; index < 18; ++index) {
+        const double n = index;
+        const auto r = static_cast<float>(9.0 + std::fmod(n * 7.3, 19.0));
+        const auto x = static_cast<float>(std::fmod(n * 197.0 + time_ * (2.0 + std::fmod(n, 3.0)), 1380.0) - 50.0);
+        const auto y = static_cast<float>(std::fmod(n * 131.0 + 40.0, 740.0) + std::sin(time_ * 0.3 + n) * 8.0);
+        canvas_->stroke({x - r, y - r, 2.0F * r, 2.0F * r}, r, 1.4F, real.alpha(0.03F + 0.02F * static_cast<float>(index % 3)));
     }
     const float age = std::min(1.0F, page_age_ / 0.16F);
     canvas_->fade(age, (1.0F - age) * 10.0F);
@@ -163,7 +190,6 @@ float App::button_mark(const float x, const float y, const std::string_view name
 }
 
 void App::hints(const std::initializer_list<Hint> list, const std::string_view left) {
-    canvas_->fill({edge, foot, screen_width - 2.0F * edge, 1.0F}, 0, line);
     float x = screen_width - edge;
     for (auto at = std::rbegin(list); at != std::rend(list); ++at) {
         const float wide = canvas_->font().width(17.0F, at->text);
@@ -181,32 +207,85 @@ void App::hints(const std::initializer_list<Hint> list, const std::string_view l
 }
 
 void App::header(const std::string_view title, const std::string_view below) {
-    canvas_->text_in(edge, 26.0F, 30.0F, 900.0F, title, ink, true);
+    canvas_->text_in(edge, 24.0F, 32.0F, 840.0F, title, ink, true);
     if (!below.empty()) {
         canvas_->text_in(edge, 66.0F, 17.0F, 1100.0F, below, soft);
     }
 }
 
-// The box around what is chosen, which slides from one to the next.
-void App::focus_box(const Rect box, const float radius) {
-    if (focus_.w == 0.0F) {
-        focus_ = box;
-    }
-    const float step = 1.0F - std::exp(-in_.seconds * 26.0F);
-    focus_.x += (box.x - focus_.x) * step;
-    focus_.y += (box.y - focus_.y) * step;
-    focus_.w += (box.w - focus_.w) * step;
-    focus_.h += (box.h - focus_.h) * step;
-    focus_drawn_ = true;
-    const float pulse = 0.82F + 0.18F * static_cast<float>(std::sin(time_ * 4.2));
-    canvas_->stroke(focus_.inset(-3.0F), radius + 3.0F, 3.0F, accent.alpha(pulse));
+// The largest size, from most down to least, a text fits in a width at.
+float App::fit(const std::string_view text, const float most, const float least, const float width) {
+    const float wide = canvas_->font().width(most, text) * 1.03F;  // bold is a little wider
+    // In few steps: every size of a letter is drawn once and kept.
+    return wide <= width ? most : std::max(least, std::floor(most * width / wide));
 }
 
-void App::switch_mark(const float right, const float middle, const bool on, const bool focused) {
-    const Rect box{right - 58.0F, middle - 15.0F, 58.0F, 30.0F};
-    canvas_->fill(box, 15.0F, on ? accent : Colour{0x3A, 0x3F, 0x49});
-    canvas_->fill({on ? box.x + 31.0F : box.x + 3.0F, box.y + 3.0F, 24.0F, 24.0F}, 12.0F, on ? on_accent : soft);
-    canvas_->text(box.x - 12.0F, middle - 13.0F, 19.0F, on ? tr("On") : tr("Off"), on ? accent : focused ? soft : faint, Align::right);
+// What is chosen moves from one to the next: how much of it each one has.
+void App::follow(const int cursor) {
+    if (focus_fresh_) {
+        focus_at_ = static_cast<float>(cursor);
+        focus_age_ = 0.0F;
+    } else if (cursor != focus_of_) {
+        focus_age_ = 0.0F;
+    }
+    focus_fresh_ = false;
+    focus_of_ = cursor;
+    focus_age_ += in_.seconds;
+    focus_at_ += (static_cast<float>(cursor) - focus_at_) * ease(in_.seconds, 18.0F);
+}
+
+float App::share(const int index) const noexcept {
+    return std::clamp(1.0F - std::abs(focus_at_ - static_cast<float>(index)), 0.0F, 1.0F);
+}
+
+// The bud of what is on grows, and goes back when it is turned off.
+float App::grow(const std::size_t which, const bool on) {
+    float& now = grown_[which];
+    const float to = on ? 1.0F : 0.0F;
+    now = grown_fresh_ ? to : now + (to - now) * ease(in_.seconds, 8.0F);
+    return now;
+}
+
+// The light on the row that is chosen.
+void App::light(const Rect box) {
+    const Colour colour = real.alpha(0.15F);
+    canvas_->fill_across({box.x - 40.0F, box.y, 70.0F, box.h}, real.alpha(0.0F), colour);
+    canvas_->fill_across({box.x + 30.0F, box.y, box.w - 30.0F, box.h}, colour, real.alpha(0.0F));
+}
+
+// The cell of a row: small, larger when chosen, with a bud when it is on.
+void App::row_cell(const float x, const float y, const float size, const float chosen, const Cell::Tone tone, const float bud) {
+    const float r = size * mix(0.76F, 1.0F, chosen);
+    const float b = r * 0.62F * bud;
+    constexpr float tight = 0.19F;
+    const Cell self{x, y, r, tone};
+    const Cell young{x + (r + b * 0.55F) * 0.74F, y - (r + b * 0.55F) * 0.67F, b, Cell::Tone::made};
+    canvas_->cell(self, {young}, tight, mix(0.86F, 1.0F, chosen));
+    canvas_->cell(young, {self}, tight);
+}
+
+void App::on_off(const float right, const float middle, const bool on, const float chosen) {
+    canvas_->text(right, middle - 13.5F, 19.0F, on ? tr("On") : tr("Off"), on ? made : mix(faint, soft, chosen), Align::right, on);
+}
+
+// The frames as they are shown: the game's, and those that grow between them.
+void App::frames(const Rect box, const float part) {
+    constexpr float pitch = 38.0F;
+    constexpr float tight = 0.30F;
+    const float middle = box.y + box.h * 0.5F;
+    const auto gone = static_cast<float>(std::fmod(time_ * 15.0, static_cast<double>(pitch)));
+    const auto one = [&](const int index) {
+        const float at = static_cast<float>(index) * pitch * 0.5F - gone;
+        // Born at one end and gone at the other, and a new one after another.
+        const float size = std::clamp(std::min(at, box.w - at) / 26.0F, 0.0F, 1.0F);
+        const float grown = std::clamp(part * 2.0F - at / box.w, 0.0F, 1.0F);
+        return index % 2 == 0 ? Cell{box.x + at, middle, 8.6F * size, Cell::Tone::real}
+                              : Cell{box.x + at, middle, 6.8F * size * grown, Cell::Tone::made};
+    };
+    const int count = static_cast<int>((box.w + pitch) / pitch * 2.0F) + 1;
+    for (int index = 1; index < count; ++index) {
+        canvas_->cell(one(index), {one(index - 1), one(index + 1)}, tight);
+    }
 }
 
 void App::check_mark(const float x, const float y, const bool fine, const bool pending) {
@@ -231,19 +310,15 @@ void App::check_mark(const float x, const float y, const bool fine, const bool p
 }
 
 void App::big_button(const Rect box, const std::string_view text, const bool focused, const bool enabled) {
-    canvas_->fill(box, 12.0F, enabled ? accent : raised);
-    canvas_->text(box.x + box.w * 0.5F, box.y + box.h * 0.5F - 15.0F, 21.0F, text, enabled ? on_accent : faint, Align::centre, true);
-    if (focused) {
-        focus_box(box, 12.0F);
+    const float round = box.h * 0.5F;
+    if (focused && enabled) {
+        const float pulse = 0.20F + 0.08F * static_cast<float>(std::sin(time_ * 3.2));
+        canvas_->shadow(box, round, 18.0F, real.alpha(pulse));
     }
-}
-
-void App::bar(const Rect box, const float part, const Colour colour) {
-    canvas_->fill(box, box.h * 0.5F, raised);
-    const float width = box.w * std::clamp(part, 0.0F, 1.0F);
-    if (width > 1.0F) {
-        canvas_->fill({box.x, box.y, std::max(width, box.h), box.h}, box.h * 0.5F, colour);
-    }
+    canvas_->fill(box, round, !enabled ? panel : focused ? real : raised);
+    const float size = fit(text, 21.0F, 14.0F, box.w - 40.0F);
+    canvas_->text(box.x + box.w * 0.5F, box.y + box.h * 0.5F - size * 0.7F, size, text, !enabled ? faint : focused ? on_bright : ink,
+        Align::centre, true);
 }
 
 void App::scroll_bar(const Rect area, const float content, const float at) {
@@ -251,7 +326,7 @@ void App::scroll_bar(const Rect area, const float content, const float at) {
         return;
     }
     const float length = std::max(40.0F, area.h * area.h / content);
-    canvas_->fill({area.x + area.w - 5.0F, area.y + (area.h - length) * at / (content - area.h), 5.0F, length}, 2.5F, line);
+    canvas_->fill({area.x + area.w - 4.0F, area.y + (area.h - length) * at / (content - area.h), 4.0F, length}, 2.0F, line.alpha(0.7F));
 }
 
 // 0 games, 1 shaders, 2 update, 3 power, 4 languages, 5 help.
@@ -305,27 +380,24 @@ void App::question() {
     }
     Question& now = *question_;
     canvas_->fade(1.0F, 0.0F);
-    canvas_->fill({0, 0, screen_width, screen_height}, 0, deep.alpha(0.78F));
-    constexpr float width = 680.0F;
-    const std::vector<std::string> lines = canvas_->wrap(19.0F, now.text, width - 72.0F);
-    const float height = 176.0F + 27.0F * static_cast<float>(lines.size());
+    canvas_->fill({0, 0, screen_width, screen_height}, 0, deep.alpha(0.80F));
+    constexpr float width = 700.0F;
+    const std::vector<std::string> lines = canvas_->wrap(19.0F, now.text, width - 88.0F);
+    const float height = 190.0F + 27.0F * static_cast<float>(lines.size());
     const Rect box{(screen_width - width) * 0.5F, (screen_height - height) * 0.5F, width, height};
-    canvas_->shadow(box, 18.0F, 30.0F, Colour{0, 0, 0, 150});
-    canvas_->fill(box, 18.0F, panel);
-    canvas_->text_in(box.x + 36.0F, box.y + 28.0F, 24.0F, width - 72.0F, now.title, ink, true);
-    float y = box.y + 72.0F;
+    canvas_->shadow(box, 46.0F, 34.0F, real.alpha(0.16F));
+    canvas_->fill(box, 46.0F, panel, night);
+    canvas_->stroke(box, 46.0F, 2.5F, real.alpha(0.75F));
+    canvas_->text_in(box.x + 44.0F, box.y + 34.0F, 24.0F, width - 88.0F, now.title, ink, true);
+    float y = box.y + 78.0F;
     for (const std::string& text : lines) {
-        canvas_->text(box.x + 36.0F, y, 19.0F, text, soft);
+        canvas_->text(box.x + 44.0F, y, 19.0F, text, soft);
         y += 27.0F;
     }
-    const Rect no{box.x + 36.0F, box.y + height - 78.0F, 292.0F, 50.0F};
-    const Rect yes{box.x + width - 328.0F, box.y + height - 78.0F, 292.0F, 50.0F};
-    const auto draw = [this](const Rect where, const std::string_view text, const bool chosen) {
-        canvas_->fill(where, 12.0F, chosen ? accent : raised);
-        canvas_->text(where.x + where.w * 0.5F, where.y + 11.0F, 20.0F, text, chosen ? on_accent : ink, Align::centre, true);
-    };
-    draw(no, tr("Cancel"), !now.chosen);
-    draw(yes, now.yes, now.chosen);
+    const Rect no{box.x + 40.0F, box.y + height - 84.0F, 300.0F, 50.0F};
+    const Rect yes{box.x + width - 340.0F, box.y + height - 84.0F, 300.0F, 50.0F};
+    big_button(no, tr("Cancel"), !now.chosen, true);
+    big_button(yes, now.yes, now.chosen, true);
     if (in_.left || in_.right) {
         now.chosen = !now.chosen;
     }
@@ -348,8 +420,9 @@ void App::toast() {
     canvas_->fade(std::clamp(toast_left_ / 0.25F, 0.0F, 1.0F), 0.0F);
     const float width = std::min(canvas_->font().width(19.0F, toast_) + 78.0F, 1000.0F);
     const Rect box{(screen_width - width) * 0.5F, 596.0F, width, 48.0F};
-    canvas_->shadow(box, 24.0F, 16.0F, Colour{0, 0, 0, 130});
+    canvas_->shadow(box, 24.0F, 16.0F, Colour{0, 0, 0, 150});
     canvas_->fill(box, 24.0F, raised);
+    canvas_->stroke(box, 24.0F, 1.5F, (toast_good_ ? real : bad).alpha(0.6F));
     check_mark(box.x + 22.0F, box.y + 15.0F, toast_good_, false);
     canvas_->text_in(box.x + 52.0F, box.y + 11.0F, 19.0F, width - 74.0F, toast_, ink);
 }
@@ -372,7 +445,6 @@ void App::frame(const Input& input, Canvas& canvas) {
         in_ = Input{};
         in_.seconds = whole.seconds;
     }
-    focus_drawn_ = false;
     switch (page_) {
     case Page::home: home(); break;
     case Page::games: games(); break;
@@ -382,9 +454,7 @@ void App::frame(const Input& input, Canvas& canvas) {
     case Page::languages: languages(); break;
     case Page::help: help(); break;
     }
-    if (!focus_drawn_) {
-        focus_ = {};
-    }
+    grown_fresh_ = false;
     // The button that brought a question does not answer it.
     in_ = asked ? whole : Input{};
     in_.seconds = whole.seconds;
@@ -398,33 +468,69 @@ void App::home() {
     const Health& health = host_.health();
     const PreviewState& shown = host_.preview_state();
     values_ = Values{};
-    PreviewAsk wanted = ask_for(Example::motion, host_.docked());
-    wanted.view.shift = 0.40F;
-    host_.preview(wanted);
+    host_.preview(ask_for(Example::motion, host_.docked()));
+    background();
 
-    background(shown.ready);
-    // One picture in two halves: what crosses it goes from one to the other.
-    constexpr float split = 900.0F;
-    if (shown.ready && shown.generated) {
-        canvas_->image(textures::without, {0, 0, split, screen_height}, {0, 0, split / screen_width, 1}, 0);
-        canvas_->fill({split - 1.0F, 0, 2.0F, screen_height}, 0, ink.alpha(0.55F));
-        const auto label = [this](const float centre, const std::string_view text, const bool mine) {
-            const float wide = canvas_->font().width(18.0F, text) + 32.0F;
-            canvas_->fill({centre - wide * 0.5F, 44.0F, wide, 34.0F}, 17.0F, mine ? accent : night.alpha(0.86F));
-            canvas_->text(centre, 49.5F, 18.0F, text, mine ? on_accent : ink, Align::centre);
-        };
-        label(split - 110.0F, "30 fps", false);
-        label(split + 150.0F, tr("30 + 30 generated"), true);
+    // The example through the eyepiece. One picture in two halves: what
+    // crosses it goes from the game alone to the game with leaven_nx.
+    constexpr float r = 288.0F;
+    constexpr float middle_x = 916.0F;
+    constexpr float middle_y = 336.0F;
+    const Rect eye{middle_x - r, middle_y - r, 2.0F * r, 2.0F * r};
+    const std::array<Rect, 2> halves{{{0, 0, middle_x, screen_height}, {middle_x, 0, screen_width - middle_x, screen_height}}};
+    const bool both = shown.ready && shown.generated;
+    for (std::size_t half = 0; half < halves.size(); ++half) {
+        const Colour colour = half == 1 && both ? made : real;
+        canvas_->push_clip(halves[half]);
+        canvas_->shadow(eye, r, 26.0F, colour.alpha(0.17F));
+        if (shown.ready) {
+            constexpr float part = 9.0F / 16.0F;
+            canvas_->lens(half == 0 && both ? textures::without : textures::with, eye, {0.5F - part * 0.5F, 0.0F, part, 1.0F}, r, 96.0F);
+        } else {
+            canvas_->fill(eye, r, panel, night);
+        }
+        canvas_->stroke(eye.inset(-4.0F), r + 4.0F, 5.0F, colour.alpha(0.92F));
+        canvas_->pop_clip();
+    }
+    if (both) {
+        canvas_->fill({middle_x - 1.0F, eye.y + 8.0F, 2.0F, eye.h - 16.0F}, 0, ink.alpha(0.6F));
+    }
+    if (!shown.ready) {
+        canvas_->text(middle_x, middle_y - 14.0F, 19.0F, shown.problem.empty() ? tr("Loading the example...") : said(shown.problem), faint, Align::centre);
+    }
+    // A second around it: 30 frames on one side, and twice as many on the
+    // other. The light goes by them as they are shown.
+    for (int index = 0; index < 60; ++index) {
+        const float angle = static_cast<float>(index) / 60.0F * 6.2831853F;
+        const bool between = index % 2 == 1;
+        if (between && (index > 30 || !both)) {
+            continue;
+        }
+        const double behind = time_ / 3.0 - static_cast<double>(index) / 60.0;
+        const auto lag = static_cast<float>(behind - std::floor(behind));
+        const float lit = 0.34F + 0.66F * (1.0F - lag) * (1.0F - lag) * (1.0F - lag);
+        const float size = between ? 2.6F : 3.0F;
+        const float x = middle_x + std::sin(angle) * (r + 18.0F);
+        const float y = middle_y - std::cos(angle) * (r + 18.0F);
+        canvas_->fill({x - size, y - size, 2.0F * size, 2.0F * size}, size, (between ? made : real).alpha(lit));
     }
     if (shown.ready) {
-        canvas_->fill_across({0, 0, 470, screen_height}, night.alpha(0.96F), night.alpha(0.88F));
-        canvas_->fill_across({470, 0, 330, screen_height}, night.alpha(0.88F), night.alpha(0.0F));
-        canvas_->fill({0, 540, screen_width, 100}, 0, night.alpha(0.0F), night.alpha(0.94F));
-        canvas_->fill({0, 640, screen_width, 80}, 0, night.alpha(0.94F));
+        canvas_->text(700.0F, 36.0F, 25.0F, "30 fps", real, Align::right, true);
     }
-    canvas_->text(edge, 40.0F, 46.0F, "leaven_nx", ink, Align::left, true);
-    canvas_->text(edge, 102.0F, 18.0F, tr("Smoother and sharper games on your Switch"), soft);
+    if (both) {
+        // The figures large, and the word under them.
+        const std::string_view text = tr("30 + 30 generated");
+        constexpr std::string_view figures = "30 + 30";
+        const std::size_t end = text.starts_with(figures) ? figures.size() : 0U;
+        canvas_->text(1240.0F, 36.0F, 25.0F, figures, made, Align::right, true);
+        std::string_view word = text.substr(end);
+        while (!word.empty() && word.front() == ' ') {
+            word.remove_prefix(1);
+        }
+        canvas_->text(1240.0F, 70.0F, fit(word, 16.0F, 11.0F, 104.0F), word, made, Align::right);
+    }
 
+    canvas_->text(edge, 26.0F, 38.0F, "leaven_nx", ink, Align::left, true);
     // What is missing, in the order it has to be put right.
     std::string next;
     if (!health.saltynx) {
@@ -438,80 +544,106 @@ void App::home() {
     } else if (!health.saltynx_running) {
         next = tr("SaltyNX is not running: restart the console");
     }
+    if (next.empty()) {
+        canvas_->text_in(edge, 78.0F, 17.0F, 560.0F, tr("Smoother and sharper games on your Switch"), soft);
+    } else {
+        check_mark(edge, 80.0F, false, true);
+        canvas_->text_in(edge + 28.0F, 78.0F, 17.0F, 560.0F, next, warn);
+    }
 
     const auto& games = host_.games();
     const auto on = static_cast<unsigned>(std::count_if(games.begin(), games.end(), [](const Game& g) { return g.generating; }));
     std::string about_games = host_.games_loading() ? tr("Looking for your games...") : games.empty() ? tr("No games found")
         : on == 0 ? format(tr("%u games, none with Frame Generation on yet"), static_cast<unsigned>(games.size()))
                   : format(tr("%u games, %u with Frame Generation on"), static_cast<unsigned>(games.size()), on);
-    const std::string about_shaders = health.prepared >= Health::configurations ? tr("Ready")
+    const bool ready = health.prepared >= Health::configurations;
+    const std::string about_shaders = ready ? tr("Ready")
         : health.prepared != 0 ? format(tr("%u of %u prepared"), health.prepared, Health::configurations)
         : health.dll           ? tr("Your Lossless.dll is here: ready to prepare")
                                : tr("Your own Lossless.dll is needed");
+    const bool working = health.plugin && health.plugin_on;
     struct Entry {
-        int icon;
         const char* title;
         std::string text;
+        bool awake;
     };
     const std::array<Entry, 6> entries{{
-        {0, tr("Games"), about_games},
-        {1, tr("Prepare LSFG shaders"), about_shaders},
-        {2, tr("Update"), format(tr("Version %s"), host_.version())},
-        {3, tr("Plugin"), !health.plugin ? tr("Not on the card") : health.plugin_on ? tr("On, as you chose in each game") : tr("Off in every game")},
-        {4, tr("Language"), language::all[language::current()].name},
-        {5, tr("Help"), tr("What to do when something goes wrong")},
+        {tr("Games"), about_games, true},
+        {tr("Prepare LSFG shaders"), about_shaders, ready},
+        {tr("Update"), format(tr("Version %s"), host_.version()), true},
+        {tr("Plugin"), !health.plugin ? tr("Not on the card") : health.plugin_on ? tr("On, as you chose in each game") : tr("Off in every game"), working},
+        {tr("Language"), language::all[language::current()].name, true},
+        {tr("Help"), tr("What to do when something goes wrong"), true},
     }};
-    float y = 148.0F;
-    if (!next.empty()) {
-        const Rect box{edge, y, 520.0F, 42.0F};
-        canvas_->fill(box, 10.0F, warn.alpha(0.16F));
-        canvas_->fill({box.x, box.y, 4.0F, box.h}, 2.0F, warn);
-        canvas_->text_in(box.x + 18.0F, box.y + 9.0F, 18.0F, box.w - 30.0F, next, warn);
+    constexpr int count = static_cast<int>(entries.size());
+    move(home_cursor_, count, in_.up, in_.down);
+    follow(home_cursor_);
+
+    // The colony: every entry is a cell, and the chosen one grows and buds.
+    std::array<Cell, entries.size()> colony{};
+    constexpr float apart = 7.0F;
+    float y = 114.0F;
+    for (int index = 0; index < count; ++index) {
+        const double n = index;
+        const float size = mix(28.0F, 52.0F, share(index));
+        const auto x = static_cast<float>(112.0 + std::sin(n * 1.7 + 0.5) * 20.0 + std::sin(time_ * 0.7 + n) * 1.6);
+        y += size + apart;
+        colony[static_cast<std::size_t>(index)] = {x, y, size, entries[static_cast<std::size_t>(index)].awake ? Cell::Tone::real : Cell::Tone::asleep};
+        y += size + apart;
     }
-    y = 202.0F;
-    move(home_cursor_, static_cast<int>(entries.size()), in_.up, in_.down);
+    const float after = std::clamp((focus_age_ - 0.12F) / 0.55F, 0.0F, 1.0F);
+    const float bud = after * after * (3.0F - 2.0F * after);
+    const Cell& mother = colony[static_cast<std::size_t>(home_cursor_)];
+    const Cell young{mother.x - (mother.r + 13.0F * bud) * 0.74F, mother.y + (mother.r + 9.0F * bud) * 0.60F, 19.0F * bud, Cell::Tone::made};
+    constexpr float room = 398.0F;
     int chosen = in_.a ? home_cursor_ : -1;
-    for (int index = 0; index < static_cast<int>(entries.size()); ++index) {
-        const Entry& entry = entries[static_cast<std::size_t>(index)];
-        const Rect box{edge, y, 520.0F, 68.0F};
-        const bool focused = index == home_cursor_;
-        if (pressed(box)) {
+    for (int index = 0; index < count; ++index) {
+        const auto at = static_cast<std::size_t>(index);
+        const Entry& entry = entries[at];
+        const Cell& self = colony[at];
+        const float n = share(index);
+        canvas_->cell(self, {index > 0 ? colony[at - 1U] : Cell{}, index + 1 < count ? colony[at + 1U] : Cell{}, index == home_cursor_ ? young : Cell{}},
+            0.085F, mix(0.88F, 1.0F, n));
+        const float mark = self.r * 0.84F;
+        icon(index, self.x - mark * 0.5F, self.y - mark * 0.5F, mark, (entry.awake ? real : faint).alpha(mix(0.62F, 1.0F, n)));
+        // In a few steps, for the letters' sake: each size is kept.
+        const float step = std::round(n * 6.0F) / 6.0F;
+        const float size = mix(21.0F, fit(entry.title, 38.0F, 21.0F, room), step);
+        const std::vector<std::string> lines = canvas_->wrap(16.5F, entry.text, room);
+        const float high = canvas_->line_height(size) + 22.0F * static_cast<float>(lines.size()) * n;
+        const float x = mix(180.0F, 194.0F, n);
+        const float top = self.y - high * 0.5F;
+        canvas_->text(x, top, size, entry.title, mix(soft, ink, n), Align::left, n > 0.5F);
+        if (n > 0.4F) {
+            float under = top + canvas_->line_height(size);
+            for (const std::string& words : lines) {
+                canvas_->text(x + 1.0F, under, 16.5F, words, (index == 3 && working ? made : soft).alpha((n - 0.4F) / 0.6F));
+                under += 22.0F;
+            }
+        }
+        if (pressed({edge - 20.0F, self.y - self.r - apart, 580.0F, 2.0F * (self.r + apart)})) {
             home_cursor_ = index;
             chosen = index;
         }
-        canvas_->fill(box, 14.0F, focused ? raised : panel.alpha(0.86F));
-        icon(entry.icon, box.x + 22.0F, box.y + 18.0F, 32.0F, focused ? accent : soft);
-        canvas_->text(box.x + 76.0F, box.y + 8.0F, 21.0F, entry.title, ink, Align::left, true);
-        const float room = index == 3 && health.plugin ? 300.0F : 420.0F;
-        canvas_->text_in(box.x + 76.0F, box.y + 37.0F, 16.5F, room, entry.text, soft);
-        if (index == 3 && health.plugin) {
-            switch_mark(box.x + box.w - 22.0F, box.y + box.h * 0.5F, health.plugin_on, focused);
-        }
-        if (focused) {
-            focus_box(box, 14.0F);
-        }
-        y += 76.0F;
     }
+    canvas_->cell(young, {mother, home_cursor_ + 1 < count ? colony[static_cast<std::size_t>(home_cursor_) + 1U] : Cell{}});
 
-    // What the picture is, and how everything stands.
+    // How everything stands.
     const std::array<std::pair<const char*, int>, 5> parts{{
         {"SaltyNX", health.saltynx ? health.saltynx_running ? 1 : 2 : 0},
         {tr("Plugin"), health.plugin ? health.plugin_on ? 1 : 2 : 0},
         {tr("Overlay"), health.overlay ? 1 : 0},
         {"Lossless.dll", health.dll ? 1 : health.prepared != 0 ? 2 : 0},
-        {tr("Shaders"), health.prepared >= Health::configurations ? 1 : health.prepared != 0 ? 2 : 0},
+        {tr("Shaders"), ready ? 1 : health.prepared != 0 ? 2 : 0},
     }};
-    float at = screen_width - edge;
-    for (auto each = parts.rbegin(); each != parts.rend(); ++each) {
-        const auto& [name, state] = *each;
-        at -= canvas_->font().width(16.5F, name);
-        canvas_->text(at, 610.0F, 16.5F, name, state == 1 ? soft : ink);
-        at -= 28.0F;
-        check_mark(at, 611.0F, state == 1, state == 2);
-        at -= 22.0F;
+    float at = edge;
+    for (const auto& [name, state] : parts) {
+        check_mark(at, 619.0F, state == 1, state == 2);
+        canvas_->text(at + 25.0F, 618.0F, 15.5F, name, state == 1 ? faint : ink);
+        at += 25.0F + canvas_->font().width(15.5F, name) + 20.0F;
     }
     std::string caption;
-    if (shown.ready && shown.generated) {
+    if (both) {
         caption = tr("Live: a 30 fps game on the left, the same with Frame Generation on the right");
     } else if (shown.ready) {
         caption = tr("A game at 30 fps");
@@ -547,7 +679,7 @@ void App::home() {
 
 void App::games() {
     host_.preview({});
-    background(false);
+    background();
     const auto& all = host_.games();
     std::vector<const Game*> list;
     unsigned on = 0;
@@ -561,26 +693,34 @@ void App::games() {
 
     // The two lists.
     const std::array<std::string, 2> tabs{format(tr("All  %u"), static_cast<unsigned>(all.size())), format(tr("On  %u"), on)};
-    float x = screen_width - edge - 2.0F * 122.0F - 38.0F;
-    button_mark(x - 34.0F, 45.0F, "L", night, faint);
+    float x = screen_width - edge - 2.0F * 122.0F - 30.0F;
+    button_mark(x - 32.0F, 37.0F, "L", night, faint);
     for (std::size_t index = 0; index < tabs.size(); ++index) {
-        const Rect box{x, 38.0F, 118.0F, 38.0F};
+        const Rect box{x, 30.0F, 118.0F, 38.0F};
         const bool now = games_on_only_ == (index == 1);
-        canvas_->fill(box, 19.0F, now ? raised : panel.alpha(0.5F));
-        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 18.0F, tabs[index], now ? accent : soft, Align::centre);
+        if (now) {
+            canvas_->fill(box, 19.0F, raised);
+        }
+        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, 18.0F, tabs[index], now ? index == 1 ? made : real : soft, Align::centre);
         if (pressed(box) || (index == 0 ? in_.l : in_.r)) {
             games_on_only_ = index == 1;
             games_cursor_ = 0;
         }
         x += 122.0F;
     }
-    button_mark(x + 6.0F, 45.0F, "R", night, faint);
+    button_mark(x + 4.0F, 37.0F, "R", night, faint);
 
-    constexpr int columns = 6;
-    constexpr float gap = 18.0F;
-    constexpr float width = (screen_width - 2.0F * edge - gap * (columns - 1)) / columns;
-    constexpr float height = width + 58.0F;
-    const Rect area{0.0F, 100.0F, screen_width, foot - 100.0F};
+    // A colony in rows, each one half a cell further than the last.
+    constexpr int columns = 5;
+    constexpr float pitch_x = 164.0F;
+    constexpr float pitch_y = 146.0F;
+    constexpr float room = 102.0F;  // from the top to the middle of the first
+    const Rect area{0.0F, 88.0F, 944.0F, foot + 8.0F - 88.0F};
+    const auto place = [](const int index) {
+        const int row = index / columns;
+        return std::array<float, 2>{114.0F + static_cast<float>(index % columns) * pitch_x + (row % 2 != 0 ? pitch_x * 0.5F : 0.0F),
+            room + static_cast<float>(row) * pitch_y};
+    };
     const int count = static_cast<int>(list.size());
     int cursor = std::clamp(games_cursor_, 0, std::max(0, count - 1));
     if (count != 0) {
@@ -593,65 +733,131 @@ void App::games() {
     const bool moved = cursor != games_cursor_;
     games_cursor_ = cursor;
     const int rows = (count + columns - 1) / columns;
-    const float content = static_cast<float>(rows) * (height + gap) + 20.0F;
+    const float content = 2.0F * room + static_cast<float>(std::max(0, rows - 1)) * pitch_y;
     const float most = std::max(0.0F, content - area.h);
+    const std::array<float, 2> to = place(cursor);
     if (in_.touching && in_.dragged != 0.0F) {
         games_scroll_ -= in_.dragged;
+        games_to_ = games_scroll_;
     } else if (moved || page_age_ < 0.05F) {
-        const float top = static_cast<float>(cursor / columns) * (height + gap);
-        games_scroll_ = std::clamp(games_scroll_, top + height + 34.0F - area.h, std::max(0.0F, top - 6.0F));
+        games_to_ = std::clamp(games_to_, to[1] + room - area.h, std::max(0.0F, to[1] - room));
     }
-    games_scroll_ = std::clamp(games_scroll_, 0.0F, most);
+    games_to_ = std::clamp(games_to_, 0.0F, most);
+    games_scroll_ = page_age_ < 0.05F ? games_to_ : games_scroll_ + (games_to_ - games_scroll_) * ease(in_.seconds, 16.0F);
+    if (focus_fresh_) {
+        games_at_ = to;
+    }
+    follow(cursor);
+    for (std::size_t axis = 0; axis < 2; ++axis) {
+        games_at_[axis] += (to[axis] - games_at_[axis]) * ease(in_.seconds, 18.0F);
+    }
 
     std::uint64_t chosen = 0;
     canvas_->push_clip(area);
-    for (int index = 0; index < count; ++index) {
+    const auto draw = [&](const int index) {
         const Game& game = *list[static_cast<std::size_t>(index)];
-        const Rect box{edge + static_cast<float>(index % columns) * (width + gap),
-            area.y + 12.0F + static_cast<float>(index / columns) * (height + gap) - games_scroll_, width, height};
-        if (box.y > area.y + area.h || box.y + box.h < area.y) {
-            continue;
+        const std::array<float, 2> where = place(index);
+        const float far_x = where[0] - games_at_[0];
+        const float far_y = where[1] - games_at_[1];
+        const float away = std::sqrt(far_x * far_x + far_y * far_y);
+        const float n = std::clamp(1.0F - away / 140.0F, 0.0F, 1.0F);
+        // Smaller as they come to the top or the bottom, until they are gone.
+        const float across = where[1] - games_scroll_;
+        const float whole = std::clamp((std::min(across, area.h - across) + 4.0F) / 88.0F, 0.0F, 1.0F);
+        const float r = mix(55.0F, 74.0F, n) * whole;
+        // The others make room.
+        const float push = away > 1.0F && n == 0.0F ? 9.0F * std::clamp(2.0F - away / 170.0F, 0.0F, 1.0F) / away : 0.0F;
+        const Cell self{where[0] + far_x * push, area.y + where[1] + far_y * push - games_scroll_, r,
+            game.generating || game.upscaling ? Cell::Tone::real : Cell::Tone::asleep};
+        if (r < 6.0F) {
+            return;
         }
-        const bool focused = index == cursor;
-        canvas_->fill(box, 14.0F, focused ? raised : panel);
-        const Rect picture{box.x + 8.0F, box.y + 8.0F, width - 16.0F, width - 16.0F};
+        const float swing = static_cast<float>(std::sin(time_ * 0.9 + index * 1.3)) * 0.05F;
+        const float bud = game.generating ? mix(19.0F, 24.0F, n) * whole : 0.0F;
+        const Cell young{self.x + (r + bud * 0.62F) * std::cos(0.80F + swing), self.y - (r + bud * 0.62F) * std::sin(0.80F + swing), bud, Cell::Tone::made};
+        canvas_->cell(self, {young}, 0.11F, mix(0.86F, 1.0F, n));
+        canvas_->cell(young, {self}, 0.11F);
+        const float cover = r - 9.0F * whole;
+        const Rect picture{self.x - cover, self.y - cover, 2.0F * cover, 2.0F * cover};
+        const float bright = game.generating || game.upscaling ? mix(0.90F, 1.0F, n) : mix(0.42F, 1.0F, n);
         if (game.icon != textures::none) {
-            canvas_->image(game.icon, picture, {0, 0, 1, 1}, 9.0F);
+            const auto level = static_cast<std::uint8_t>(255.0F * bright);
+            canvas_->image(game.icon, picture, {0, 0, 1, 1}, cover, {level, level, level, 255});
         } else {
-            canvas_->fill(picture, 9.0F, line);
-            icon(0, picture.x + picture.w * 0.5F - 26.0F, picture.y + picture.h * 0.5F - 26.0F, 52.0F, faint);
+            icon(0, self.x - r * 0.42F, self.y - r * 0.42F, r * 0.84F, soft.alpha(bright));
         }
-        if (game.open) {
+        if (game.open && whole > 0.9F) {
             const char* const text = tr("Open now");
-            canvas_->fill({picture.x + 8.0F, picture.y + 8.0F, canvas_->font().width(15.0F, text) + 24.0F, 26.0F}, 13.0F, night.alpha(0.9F));
-            canvas_->text(picture.x + 20.0F, picture.y + 10.0F, 15.0F, text, ink);
+            const float wide = canvas_->font().width(14.0F, text) + 22.0F;
+            canvas_->fill({self.x - wide * 0.5F, self.y + r - 21.0F, wide, 25.0F}, 12.5F, warn);
+            canvas_->text(self.x, self.y + r - 18.5F, 14.0F, text, on_bright, Align::centre);
         }
-        canvas_->text_in(box.x + 12.0F, box.y + width - 2.0F, 16.0F, width - 24.0F, game.name, ink);
-        const std::string state = game.generating && game.upscaling ? tr("On, with upscaler")
-            : game.generating                                       ? tr("On")
-            : game.upscaling                                        ? tr("Upscaler on")
-                                                                    : tr("Off");
-        canvas_->fill({box.x + 12.0F, box.y + width + 31.0F, 9.0F, 9.0F}, 4.5F, game.generating || game.upscaling ? accent : line);
-        canvas_->text_in(box.x + 28.0F, box.y + width + 24.0F, 15.0F, width - 38.0F, state,
-            game.generating || game.upscaling ? accent : faint);
-        if (focused) {
-            focus_box(box, 14.0F);
+        if (in_.touch_y >= area.y && in_.touch_y < area.y + area.h && pressed({self.x - r, self.y - r, 2.0F * r, 2.0F * r})) {
+            // A round one: its corners are the next one's.
+            const float dx = in_.touch_x - self.x;
+            const float dy = in_.touch_y - self.y;
+            if (dx * dx + dy * dy < (r + 6.0F) * (r + 6.0F)) {
+                games_cursor_ = index;
+                chosen = game.id;
+            }
         }
-        if (pressed(box) && area.has(in_.touch_x, in_.touch_y)) {
-            games_cursor_ = index;
-            chosen = game.id;
+    };
+    for (int index = 0; index < count; ++index) {
+        if (index != cursor) {
+            draw(index);
         }
-        if (focused && in_.a) {
-            chosen = game.id;
+    }
+    if (count != 0) {
+        draw(cursor);
+        if (in_.a) {
+            chosen = list[static_cast<std::size_t>(cursor)]->id;
         }
     }
     canvas_->pop_clip();
-    scroll_bar({0, area.y + 8.0F, screen_width - 18.0F, area.h - 16.0F}, content, games_scroll_);
+    scroll_bar({0, area.y + 12.0F, area.w - 4.0F, area.h - 24.0F}, content, games_scroll_);
     if (count == 0) {
         const char* const text = host_.games_loading() ? tr("Looking for your games...")
             : games_on_only_                           ? tr("No game has Frame Generation on yet")
                                                        : tr("No games found on this console");
         canvas_->text(screen_width * 0.5F, 340.0F, 21.0F, text, faint, Align::centre);
+    } else {
+        // The chosen one, and what its profile says once the cursor rests.
+        const Game& game = *list[static_cast<std::size_t>(cursor)];
+        const Rect side{966.0F, 0.0F, screen_width - 40.0F - 966.0F, 0.0F};
+        if (peek_id_ != game.id && focus_age_ > 0.15F) {
+            peek_id_ = game.id;
+            peek_ = Values{};
+            peek_readable_ = host_.load(game.id, peek_);
+        }
+        float y = 176.0F;
+        const std::vector<std::string> name = canvas_->wrap(25.0F, game.name, side.w);
+        for (std::size_t index = 0; index < std::min<std::size_t>(name.size(), 4); ++index) {
+            canvas_->text(side.x, y, 25.0F, name[index], ink, Align::left, true);
+            y += 34.0F;
+        }
+        y += 14.0F;
+        frames({side.x - 8.0F, y, side.w + 8.0F, 30.0F}, grow(whole_game, game.generating));
+        y += 52.0F;
+        const auto fact = [&](const char* const what, const std::string_view value, const Colour colour) {
+            const float wide = canvas_->font().width(16.5F, value);
+            canvas_->text(side.x + side.w, y, 16.5F, value, colour, Align::right);
+            canvas_->text(side.x, y, fit(what, 16.5F, 12.0F, side.w - wide - 14.0F), what, faint);
+            y += 28.0F;
+        };
+        const std::span<const Group> groups = app::groups();
+        fact(tr(groups[0].options[0].name), game.generating ? tr("On") : tr("Off"), game.generating ? made : soft);
+        if (peek_id_ == game.id && !peek_readable_) {
+            canvas_->paragraph(side.x, y, 16.5F, side.w, tr("This game's profile cannot be read"), warn);
+        } else if (peek_id_ == game.id) {
+            const auto setting = [&](const char* const what, const Option& option) {
+                const std::vector<std::string> names = option.names(peek_);
+                fact(what, names[std::min(option.get(peek_), names.size() - 1U)], soft);
+            };
+            for (std::size_t index = 1; index < groups[0].options.size(); ++index) {
+                setting(tr(groups[0].options[index].name), groups[0].options[index]);
+            }
+            setting(tr(groups[1].name), groups[1].options[0]);
+        }
     }
     hints({{"A", tr("Choose")}, {"B", tr("Back")}}, host_.games_loading() ? tr("Reading names and icons...") : "");
     if (chosen != 0) {
@@ -663,44 +869,75 @@ void App::games() {
 
 // ---- a game's settings ---------------------------------------------------------------
 
-void App::option_row(const Option& option, const Rect box, const bool focused) {
-    canvas_->fill(box, 12.0F, focused ? raised : panel);
+void App::option_row(const Option& option, const Rect box, const int index) {
+    const float n = share(index);
+    const bool focused = n > 0.5F;
     const float middle = box.y + box.h * 0.5F;
     const std::vector<std::string> names = option.names(values_);
     const std::size_t now = std::min(option.get(values_), names.size() - 1U);
+    const float text_x = box.x + 58.0F;
+    const Colour colour = mix(soft, ink, n);
+    // Asleep when it is off, and with a bud when it is on: what has no Off
+    // is only there.
+    const std::string_view none = tr("Off");
+    const bool can_be_off = std::find(names.begin(), names.end(), none) != names.end();
+    const bool on = can_be_off && names[now] != none;
+    row_cell(box.x + 24.0F, middle, 17.0F, n, can_be_off && !on ? Cell::Tone::asleep : Cell::Tone::real, grow(static_cast<std::size_t>(index), on));
     if (option.is_switch()) {
-        canvas_->text_in(box.x + 20.0F, middle - 14.5F, 20.0F, box.w - 160.0F, tr(option.name), ink);
-        switch_mark(box.x + box.w - 18.0F, middle, now == 1, focused);
+        const float word = canvas_->font().width(19.0F, now == 1 ? tr("On") : tr("Off"));
+        canvas_->text_in(text_x, middle - 14.5F, 20.0F, box.x + box.w - 24.0F - word - 14.0F - text_x, tr(option.name), colour);
+        on_off(box.x + box.w - 20.0F, middle, now == 1, n);
         return;
     }
     // A choice: its value between two arrows, as wide as the widest.
     constexpr float room = 172.0F;
-    const float right = box.x + box.w - 14.0F;
-    canvas_->text_in(box.x + 20.0F, middle - 14.5F, 20.0F, box.w - room - 56.0F, tr(option.name), ink);
+    const float right = box.x + box.w - 6.0F;
+    canvas_->text_in(text_x, middle - 14.5F, 20.0F, right - room - 6.0F - text_x, tr(option.name), colour);
     const float centre = right - room * 0.5F;
-    const float up = option.slider ? 4.0F : 0.0F;
-    canvas_->text(centre, middle - 14.0F - up, 19.0F, names[now], focused ? accent : soft, Align::centre);
+    const float up = option.slider ? 5.0F : 0.0F;
+    canvas_->text(centre, middle - 14.0F - up, 19.0F, names[now], on ? made : can_be_off ? mix(faint, soft, n) : mix(soft, real, n), Align::centre);
     if (focused) {
         const auto arrow = [&](const float x, const float way, const bool more) {
-            canvas_->triangle(x, middle - 7.0F - up, x, middle + 7.0F - up, x + way * 8.0F, middle - up, more ? accent : line);
+            canvas_->triangle(x, middle - 7.0F - up, x, middle + 7.0F - up, x + way * 8.0F, middle - up, more ? real : line);
         };
         arrow(right - room + 10.0F, -1.0F, now > 0 || !option.slider);
         arrow(right - 10.0F, 1.0F, now + 1U < names.size() || !option.slider);
     }
     if (option.slider) {
-        bar({right - room + 16.0F, box.y + box.h - 13.0F, room - 32.0F, 4.0F},
-            static_cast<float>(now) / static_cast<float>(names.size() - 1U), focused ? accent : faint);
+        const Rect track{right - room + 22.0F, box.y + box.h - 15.0F, room - 44.0F, 3.0F};
+        const float part = static_cast<float>(now) / static_cast<float>(names.size() - 1U);
+        canvas_->fill(track, 1.5F, line);
+        canvas_->fill({track.x, track.y, track.w * part, track.h}, 1.5F, real.alpha(mix(0.45F, 0.9F, n)));
+        const float r = mix(5.0F, 6.5F, n);
+        canvas_->fill({track.x + track.w * part - r, track.y + 1.5F - r, 2.0F * r, 2.0F * r}, r, mix(soft, real, n));
     }
 }
 
+// Two eyepieces, a cell that has just divided: how it is, and how it gets.
 void App::preview_pane(const Rect box, const Option* const option) {
     const PreviewState& shown = host_.preview_state();
     const Example example = option != nullptr ? option->example : Example::none;
     const bool compare = example != Example::none;
-    canvas_->fill(box, 14.0F, panel);
+    // Even numbers: on the TV the zoomed pixels then fall on its own.
+    const float r = box.h * 0.5F;
+    const float inner = r - 10.0F;
+    const float middle = box.y + box.h * 0.5F;
+    const Cell before{box.x + r, middle, r, compare ? Cell::Tone::real : Cell::Tone::asleep};
+    const Cell after{box.x + box.w - r, middle, compare ? r : 0.0F, Cell::Tone::made};
+    canvas_->cell(before, {after});
+    canvas_->cell(after, {before});
+    const Rect left{before.x - inner, middle - inner, 2.0F * inner, 2.0F * inner};
+    const Rect right{after.x - inner, middle - inner, 2.0F * inner, 2.0F * inner};
+    const auto words = [this](const Rect at, const std::string_view text, const Colour colour) {
+        const std::vector<std::string> lines = canvas_->wrap(18.0F, text, at.w - 56.0F);
+        float y = at.y + at.h * 0.5F - 12.5F * static_cast<float>(lines.size());
+        for (const std::string& each : lines) {
+            canvas_->text(at.x + at.w * 0.5F, y, 18.0F, each, colour, Align::centre);
+            y += 25.0F;
+        }
+    };
     if (!shown.ready) {
-        canvas_->text(box.x + box.w * 0.5F, box.y + box.h * 0.5F - 14.0F, 19.0F,
-            shown.problem.empty() ? tr("Loading the example...") : said(shown.problem), faint, Align::centre);
+        words(left, shown.problem.empty() ? tr("Loading the example...") : said(shown.problem), soft);
         return;
     }
 
@@ -716,10 +953,6 @@ void App::preview_pane(const Rect box, const Option* const option) {
         if (zoom == 0) {
             h = 1.0F;
             w = to.w / to.h * height / width;
-            if (w > 1.0F) {
-                h /= w;
-                w = 1.0F;
-            }
         } else {
             // Whole squares: one pixel of the picture is 1, 2 or 4 of the screen.
             const float times = static_cast<float>(1U << static_cast<unsigned>(zoom - 1)) / canvas_->font().scale();
@@ -730,48 +963,40 @@ void App::preview_pane(const Rect box, const Option* const option) {
         const float y = std::clamp(spot.y - h * 0.5F, 0.0F, std::max(0.0F, 1.0F - h));
         return zoom == 0 ? Rect{x, y, w, h} : Rect{std::floor(x * width) / width, std::floor(y * height) / height, w, h};
     };
-    const auto label = [this](const Rect at, const std::string_view text, const bool mine) {
-        const float wide = std::min(canvas_->font().width(16.0F, text) + 24.0F, at.w - 20.0F);
-        canvas_->fill({at.x + 10.0F, at.y + 10.0F, wide, 28.0F}, 14.0F, mine ? accent : night.alpha(0.86F));
-        canvas_->text_in(at.x + 22.0F, at.y + 13.0F, 16.0F, wide - 20.0F, text, mine ? on_accent : ink);
-    };
+    constexpr float shade = 34.0F;
     if (!compare) {
-        canvas_->image(textures::with, box, part(box), 14.0F);
-        label(box, tr("This option does not change the picture"), false);
+        canvas_->lens(textures::with, left, part(left), inner, shade);
+        const float x = left.x + left.w + 34.0F;
+        const std::vector<std::string> lines = canvas_->wrap(18.0F, tr("This option does not change the picture"), box.x + box.w - x);
+        float y = middle - 12.5F * static_cast<float>(lines.size());
+        for (const std::string& each : lines) {
+            canvas_->text(x, y, 18.0F, each, faint);
+            y += 25.0F;
+        }
         return;
     }
 
-    const float half = box.w * 0.5F - 1.5F;
-    const Rect left{box.x, box.y, half, box.h};
-    const Rect right{box.x + box.w - half, box.y, half, box.h};
-    Rect left_part = part(left);
-    Rect right_part = part(right);
-    if (example == Example::motion) {
-        // One picture in two halves: what crosses it goes from one to the
-        // other. A picture on each side for what is compared standing still.
-        const Rect all = part(box);
-        left_part = {all.x, all.y, all.w * half / box.w, all.h};
-        right_part = {all.x + all.w * (right.x - box.x) / box.w, all.y, all.w * half / box.w, all.h};
+    canvas_->lens(textures::without, left, part(left), inner, shade, 1.0F, zoom != 0);
+    const bool real_thing = example == Example::upscaler || shown.generated;
+    canvas_->lens(textures::with, right, part(right), inner, shade, real_thing ? 1.0F : 0.22F, zoom != 0);
+    if (!real_thing) {
+        words(right, shown.loading ? tr("Loading...") : said(shown.problem), ink);
     }
-    canvas_->image(textures::without, left, left_part, 14.0F, {}, zoom != 0);
-    const bool made = example == Example::upscaler || shown.generated;
-    canvas_->image(textures::with, right, right_part, 14.0F, made ? Colour{} : Colour{64, 64, 64, 255}, zoom != 0);
     const char* filter = tr("Upscaled");
     switch (values_.control.upscale_docked.filter) {
     case protocol::UpscaleFilter::mako: filter = "Mako"; break;
     case protocol::UpscaleFilter::fsr1: filter = "FSR 1"; break;
     case protocol::UpscaleFilter::bilinear: filter = tr("Bilinear"); break;
     }
-    label(left, example == Example::motion ? "30 fps" : example == Example::upscaler ? tr("Stretched") : tr("Really drawn"), false);
-    label(right, example == Example::motion ? tr("30 + 30 generated") : example == Example::upscaler ? filter : frozen_ ? tr("Generated") : tr("With your settings"), true);
-    if (!made) {
-        const std::string text = shown.loading ? tr("Loading...") : said(shown.problem);
-        float y = right.y + right.h * 0.5F - 24.0F;
-        for (const std::string& words : canvas_->wrap(18.0F, text, right.w - 48.0F)) {
-            canvas_->text(right.x + right.w * 0.5F, y, 18.0F, words, ink, Align::centre);
-            y += 25.0F;
-        }
-    }
+    const auto label = [&](const float x, const std::string_view text, const bool mine) {
+        const float size = fit(text, 16.0F, 12.0F, 250.0F);
+        const float wide = canvas_->font().width(size, text) + 28.0F;
+        const Rect at{x - wide * 0.5F, box.y + box.h - 27.0F, wide, 28.0F};
+        canvas_->fill(at, 14.0F, mine ? made : real);
+        canvas_->text(x, at.y + 14.0F - size * 0.69F, size, text, on_bright, Align::centre);
+    };
+    label(before.x, example == Example::motion ? "30 fps" : example == Example::upscaler ? tr("Stretched") : tr("Really drawn"), false);
+    label(after.x, example == Example::motion ? tr("30 + 30 generated") : example == Example::upscaler ? filter : frozen_ ? tr("Generated") : tr("With your settings"), true);
 }
 
 void App::option_text(const Rect box, const Option& option) {
@@ -784,7 +1009,7 @@ void App::option_text(const Rect box, const Option& option) {
     float y = canvas_->paragraph(box.x, box.y + 34.0F, 17.5F, box.w, tr(option.text), soft, 1.36F);
     if (option.note != nullptr) {
         if (const std::string note = option.note(values_); !note.empty()) {
-            y = canvas_->paragraph(box.x, y + 3.0F, 17.0F, box.w, note, accent, 1.36F);
+            y = canvas_->paragraph(box.x, y + 3.0F, 17.0F, box.w, note, real, 1.36F);
         }
     }
     if (!option.effects.empty()) {
@@ -793,8 +1018,8 @@ void App::option_text(const Rect box, const Option& option) {
         for (const Effect& effect : option.effects) {
             const char* const text = tr(effect.text);
             const float width = canvas_->font().width(15.5F, text) + 40.0F;
-            const Colour tone = effect.good ? good : bad;
-            canvas_->fill({x, y, width, 27.0F}, 13.5F, tone.alpha(0.14F));
+            const Colour tone = effect.good ? good : warn;
+            canvas_->fill({x, y, width, 27.0F}, 13.5F, tone.alpha(0.11F));
             // Up for what is gained, down for what it costs.
             const float at = y + 13.5F;
             const float way = effect.good ? -1.0F : 1.0F;
@@ -808,33 +1033,37 @@ void App::option_text(const Rect box, const Option& option) {
 void App::game() {
     const Game* const game = game_by(game_id_);
     const std::span<const Group> all = groups();
-    background(false);
+    background();
 
     const std::string name = game != nullptr ? game->name : format("%016llX", static_cast<unsigned long long>(game_id_));
+    const float bud = grow(whole_game, values_.control.enabled);
+    const Cell self{86.0F, 50.0F, 34.0F, values_.control.enabled || values_.control.upscale_docked.mode != protocol::UpscaleMode::off ? Cell::Tone::real : Cell::Tone::asleep};
+    const Cell young{self.x + (self.r + 7.0F * bud) * 0.72F, self.y - (self.r + 7.0F * bud) * 0.60F, 12.0F * bud, Cell::Tone::made};
+    canvas_->cell(self, {young}, 0.15F);
+    canvas_->cell(young, {self}, 0.15F);
+    constexpr float cover = 27.0F;
     if (game != nullptr && game->icon != textures::none) {
-        canvas_->image(game->icon, {edge, 20.0F, 60.0F, 60.0F}, {0, 0, 1, 1}, 10.0F);
+        canvas_->image(game->icon, {self.x - cover, self.y - cover, 2.0F * cover, 2.0F * cover}, {0, 0, 1, 1}, cover);
     } else {
-        canvas_->fill({edge, 20.0F, 60.0F, 60.0F}, 10.0F, line);
-        icon(0, edge + 14.0F, 34.0F, 32.0F, faint);
+        icon(0, self.x - 15.0F, self.y - 15.0F, 30.0F, soft);
     }
-    canvas_->text_in(edge + 78.0F, 20.0F, 26.0F, 860.0F, name, ink, true);
+    canvas_->text_in(144.0F, 18.0F, 27.0F, 800.0F, name, ink, true);
+    frames({974.0F, 20.0F, 258.0F, 30.0F}, bud);
     const bool open = game != nullptr && game->open;
-    canvas_->text_in(edge + 78.0F, 55.0F, 17.0F, 1000.0F,
+    canvas_->text_in(144.0F, 56.0F, 17.0F, 1080.0F,
         open ? tr("This game is open: changes start the next time you open it. The overlay changes them right now.")
              : tr("Changes are saved by themselves and start with the game"),
         open ? warn : soft);
 
     if (!readable_) {
         host_.preview({});
-        const Rect box{edge, 120.0F, screen_width - 2.0F * edge, 250.0F};
-        canvas_->fill(box, 16.0F, panel);
-        canvas_->text(box.x + 32.0F, box.y + 28.0F, 23.0F, tr("This game's profile cannot be read"), ink, Align::left, true);
-        canvas_->paragraph(box.x + 32.0F, box.y + 72.0F, 19.0F, box.w - 64.0F,
+        canvas_->text(edge, 150.0F, 25.0F, tr("This game's profile cannot be read"), ink, Align::left, true);
+        canvas_->paragraph(edge, 196.0F, 19.0F, 1000.0F,
             format(tr("Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, "
                    "or delete it and start again from the defaults."),
                 static_cast<unsigned long long>(game_id_)),
             soft);
-        const Rect button{box.x + 32.0F, box.y + 176.0F, 320.0F, 50.0F};
+        const Rect button{edge, 312.0F, 340.0F, 52.0F};
         big_button(button, tr("Back to defaults"), true, true);
         hints({{"A", tr("Back to defaults")}, {"B", tr("Back")}});
         if (in_.a || pressed(button)) {
@@ -854,7 +1083,7 @@ void App::game() {
 
     // The groups.
     const int group_count = static_cast<int>(all.size());
-    constexpr Rect column{edge, 98.0F, 512.0F, 0.0F};
+    constexpr Rect column{edge, 98.0F, 524.0F, 0.0F};
     // As wide as its name, and the same room around each one.
     constexpr float tab_size = 16.5F;
     float around = column.w;
@@ -875,14 +1104,15 @@ void App::game() {
         if (now) {
             canvas_->fill(box, 18.0F, raised);
         }
-        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, tab_size, text, now ? accent : soft, Align::centre);
+        canvas_->text(box.x + box.w * 0.5F, box.y + 7.0F, tab_size, text, now ? real : soft, Align::centre);
         if (pressed(box)) {
             group = index;
         }
     }
     if (group != group_) {
         group_ = group;
-        focus_ = {};
+        focus_fresh_ = true;
+        grown_fresh_ = true;
         frozen_ = false;
     }
 
@@ -892,9 +1122,11 @@ void App::game() {
     const int rows = option_count + (group_ == 0 ? 1 : 0);
     const int before = cursor;
     move(cursor, rows, in_.up, in_.down);
+    follow(cursor);
 
     constexpr float row_height = 62.0F;
     float y = column.y + 50.0F;
+    light({column.x, y + focus_at_ * (row_height + 8.0F), column.w, row_height});
     bool press = in_.a;
     int step = in_.left ? -1 : in_.right ? 1 : 0;
     for (int index = 0; index < rows; ++index) {
@@ -905,18 +1137,15 @@ void App::game() {
             // On a choice, the side of the value it is on.
             if (index < option_count && !shown.options[static_cast<std::size_t>(index)].is_switch()) {
                 press = false;
-                step = in_.touch_x > box.x + box.w - 100.0F ? 1 : in_.touch_x > box.x + box.w - 190.0F ? -1 : 0;
+                step = in_.touch_x > box.x + box.w - 92.0F ? 1 : in_.touch_x > box.x + box.w - 184.0F ? -1 : 0;
             }
         }
-        const bool focused = index == cursor;
         if (index < option_count) {
-            option_row(shown.options[static_cast<std::size_t>(index)], box, focused);
+            option_row(shown.options[static_cast<std::size_t>(index)], box, index);
         } else {
-            canvas_->fill(box, 12.0F, focused ? raised : panel);
-            canvas_->text(box.x + 20.0F, box.y + 16.5F, 20.0F, tr("Back to defaults"), ink);
-        }
-        if (focused) {
-            focus_box(box, 12.0F);
+            const float n = share(index);
+            row_cell(box.x + 24.0F, box.y + 31.0F, 17.0F, n, Cell::Tone::asleep, 0.0F);
+            canvas_->text(box.x + 58.0F, box.y + 16.5F, 20.0F, tr("Back to defaults"), mix(soft, ink, n));
         }
         y += row_height + 8.0F;
     }
@@ -937,7 +1166,7 @@ void App::game() {
     }
     host_.preview(ask_for(example == Example::none ? Example::motion : example, docked));
 
-    const Rect pane{608.0F, column.y, screen_width - edge - 608.0F, 318.0F};
+    const Rect pane{612.0F, column.y, screen_width - edge - 612.0F, 312.0F};
     preview_pane(pane, option);
     const PreviewState& state = host_.preview_state();
     std::string facts;
@@ -1032,34 +1261,38 @@ void App::game() {
 
 void App::shaders() {
     host_.preview({});
-    background(false);
+    background();
     const Health& health = host_.health();
     const ShaderWork work = host_.shader_work();
     const bool running = work.state == ShaderWork::State::running;
     header(tr("Prepare LSFG shaders"), tr("Needed once. Games read them when they start"));
 
-    const Rect left{edge, 112.0F, 560.0F, 520.0F};
-    const float text_x = left.x;
-    float y = canvas_->paragraph(text_x, left.y, 18.5F, left.w,
+    const Rect left{edge, 116.0F, 540.0F, 520.0F};
+    float y = canvas_->paragraph(left.x, left.y, 18.0F, left.w,
         tr("Frame Generation works with the shaders of Lossless Scaling, a PC program you buy on Steam. leaven_nx does not include "
         "them: it makes them here from your own copy of Lossless.dll."),
         soft);
-    y += 18.0F;
+    y += 24.0F;
 
+    // The steps, on a thread: what is done is awake.
+    float thread = 0.0F;
     const auto step = [&](const char* const number, const std::string_view title, const std::string_view text, const bool done, const Colour tone) {
-        const std::vector<std::string> lines = canvas_->wrap(17.0F, text, left.w - 92.0F);
-        const float height = 54.0F + 23.0F * static_cast<float>(lines.size());
-        const Rect box{left.x, y, left.w, height};
-        canvas_->fill(box, 14.0F, panel);
-        canvas_->fill({box.x + 18.0F, box.y + 16.0F, 36.0F, 36.0F}, 18.0F, done ? good : raised);
-        canvas_->text(box.x + 36.0F, box.y + 20.5F, 20.0F, number, done ? night : ink, Align::centre, true);
-        canvas_->text_in(box.x + 72.0F, box.y + 12.0F, 20.0F, left.w - 92.0F, title, ink, true);
-        float at = box.y + 41.0F;
+        const std::vector<std::string> lines = canvas_->wrap(17.0F, text, left.w - 74.0F);
+        const float height = 34.0F + 23.0F * static_cast<float>(lines.size());
+        const float middle = y + 21.0F;
+        if (thread != 0.0F) {
+            canvas_->fill({left.x + 23.0F, thread + 22.0F, 2.0F, middle - thread - 44.0F}, 1.0F, line);
+        }
+        thread = middle;
+        canvas_->cell({left.x + 24.0F, middle, 20.0F, done ? Cell::Tone::real : Cell::Tone::asleep}, {}, 0.17F);
+        canvas_->text(left.x + 24.0F, middle - 13.5F, 19.0F, number, done ? ink : soft, Align::centre, true);
+        canvas_->text_in(left.x + 66.0F, y, 20.0F, left.w - 74.0F, title, ink, true);
+        float at = y + 30.0F;
         for (const std::string& words : lines) {
-            canvas_->text(box.x + 72.0F, at, 17.0F, words, tone);
+            canvas_->text(left.x + 66.0F, at, 17.0F, words, tone);
             at += 23.0F;
         }
-        y += height + 10.0F;
+        y += height + 24.0F;
     };
     const bool other = health.dll && !health.dll_version.empty() && health.dll_version != Health::tested_dll;
     step("1", health.dll ? tr("Lossless.dll is on the card") : tr("Copy your Lossless.dll"),
@@ -1076,28 +1309,45 @@ void App::shaders() {
         ready, soft);
     step("3", tr("Open your game"), tr("If one was open, close it first."), false, soft);
 
-    // The work.
-    const Rect right{660.0F, 112.0F, screen_width - edge - 660.0F, 520.0F};
-    canvas_->fill(right, 16.0F, panel);
-    const float x = right.x + 32.0F;
-    const float wide = right.w - 64.0F;
+    // Your copy, and the eight configurations that grow from it.
+    const Rect right{650.0F, 100.0F, screen_width - edge - 650.0F, 536.0F};
+    const float x = right.x;
+    const float wide = right.w;
     const unsigned done = running || work.state == ShaderWork::State::done || work.state == ShaderWork::State::failed ? work.prepared : health.prepared;
-    canvas_->text(x, right.y + 30.0F, 60.0F, format("%u", done), done >= Health::configurations ? good : ink, Align::left, true);
-    const float number = canvas_->font().width(60.0F, format("%u", done));
-    canvas_->text(x + number + 14.0F, right.y + 72.0F, 20.0F, format(tr("of %u configurations prepared"), Health::configurations), soft);
-    constexpr float gap = 8.0F;
-    const float piece = (wide - gap * 7.0F) / 8.0F;
+    constexpr float tight = 0.12F;
+    const Cell mother{right.x + right.w * 0.5F, 236.0F, 70.0F, health.dll || done != 0 ? Cell::Tone::real : Cell::Tone::asleep};
+    std::array<Cell, Health::configurations> buds{};
     for (unsigned index = 0; index < Health::configurations; ++index) {
-        const Rect box{x + static_cast<float>(index) * (piece + gap), right.y + 134.0F, piece, 14.0F};
         const float part = index < done ? 1.0F
-            : running && index == done  ? static_cast<float>(work.modules) / static_cast<float>(std::max(1U, work.modules_each))
+            : running && index == done  ? 0.25F + 0.65F * static_cast<float>(work.modules) / static_cast<float>(std::max(1U, work.modules_each))
                                         : 0.0F;
-        bar(box, part, index < done ? good : accent);
+        const float breath = running && index == done ? 0.6F * static_cast<float>(std::sin(time_ * 5.0)) : 0.0F;
+        const float r = part == 0.0F ? 5.0F : 28.0F * part + breath;
+        const float angle = static_cast<float>(index) * 0.78539816F + 0.0001F;
+        const float far = mother.r + r * 0.80F + (part == 0.0F ? 15.0F : 0.0F);
+        buds[index] = {mother.x + std::sin(angle) * far, mother.y - std::cos(angle) * far, r, part == 0.0F ? Cell::Tone::asleep : Cell::Tone::made};
     }
-    const Rect button{x, right.y + right.h - 84.0F, wide, 54.0F};
+    // A cell melts into three at the most: a quarter of it at a time.
+    for (unsigned quarter = 0; quarter < 4; ++quarter) {
+        const bool to_right = quarter < 2;
+        const bool below = quarter == 1 || quarter == 2;
+        constexpr float reach = 180.0F;
+        canvas_->push_clip({to_right ? mother.x : mother.x - reach, below ? mother.y : mother.y - reach, reach, reach});
+        canvas_->cell(mother, {buds[quarter * 2U], buds[quarter * 2U + 1U], buds[(quarter * 2U + 2U) % Health::configurations]}, tight);
+        canvas_->pop_clip();
+    }
+    for (unsigned index = 0; index < Health::configurations; ++index) {
+        canvas_->cell(buds[index], {mother, buds[(index + 1U) % Health::configurations], buds[(index + Health::configurations - 1U) % Health::configurations]}, tight);
+    }
+    canvas_->text(mother.x, mother.y - 41.0F, 58.0F, format("%u", done), done != 0 ? made : soft, Align::centre, true);
+    const std::string of = format(tr("of %u configurations prepared"), Health::configurations);
+    canvas_->text(mother.x, 372.0F, fit(of, 19.0F, 14.0F, wide), of, soft, Align::centre);
+
+    constexpr float says = 418.0F;
+    const Rect button{x + 60.0F, right.y + right.h - 56.0F, wide - 120.0F, 54.0F};
     if (running) {
-        canvas_->text(x, right.y + 172.0F, 19.0F, said(work.doing), ink);
-        canvas_->paragraph(x, right.y + 208.0F, 17.5F, wide,
+        canvas_->text_in(x, says, 20.0F, wide, said(work.doing), ink, true);
+        canvas_->paragraph(x, says + 34.0F, 17.5F, wide,
             tr("Do not turn the console off or close the app. If you stop, it finishes the configuration it is on first."), soft);
         big_button(button, tr("Stop"), true, true);
         hints({{"A", tr("Stop")}}, tr("Preparing..."));
@@ -1108,17 +1358,17 @@ void App::shaders() {
         return;
     }
     if (work.state == ShaderWork::State::failed) {
-        canvas_->text(x, right.y + 172.0F, 20.0F, tr("It could not finish"), bad, Align::left, true);
-        canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide, said(work.problem), soft);
+        canvas_->text(x, says, 20.0F, tr("It could not finish"), bad, Align::left, true);
+        canvas_->paragraph(x, says + 34.0F, 17.5F, wide, said(work.problem), soft);
     } else if (work.state == ShaderWork::State::done || ready) {
-        canvas_->text(x, right.y + 172.0F, 20.0F, ready ? tr("Everything is ready") : tr("Stopped"), ready ? good : warn, Align::left, true);
-        canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide,
+        canvas_->text(x, says, 20.0F, ready ? tr("Everything is ready") : tr("Stopped"), ready ? good : warn, Align::left, true);
+        canvas_->paragraph(x, says + 34.0F, 17.5F, wide,
             ready ? tr("Now choose a game in Games and turn on Frame Generation. The examples there show the real thing, made by this console.")
                   : tr("Go on when you want: what is prepared stays."),
             soft);
     } else if (!health.full_memory) {
-        canvas_->text(x, right.y + 172.0F, 20.0F, tr("There may not be enough memory"), warn, Align::left, true);
-        canvas_->paragraph(x, right.y + 206.0F, 18.0F, wide,
+        canvas_->text(x, says, 20.0F, tr("There may not be enough memory"), warn, Align::left, true);
+        canvas_->paragraph(x, says + 34.0F, 17.5F, wide,
             tr("You opened the homebrew menu from the album, which gives apps little memory. If it fails, open the menu by holding R while you "
             "open any game, and try again."),
             soft);
@@ -1144,26 +1394,44 @@ void App::shaders() {
 
 void App::update() {
     host_.preview({});
-    background(false);
+    background();
     const UpdateWork work = host_.update_work();
     using State = UpdateWork::State;
     const bool busy = work.state == State::checking || work.state == State::downloading || work.state == State::installing;
     header(tr("Update"), tr("From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"));
 
-    const Rect left{edge, 112.0F, 500.0F, 520.0F};
-    canvas_->fill(left, 16.0F, panel);
-    const float x = left.x + 32.0F;
-    const float wide = left.w - 64.0F;
-    canvas_->text(x, left.y + 26.0F, 17.0F, tr("You have"), soft);
-    canvas_->text(x, left.y + 48.0F, 34.0F, host_.version(), ink, Align::left, true);
+    const Rect left{edge, 104.0F, 520.0F, 532.0F};
+    const float x = left.x;
+    const float wide = left.w;
     const int order = work.release ? compare_versions(work.release->version, host_.version()) : 0;
     const bool newer = order > 0;
     const bool older = order < 0;
+
+    // The version you have, and the published one at its side: a new one is
+    // a bud, which grows as it comes.
+    const bool coming = work.state == State::downloading || work.state == State::installing;
+    const float arrived = work.state == State::downloading
+        ? work.total != 0 ? static_cast<float>(static_cast<double>(work.received) / static_cast<double>(work.total)) : 0.0F
+        : 1.0F;
+    const Cell yours{x + 76.0F, left.y + 84.0F, 64.0F, Cell::Tone::real};
+    const float breath = coming ? 0.8F * static_cast<float>(std::sin(time_ * 4.0)) : 0.0F;
+    const float size = work.release ? (newer || coming ? mix(18.0F, 52.0F, std::clamp(arrived, 0.0F, 1.0F)) : 52.0F) + breath : 0.0F;
+    const Cell published{yours.x + yours.r + size * 0.93F, yours.y, size,
+        newer || coming ? Cell::Tone::made : older ? Cell::Tone::asleep : Cell::Tone::real};
+    canvas_->cell(yours, {published}, 0.11F);
+    canvas_->cell(published, {yours}, 0.11F);
+    const std::string_view version = host_.version();
+    const float number = fit(version, 27.0F, 13.0F, 106.0F);
+    canvas_->text(yours.x, yours.y - number * 0.70F, number, version, ink, Align::centre, true);
+    canvas_->text(yours.x, yours.y + 74.0F, 17.0F, tr("You have"), soft, Align::centre);
     if (work.release) {
-        canvas_->text(x + wide * 0.5F, left.y + 26.0F, 17.0F, tr("Published"), soft);
-        canvas_->text(x + wide * 0.5F, left.y + 48.0F, 34.0F, work.release->version, newer ? accent : ink, Align::left, true);
+        const float beside = published.x + 52.0F + 18.0F;
+        if (size > 40.0F) {
+            const float small = fit(work.release->version, 23.0F, 12.0F, 84.0F);
+            canvas_->text(published.x, published.y - small * 0.70F, small, work.release->version, older ? soft : ink, Align::centre, true);
+        }
+        canvas_->text_in(beside, yours.y - 12.0F, 17.0F, x + wide - beside, tr("Published"), newer ? made : soft);
     }
-    canvas_->fill({x, left.y + 112.0F, wide, 1.0F}, 0, line);
 
     std::string title;
     std::string text;
@@ -1179,7 +1447,7 @@ void App::update() {
         break;
     case State::available:
         title = tr("There is a new version");
-        tone = accent;
+        tone = made;
         text = tr("Everything in it is installed: the plugin, the overlay, this app and SaltyNX. Your games' profiles, your "
                "Lossless.dll and the prepared shaders stay as they are.");
         break;
@@ -1194,30 +1462,31 @@ void App::update() {
         break;
     case State::failed: title = tr("It did not work"); tone = bad; text = said(work.problem); break;
     }
-    canvas_->text(x, left.y + 134.0F, 21.0F, title, tone, Align::left, true);
-    canvas_->paragraph(x, left.y + 168.0F, 17.5F, wide, text, soft);
+    constexpr float says = 298.0F;
+    canvas_->text(x, says, 21.0F, title, tone, Align::left, true);
+    canvas_->paragraph(x, says + 34.0F, 17.5F, wide, text, soft);
     if (work.state == State::downloading && work.total != 0) {
-        bar({x, left.y + 176.0F, wide, 12.0F}, static_cast<float>(work.received) / static_cast<float>(work.total), accent);
-        canvas_->text(x, left.y + 198.0F, 17.0F, format(tr("%.1f of %.1f MB"), static_cast<double>(work.received) / 1048576.0,
+        canvas_->text(x, says + 34.0F, 17.5F, format(tr("%.1f of %.1f MB"), static_cast<double>(work.received) / 1048576.0,
             static_cast<double>(work.total) / 1048576.0), soft);
     }
 
     const bool can = work.state == State::available || work.state == State::current;
-    const Rect salty{x, left.y + left.h - 176.0F, wide, 72.0F};
-    const Rect button{x, left.y + left.h - 84.0F, wide, 54.0F};
+    const Rect salty{x, left.y + left.h - 134.0F, wide, 64.0F};
+    const Rect button{x, left.y + left.h - 56.0F, wide - 40.0F, 54.0F};
     move(update_cursor_, can ? 2 : 1, in_.up && can, in_.down && can);
     const int cursor = can ? update_cursor_ : 0;
+    follow(cursor);
     bool act = in_.a && cursor == 0;
     if (can) {
-        const bool focused = cursor == 1;
-        canvas_->fill(salty, 12.0F, raised);
-        canvas_->text(salty.x + 16.0F, salty.y + 10.0F, 18.0F, tr("SaltyNX too"), ink);
-        canvas_->text_in(salty.x + 16.0F, salty.y + 38.0F, 15.5F, wide - 150.0F, tr("Off: keep the one you have"), soft);
-        switch_mark(salty.x + salty.w - 16.0F, salty.y + 36.0F, saltynx_too_, focused);
-        if (focused) {
-            focus_box(salty, 12.0F);
+        const float n = share(1);
+        if (n > 0.02F) {
+            canvas_->fill_across(salty, real.alpha(0.15F * n), real.alpha(0.0F));
         }
-        if ((focused && in_.a) || pressed(salty)) {
+        row_cell(salty.x + 24.0F, salty.y + 32.0F, 17.0F, n, saltynx_too_ ? Cell::Tone::real : Cell::Tone::asleep, grow(0, saltynx_too_));
+        canvas_->text(salty.x + 56.0F, salty.y + 7.0F, 19.0F, tr("SaltyNX too"), mix(soft, ink, n));
+        canvas_->text_in(salty.x + 56.0F, salty.y + 34.0F, 15.5F, wide - 170.0F, tr("Off: keep the one you have"), faint);
+        on_off(salty.x + salty.w - 40.0F, salty.y + 32.0F, saltynx_too_, n);
+        if ((cursor == 1 && in_.a) || pressed(salty)) {
             saltynx_too_ = !saltynx_too_;
         }
     }
@@ -1231,15 +1500,15 @@ void App::update() {
     act = act || pressed(button);
 
     // What is new.
-    const Rect right{600.0F, 112.0F, screen_width - edge - 600.0F, 520.0F};
-    canvas_->fill(right, 16.0F, panel);
-    canvas_->text(right.x + 30.0F, right.y + 24.0F, 21.0F, tr("What is new"), ink, Align::left, true);
+    canvas_->fill({604.0F, 112.0F, 1.0F, 520.0F}, 0, line, line.alpha(0.0F));
+    const Rect right{640.0F, 104.0F, screen_width - edge - 640.0F, 532.0F};
+    canvas_->text(right.x, right.y, 21.0F, tr("What is new"), ink, Align::left, true);
     if (work.release && notes_of_ != work.release->version) {
         notes_of_ = work.release->version;
         notes_ = read_notes(work.release->notes);
         notes_scroll_ = 0.0F;
     }
-    const Rect area{right.x + 30.0F, right.y + 64.0F, right.w - 52.0F, right.h - 84.0F};
+    const Rect area{right.x, right.y + 40.0F, right.w, right.h - 40.0F};
     canvas_->push_clip(area);
     float y = area.y - notes_scroll_;
     if (work.release) {
@@ -1247,13 +1516,13 @@ void App::update() {
             if (note.kind == Note::Kind::heading) {
                 y += 6.0F;
                 for (const std::string& words : canvas_->wrap(19.0F, note.text, area.w - 20.0F)) {
-                    canvas_->text(area.x, y, 19.0F, words, accent, Align::left, true);
+                    canvas_->text(area.x, y, 19.0F, words, real, Align::left, true);
                     y += 27.0F;
                 }
             } else {
                 const float in = note.kind == Note::Kind::point ? 20.0F : 0.0F;
                 if (in != 0.0F) {
-                    canvas_->fill({area.x + 4.0F, y + 9.0F, 6.0F, 6.0F}, 3.0F, accent);
+                    canvas_->fill({area.x + 3.0F, y + 8.0F, 7.0F, 7.0F}, 3.5F, made);
                 }
                 y = canvas_->paragraph(area.x + in, y, 17.5F, area.w - in - 20.0F, note.text, soft) + 7.0F;
             }
@@ -1302,39 +1571,41 @@ void App::update() {
 
 void App::languages() {
     host_.preview({});
-    background(false);
+    background();
     header(tr("Language"), tr("For this app and for the overlay inside the games"));
     const std::string kept = host_.language();
     // The console's first, then each one by its own name.
     constexpr int count = static_cast<int>(language::all.size()) + 1;
     move(language_cursor_, count, in_.up, in_.down);
+    follow(language_cursor_);
     int chosen = in_.a ? language_cursor_ : -1;
     float y = 108.0F;
+    constexpr float pitch = 49.0F;
+    light({edge, y + focus_at_ * pitch, 420.0F, 43.0F});
     for (int index = 0; index < count; ++index) {
         const Rect box{edge, y, 420.0F, 43.0F};
         const std::string_view code = index == 0 ? std::string_view{} : language::all[static_cast<std::size_t>(index - 1)].code;
-        const bool focused = index == language_cursor_;
         const bool now = code == kept;
-        canvas_->fill(box, 11.0F, focused ? raised : panel);
-        canvas_->text_in(box.x + 20.0F, box.y + 7.5F, 20.0F, box.w - 74.0F,
-            index == 0 ? tr("Automatic") : language::all[static_cast<std::size_t>(index - 1)].name, now ? accent : focused ? ink : soft);
-        if (now) {
-            check_mark(box.x + box.w - 38.0F, box.y + 12.5F, true, false);
-        }
-        if (focused) {
-            focus_box(box, 11.0F);
-        }
+        const float n = share(index);
+        row_cell(box.x + 22.0F, box.y + 21.5F, 13.0F, n, now ? Cell::Tone::real : Cell::Tone::asleep, grow(static_cast<std::size_t>(index), now));
+        canvas_->text_in(box.x + 54.0F, box.y + 7.5F, 20.0F, box.w - 60.0F,
+            index == 0 ? tr("Automatic") : language::all[static_cast<std::size_t>(index - 1)].name, now ? made : mix(soft, ink, n));
         if (pressed(box)) {
             language_cursor_ = index;
             chosen = index;
         }
-        y += 49.0F;
+        y += pitch;
     }
-    const Rect right{510.0F, 108.0F, screen_width - edge - 510.0F, 533.0F};
-    canvas_->fill(right, 16.0F, panel);
-    icon(4, right.x + 34.0F, right.y + 32.0F, 44.0F, accent);
-    canvas_->text_in(right.x + 96.0F, right.y + 34.0F, 27.0F, right.w - 130.0F, language::all[language::current()].name, ink, true);
-    canvas_->paragraph(right.x + 34.0F, right.y + 104.0F, 19.0F, right.w - 68.0F,
+    constexpr float right = 560.0F;
+    const Cell self{right + 62.0F, 176.0F, 58.0F, Cell::Tone::real};
+    const Cell young{self.x + 52.0F, self.y - 45.0F, 19.0F, Cell::Tone::made};
+    canvas_->cell(self, {young}, 0.11F);
+    canvas_->cell(young, {self}, 0.11F);
+    icon(4, self.x - 24.0F, self.y - 24.0F, 48.0F, real);
+    const std::string_view name = language::all[language::current()].name;
+    constexpr float room = screen_width - edge - right - 160.0F;
+    canvas_->text(right + 160.0F, self.y - 25.0F, fit(name, 36.0F, 20.0F, room), name, ink, Align::left, true);
+    canvas_->paragraph(right, 272.0F, 18.5F, screen_width - edge - right,
         tr("Automatic follows the console's language when it is one of these. If it is not, everything is in English.\n\n"
            "The overlay reads this each time you open it.\n\n"
            "What is new in each version, and the reports for GitHub, are always in English.\n\n"
@@ -1354,28 +1625,27 @@ void App::languages() {
 
 void App::help() {
     host_.preview({});
-    background(false);
+    background();
     header(tr("Help"), tr("The same steps are in the package's README.txt"));
     move(help_cursor_, static_cast<int>(topics().size()), in_.up, in_.down);
+    follow(help_cursor_);
     float y = 112.0F;
+    constexpr float pitch = 65.0F;
+    light({edge, y + focus_at_ * pitch, 460.0F, 57.0F});
     for (int index = 0; index < static_cast<int>(topics().size()); ++index) {
-        const Rect box{edge, y, 420.0F, 57.0F};
-        const bool focused = index == help_cursor_;
-        canvas_->fill(box, 12.0F, focused ? raised : panel);
-        canvas_->text_in(box.x + 20.0F, box.y + 14.0F, 20.0F, box.w - 40.0F, tr(topics()[static_cast<std::size_t>(index)].title), focused ? ink : soft);
-        if (focused) {
-            focus_box(box, 12.0F);
-        }
+        const Rect box{edge, y, 460.0F, 57.0F};
+        const float n = share(index);
+        row_cell(box.x + 24.0F, box.y + 28.5F, 16.0F, n, n > 0.5F ? Cell::Tone::real : Cell::Tone::asleep, n);
+        canvas_->text_in(box.x + 58.0F, box.y + 14.0F, 20.0F, box.w - 62.0F, tr(topics()[static_cast<std::size_t>(index)].title), mix(soft, ink, n));
         if (pressed(box)) {
             help_cursor_ = index;
         }
-        y += 65.0F;
+        y += pitch;
     }
     const Topic& topic = topics()[static_cast<std::size_t>(help_cursor_)];
-    const Rect right{510.0F, 112.0F, screen_width - edge - 510.0F, 520.0F};
-    canvas_->fill(right, 16.0F, panel);
-    canvas_->text_in(right.x + 34.0F, right.y + 28.0F, 25.0F, right.w - 68.0F, tr(topic.title), ink, true);
-    canvas_->paragraph(right.x + 34.0F, right.y + 78.0F, 19.0F, right.w - 68.0F, tr(topic.text), soft, 1.45F);
+    constexpr float right = 560.0F;
+    canvas_->text_in(right, 116.0F, 26.0F, screen_width - edge - right, tr(topic.title), ink, true);
+    canvas_->paragraph(right, 166.0F, 19.0F, screen_width - edge - right, tr(topic.text), soft, 1.45F);
     hints({{"B", tr("Back")}}, std::string("leaven_nx ") + host_.version());
     if (in_.b) {
         go(Page::home);

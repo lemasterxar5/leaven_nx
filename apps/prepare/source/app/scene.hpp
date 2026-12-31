@@ -47,7 +47,6 @@ struct Mesh {
 struct View {
     float yaw{};    // added to the slow swing, by the right stick
     float pitch{};
-    float shift{};  // the car to one side of the picture (Mat4::perspective)
 };
 
 // The points of the car a preview can hold in its middle.

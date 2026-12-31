@@ -230,7 +230,7 @@ void Preview::look_after_generator() {
 }
 
 bool Preview::restarts(const app::PreviewAsk& was, const app::PreviewAsk& now) const noexcept {
-    if (was.example != now.example || was.docked != now.docked || was.view.shift != now.view.shift) {
+    if (was.example != now.example || was.docked != now.docked) {
         return true;
     }
     if (!now.frozen) {

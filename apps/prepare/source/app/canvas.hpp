@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -61,9 +62,21 @@ struct UiVertex {
     float across, down;    // from the middle of its box
     float half_w, half_h;
     float radius, border, soft, kind;
+    float more[4];         // a cell's third neighbour, and how tightly they melt
     Colour colour;
 };
-static_assert(sizeof(UiVertex) == 52);
+static_assert(sizeof(UiVertex) == 68);
+
+// A round cell, as yeast looks under a microscope. Those of the game are
+// blue, and what leaven_nx adds grows from them in coral: one meaning for
+// each colour in all the app. One that is off is asleep.
+struct Cell {
+    enum class Tone : std::uint8_t { real, made, asleep };
+    float x{};
+    float y{};
+    float r{};
+    Tone tone{Tone::real};
+};
 
 struct Draw {
     Texture texture{};
@@ -170,6 +183,12 @@ public:
     // from is the part of the texture, from 0 to 1. pixelated shows its
     // pixels as squares.
     void image(Texture texture, Rect box, Rect from, float radius, Colour tint = {}, bool pixelated = false);
+    // The same, darker towards its edge, over that width: seen through a lens.
+    void lens(Texture texture, Rect box, Rect from, float radius, float shade, float bright = 1.0F, bool pixelated = false);
+    // One cell, melting into up to three around it: each is drawn by its own
+    // call, up to where the next one begins. tight is the same in all of
+    // them: small cells need more.
+    void cell(const Cell& self, std::initializer_list<Cell> around = {}, float tight = 0.085F, float bright = 1.0F);
     void triangle(float x0, float y0, float x1, float y1, float x2, float y2, Colour colour);
 
     // y is the line's top; it takes line_height(size). Returns the width.
@@ -186,7 +205,7 @@ public:
 
 private:
     void quad(Rect box, Rect uv, Rect shape, float radius, float border, float soft, float kind,
-        const std::array<Colour, 4>& colours);
+        const std::array<Colour, 4>& colours, const std::array<float, 4>& more = {});
     void use(Texture texture);
 
     Font& font_;

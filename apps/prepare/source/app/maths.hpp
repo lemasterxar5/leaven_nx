@@ -65,12 +65,11 @@ struct Mat4 {
             -dot(right, eye), -dot(up, eye), -dot(back, eye), 1};
         return out;
     }
-    // shift moves the picture sideways, in halves of its width.
     [[nodiscard]] static Mat4 perspective(const float fov_y, const float aspect, const float near_plane,
-        const float far_plane, const float shift) noexcept {
+        const float far_plane) noexcept {
         const float scale = 1.0F / std::tan(fov_y * 0.5F);
         Mat4 out;
-        out.m = {scale / aspect, 0, 0, 0, 0, scale, 0, 0, -shift, 0, far_plane / (near_plane - far_plane), -1, 0, 0,
+        out.m = {scale / aspect, 0, 0, 0, 0, scale, 0, 0, 0, 0, far_plane / (near_plane - far_plane), -1, 0, 0,
             near_plane * far_plane / (near_plane - far_plane), 0};
         return out;
     }

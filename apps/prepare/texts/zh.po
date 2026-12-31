@@ -174,10 +174,13 @@ msgstr "无法替换文件：%s。一切保持原样。"
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Off"
 msgstr "关"
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "On"
@@ -628,12 +631,13 @@ msgstr "取消"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
-msgid "30 + 30 generated"
-msgstr "30 + 30 生成"
+msgid "Loading the example..."
+msgstr "正在加载示例..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Smoother and sharper games on your Switch"
-msgstr "让 Switch 上的游戏更流畅、更清晰"
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 生成"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is missing: open Update to install it"
@@ -654,6 +658,10 @@ msgstr "下一步：准备着色器，只需一次"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is not running: restart the console"
 msgstr "SaltyNX 没有运行：请重启主机"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "让 Switch 上的游戏更流畅、更清晰"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -796,20 +804,17 @@ msgid "Open now"
 msgstr "运行中"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "On, with upscaler"
-msgstr "开，带超分"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "Upscaler on"
-msgstr "超分已开"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "No game has Frame Generation on yet"
 msgstr "还没有游戏打开帧生成"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "No games found on this console"
 msgstr "在这台主机上没有找到游戏"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "无法读取此游戏的配置"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -836,12 +841,12 @@ msgid "Reading names and icons..."
 msgstr "正在读取名称和图标..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading the example..."
-msgstr "正在加载示例..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "This option does not change the picture"
 msgstr "此选项不会改变画面"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "正在加载..."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Upscaled"
@@ -864,10 +869,6 @@ msgid "With your settings"
 msgstr "使用你的设置"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading..."
-msgstr "正在加载..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "Default: %s"
 msgstr "默认：%s"
 
@@ -878,10 +879,6 @@ msgstr "此游戏正在运行：改动将在下次打开时生效。悬浮窗可
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "改动会自动保存，并在游戏启动时生效"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "This game's profile cannot be read"
-msgstr "无法读取此游戏的配置"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."

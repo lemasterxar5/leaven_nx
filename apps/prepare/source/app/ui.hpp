@@ -8,6 +8,7 @@
 #include "host.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -57,21 +58,26 @@ private:
     void help();
 
     // Pieces of a page.
-    void background(bool picture);
+    void background();
     void header(std::string_view title, std::string_view below);
     void hints(std::initializer_list<Hint> list, std::string_view left = {});
     float button_mark(float x, float y, std::string_view name, Colour ink, Colour paper);
-    void focus_box(Rect box, float radius);
-    void switch_mark(float right, float middle, bool on, bool focused);
+    [[nodiscard]] float fit(std::string_view text, float most, float least, float width);
+    void follow(int cursor);
+    [[nodiscard]] float share(int index) const noexcept;
+    float grow(std::size_t which, bool on);
+    void light(Rect box);
+    void row_cell(float x, float y, float size, float chosen, Cell::Tone tone, float bud);
+    void on_off(float right, float middle, bool on, float chosen);
+    void frames(Rect box, float part);
     void check_mark(float x, float y, bool good, bool pending);
     void big_button(Rect box, std::string_view text, bool focused, bool enabled);
-    void bar(Rect box, float part, Colour colour);
     void icon(int which, float x, float y, float size, Colour colour);
     void scroll_bar(Rect area, float content, float at);
     void question();
     void toast();
     void preview_pane(Rect box, const Option* option);
-    void option_row(const Option& option, Rect box, bool focused);
+    void option_row(const Option& option, Rect box, int index);
     void option_text(Rect box, const Option& option);
 
     [[nodiscard]] bool pressed(Rect box) const noexcept;
@@ -97,6 +103,11 @@ private:
     int games_cursor_{};
     bool games_on_only_{};
     float games_scroll_{};
+    float games_to_{};  // where it is going
+    std::array<float, 2> games_at_{};
+    std::uint64_t peek_id_{};  // the game whose profile peek_ is
+    Values peek_{};
+    bool peek_readable_{true};
 
     std::uint64_t game_id_{};
     Values values_{};
@@ -105,7 +116,7 @@ private:
     float save_in_{};
     int group_{};
     std::array<int, 8> group_cursor_{};
-    std::array<int, 4> zoom_{1, 0, 2, 2};
+    std::array<int, 4> zoom_{0, 0, 2, 2};
     bool frozen_{};
     int screen_choice_{-1};  // -1: the console's own; 0 handheld, 1 TV
     scene::View view_{};
@@ -118,9 +129,13 @@ private:
     int language_cursor_{};
     int help_cursor_{};
 
-    Rect focus_{};
-    float focus_jump_{};
-    bool focus_drawn_{};
+    // What is chosen, on its way from the last one.
+    float focus_at_{};
+    float focus_age_{};
+    int focus_of_{};
+    bool focus_fresh_{true};
+    std::array<float, 16> grown_{};
+    bool grown_fresh_{true};
     std::optional<Question> question_;
     std::string toast_;
     bool toast_good_{true};

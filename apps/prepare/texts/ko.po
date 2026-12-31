@@ -174,10 +174,13 @@ msgstr "파일을 바꿀 수 없습니다: %s. 모두 원래대로 두었습니�
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Off"
 msgstr "끔"
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "On"
@@ -628,12 +631,13 @@ msgstr "취소"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
-msgid "30 + 30 generated"
-msgstr "30 + 30 생성"
+msgid "Loading the example..."
+msgstr "예시를 불러오는 중..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Smoother and sharper games on your Switch"
-msgstr "Switch 게임을 더 부드럽고 선명하게"
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 생성"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is missing: open Update to install it"
@@ -654,6 +658,10 @@ msgstr "다음: 셰이더 준비, 한 번만"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is not running: restart the console"
 msgstr "SaltyNX가 실행되지 않음: 본체를 다시 시작하세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "Switch 게임을 더 부드럽고 선명하게"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -796,20 +804,17 @@ msgid "Open now"
 msgstr "실행 중"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "On, with upscaler"
-msgstr "켬, 업스케일러 포함"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "Upscaler on"
-msgstr "업스케일러 켬"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "No game has Frame Generation on yet"
 msgstr "아직 프레임 생성을 켠 게임이 없습니다"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "No games found on this console"
 msgstr "이 본체에서 게임을 찾지 못했습니다"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "이 게임의 프로필을 읽을 수 없습니다"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -836,12 +841,12 @@ msgid "Reading names and icons..."
 msgstr "이름과 아이콘을 읽는 중..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading the example..."
-msgstr "예시를 불러오는 중..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "This option does not change the picture"
 msgstr "이 설정은 그림을 바꾸지 않습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "불러오는 중..."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Upscaled"
@@ -864,10 +869,6 @@ msgid "With your settings"
 msgstr "내 설정"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading..."
-msgstr "불러오는 중..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "Default: %s"
 msgstr "기본값: %s"
 
@@ -878,10 +879,6 @@ msgstr "이 게임은 실행 중입니다. 변경은 다음에 열 때 적용됩
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "변경은 자동으로 저장되고 게임을 시작할 때 적용됩니다"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "This game's profile cannot be read"
-msgstr "이 게임의 프로필을 읽을 수 없습니다"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."

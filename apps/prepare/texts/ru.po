@@ -174,10 +174,13 @@ msgstr "Не удалось заменить файл: %s. Всё осталос
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 msgid "Off"
 msgstr "Выкл."
 
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "On"
@@ -628,12 +631,13 @@ msgstr "Отмена"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
-msgid "30 + 30 generated"
-msgstr "30 + 30 созданных"
+msgid "Loading the example..."
+msgstr "Загрузка примера..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Smoother and sharper games on your Switch"
-msgstr "Плавные и чёткие игры на вашей Switch"
+#: apps/prepare/source/app/ui.cpp
+msgid "30 + 30 generated"
+msgstr "30 + 30 созданных"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is missing: open Update to install it"
@@ -654,6 +658,10 @@ msgstr "Далее: подготовьте шейдеры, один раз"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX is not running: restart the console"
 msgstr "SaltyNX не работает: перезагрузите консоль"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Smoother and sharper games on your Switch"
+msgstr "Плавные и чёткие игры на вашей Switch"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -796,20 +804,17 @@ msgid "Open now"
 msgstr "Открыта"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "On, with upscaler"
-msgstr "Вкл. + апскейлер"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "Upscaler on"
-msgstr "Апскейлер вкл."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "No game has Frame Generation on yet"
 msgstr "Пока ни в одной игре генерация не включена"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "No games found on this console"
 msgstr "На этой консоли игры не найдены"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "This game's profile cannot be read"
+msgstr "Профиль этой игры не читается"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -836,12 +841,12 @@ msgid "Reading names and icons..."
 msgstr "Чтение названий и значков..."
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading the example..."
-msgstr "Загрузка примера..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "This option does not change the picture"
 msgstr "Эта настройка не меняет картинку"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Loading..."
+msgstr "Загрузка..."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Upscaled"
@@ -864,10 +869,6 @@ msgid "With your settings"
 msgstr "С вашими настройками"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Loading..."
-msgstr "Загрузка..."
-
-#: apps/prepare/source/app/ui.cpp
 msgid "Default: %s"
 msgstr "Обычно: %s"
 
@@ -878,10 +879,6 @@ msgstr "Эта игра открыта: изменения вступят в с�
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "Изменения сохраняются сами и действуют с запуска игры"
-
-#: apps/prepare/source/app/ui.cpp
-msgid "This game's profile cannot be read"
-msgstr "Профиль этой игры не читается"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."

@@ -444,7 +444,7 @@ Frame at(const double seconds, const float width, const float height, const View
 
     constexpr float high = 36.0F * pi / 180.0F;
     Frame frame;
-    frame.to_clip = Mat4::perspective(high, width / height, 0.8F, 320.0F, view.shift) * Mat4::look_at(eye, target);
+    frame.to_clip = Mat4::perspective(high, width / height, 0.8F, 320.0F) * Mat4::look_at(eye, target);
     for (std::size_t part = 0; part < draws; ++part) {
         Uniforms& uniforms = frame.parts[part];
         uniforms.to_clip = frame.to_clip;

@@ -27,7 +27,7 @@ namespace leaven::app {
 namespace {
 
 // shaders/ui.frag
-enum Kind : int { kind_shape, kind_glyph, kind_image, kind_pixels };
+enum Kind : int { kind_shape, kind_glyph, kind_image, kind_pixels, kind_cell };
 
 constexpr int phases = 4;  // a glyph's place inside a pixel, in quarters
 
@@ -196,7 +196,7 @@ void Canvas::use(const Texture texture) {
 }
 
 void Canvas::quad(const Rect box, const Rect uv, const Rect shape, const float radius, const float border,
-    const float soft, const float kind, const std::array<Colour, 4>& colours) {
+    const float soft, const float kind, const std::array<Colour, 4>& colours, const std::array<float, 4>& more) {
     const float middle_x = shape.x + shape.w * 0.5F;
     const float middle_y = shape.y + shape.h * 0.5F;
     const auto corner = [&](const int which) {
@@ -205,7 +205,8 @@ void Canvas::quad(const Rect box, const Rect uv, const Rect shape, const float r
         const float x = box.x + box.w * right;
         const float y = box.y + box.h * bottom;
         return UiVertex{x, y + offset_, uv.x + uv.w * right, uv.y + uv.h * bottom, x - middle_x, y - middle_y,
-            shape.w * 0.5F, shape.h * 0.5F, radius, border, soft, kind, colours[static_cast<std::size_t>(which)].alpha(alpha_)};
+            shape.w * 0.5F, shape.h * 0.5F, radius, border, soft, kind, {more[0], more[1], more[2], more[3]},
+            colours[static_cast<std::size_t>(which)].alpha(alpha_)};
     };
     const std::array<UiVertex, 4> corners{corner(0), corner(1), corner(2), corner(3)};
     for (const std::size_t index : {0U, 1U, 2U, 0U, 2U, 3U}) {
@@ -240,12 +241,53 @@ void Canvas::image(const Texture texture, const Rect box, const Rect from, const
     quad(box, from, box, radius, 0.0F, 0.0F, pixelated ? kind_pixels : kind_image, {tint, tint, tint, tint});
 }
 
+void Canvas::lens(const Texture texture, const Rect box, const Rect from, const float radius, const float shade,
+    const float bright, const bool pixelated) {
+    use(texture);
+    const auto level = static_cast<std::uint8_t>(255.0F * std::clamp(bright, 0.0F, 1.0F));
+    const Colour tint{level, level, level, 255};
+    quad(box, from, box, radius, shade, 0.0F, pixelated ? kind_pixels : kind_image, {tint, tint, tint, tint});
+}
+
+void Canvas::cell(const Cell& self, const std::initializer_list<Cell> around, const float tight, const float bright) {
+    if (self.r <= 0.5F) {
+        return;
+    }
+    use(textures::none);
+    // Its tone goes with its radius: negative when made, and from 1000 on
+    // when asleep.
+    const auto size = [](const Cell& one) {
+        return one.tone == Cell::Tone::made ? -one.r : one.tone == Cell::Tone::asleep ? one.r + 1000.0F : one.r;
+    };
+    std::array<std::array<float, 3>, 3> near{};
+    std::size_t count = 0;
+    for (const Cell& one : around) {
+        if (one.r > 0.5F && count < near.size()) {
+            near[count++] = {one.x - self.x, one.y - self.y, size(one)};
+        }
+    }
+    // Its light reaches this far (shaders/ui.frag).
+    const float reach = self.r + 34.0F * std::clamp(0.085F / tight, 0.35F, 1.0F);
+    const Rect box{self.x - reach, self.y - reach, 2.0F * reach, 2.0F * reach};
+    const auto level = static_cast<std::uint8_t>(255.0F * std::clamp(bright, 0.0F, 1.0F));
+    const Colour colour{level, level, level, 255};
+    const float middle_x = self.x;
+    const float middle_y = self.y;
+    for (const auto [right, bottom] : std::initializer_list<std::array<float, 2>>{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}) {
+        const float x = box.x + box.w * right;
+        const float y = box.y + box.h * bottom;
+        vertices_.push_back({x, y + offset_, near[0][0], near[0][1], x - middle_x, y - middle_y, near[1][0], near[1][1], size(self),
+            near[0][2], near[1][2], kind_cell, {near[2][0], near[2][1], near[2][2], tight}, colour.alpha(alpha_)});
+    }
+    draws_.back().count += 6;
+}
+
 void Canvas::triangle(const float x0, const float y0, const float x1, const float y1, const float x2, const float y2,
     const Colour colour) {
     use(textures::none);
     const std::array<std::array<float, 2>, 3> points{{{x0, y0}, {x1, y1}, {x2, y2}}};
     for (const auto& point : points) {
-        vertices_.push_back({point[0], point[1] + offset_, 0, 0, 0, 0, 1000.0F, 1000.0F, 0, 0, 0, kind_shape, colour.alpha(alpha_)});
+        vertices_.push_back({point[0], point[1] + offset_, 0, 0, 0, 0, 1000.0F, 1000.0F, 0, 0, 0, kind_shape, {}, colour.alpha(alpha_)});
     }
     draws_.back().count += 3;
 }

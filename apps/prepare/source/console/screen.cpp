@@ -32,13 +32,14 @@ constexpr std::uint32_t uniform_size = 0x100;
     return out;
 }
 
-constexpr std::array<DkVtxAttribState, 6> attributes{
+constexpr std::array<DkVtxAttribState, 7> attributes{
     attribute(offsetof(app::UiVertex, x), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
     attribute(offsetof(app::UiVertex, u), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
     attribute(offsetof(app::UiVertex, across), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
     attribute(offsetof(app::UiVertex, half_w), DkVtxAttribSize_2x32, DkVtxAttribType_Float),
     attribute(offsetof(app::UiVertex, radius), DkVtxAttribSize_4x32, DkVtxAttribType_Float),
     attribute(offsetof(app::UiVertex, colour), DkVtxAttribSize_4x8, DkVtxAttribType_Unorm),
+    attribute(offsetof(app::UiVertex, more), DkVtxAttribSize_4x32, DkVtxAttribType_Float),
 };
 
 } // namespace
