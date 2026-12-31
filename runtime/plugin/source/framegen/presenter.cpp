@@ -300,8 +300,11 @@ void note_short(const std::size_t more) noexcept {
 // the Wild): a higher bar brings none, only what is set aside before it starts.
 [[nodiscard]] const char* window_needs_aside() noexcept {
     static std::array<char, protocol::message_capacity> message{};
+    // Set aside before its start, it could end there: it gave what it had.
     std::snprintf(message.data(), message.size(),
-        "this game gives no memory once it runs: set %u MB aside for its next start",
+        game_heap::takes_startup_block()
+            ? "the game cannot spare the %u MB the generator needs"
+            : "this game gives no memory once it runs: set %u MB aside for its next start",
         static_cast<unsigned>(g_reserve_needed_mb.load(std::memory_order_relaxed)));
     return message.data();
 }
@@ -2889,7 +2892,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         const auto left = static_cast<std::uint32_t>(std::min<std::size_t>(mapped.left >> 10U, 0xFFFFFFFFU));
         static std::uint32_t least = 0xFFFFFFFFU;
         least = std::min(least, left);
-        if (game_heap::maps_while_running()) {
+        if (game_heap::maps_while_running() || game_heap::takes_startup_block()) {
             link::set(protocol::diag_mapped_kib, static_cast<std::uint32_t>(mapped.bytes >> 10U));
             link::set(protocol::diag_mapped_refused, mapped.refused);
         }
@@ -3154,6 +3157,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         return false;
     }
     settle();
+    game_heap::take_startup_block();
     g_shared_window = false;
     if (g_window_textures == profile::Presentation::window_textures_off) {
         link::set(protocol::diag_window_extend, 3);
@@ -3471,7 +3475,7 @@ enum class Fitted : std::uint8_t { ready, later, none };
                 g_fit.why == protocol::memory_over_bar ? (std::size_t{mb} + 1U) << 20U : std::size_t{0});
             std::snprintf(message.data(), message.size(),
                 g_fit.why == protocol::memory_over_bar ? "the memory bar is too low: %u MB at least"
-                    : g_fit.why == protocol::memory_not_asked
+                    : g_fit.why == protocol::memory_not_asked && !game_heap::takes_startup_block()
                     ? "this game gives no memory once it runs: set %u MB aside for its next start"
                     : "the game cannot spare the %u MB the generator needs",
                 static_cast<unsigned>((least + (1U << 20U) - 1U) >> 20U));

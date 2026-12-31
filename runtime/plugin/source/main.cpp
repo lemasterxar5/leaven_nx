@@ -8,6 +8,7 @@
 #include "imports.hpp"
 #include "limiter.hpp"
 #include "runtime_log.hpp"
+#include "startup_heap.hpp"
 #include "preload.hpp"
 #include "link.hpp"
 #include "nv_channel.hpp"
@@ -295,7 +296,7 @@ int main() {
     }
     // The overlay offers to take memory from the running game (reserve_when =
     // running) unless it is told that this one has none to map then.
-    if (!lsfg::plugin::game_heap::can_map_while_running()) {
+    if (!lsfg::plugin::game_heap::can_map_while_running() && !lsfg::plugin::startup_heap::possible()) {
         lsfg::plugin::link::set(lsfg::protocol::diag_mapped_refused, lsfg::protocol::mapped_unavailable);
     }
     if (generating) {
@@ -322,10 +323,14 @@ int main() {
         // before instead when it cannot: it would end in its start again.
         const bool running = reserving && g_profile.presentation.reserve_running;
         if (running) {
+            if (g_profile.presentation.ask_game) {
+                lsfg::plugin::game_heap::ask_game();
+            }
             const bool can = lsfg::plugin::game_heap::map_while_running(amount);
-            SaltySDCore_printf(can ? "leaven_nx: up to %u MB mapped once the game runs, none set aside before\n"
-                                   : "leaven_nx: this game maps no memory while it runs, "
-                                     "the %u MB are not taken\n",
+            SaltySDCore_printf(!can ? "leaven_nx: this game maps no memory while it runs, the %u MB are not taken\n"
+                    : lsfg::plugin::game_heap::maps_while_running()
+                    ? "leaven_nx: up to %u MB mapped once the game runs, none set aside before\n"
+                    : "leaven_nx: up to %u MB of the heap the game sets up, what it leaves of it\n",
                 static_cast<unsigned>(amount >> 20U));
         }
         const std::size_t asked = running ? 0U : amount;

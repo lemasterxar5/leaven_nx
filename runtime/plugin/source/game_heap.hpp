@@ -73,11 +73,18 @@ void ask_game() noexcept;
 // has left to map, which a game that declares system resource maps itself as
 // it plays (nn::os's virtual address memory): Tears of the Kingdom gives its
 // heap all but 1080 MiB as it starts, and ended there with 22 MB set aside.
-// False when it cannot be in this game: nothing is taken then.
+// In a game that maps none while it runs, a block of its heap instead, as it
+// sets that up (startup_heap.hpp). False when neither can be: nothing is
+// taken then. After ask_game().
 [[nodiscard]] bool map_while_running(std::size_t most) noexcept;
-// Whether it can be: the game's SDK has such regions, and the game declares
-// system resource. From main, whatever the profile says.
+// That block into the pool: as the game makes its window, when it has its own
+// heaps already.
+void take_startup_block() noexcept;
+// Whether pages can be mapped then: the game's SDK has such regions, and the
+// game declares system resource. From main, whatever the profile says.
 [[nodiscard]] bool can_map_while_running() noexcept;
+// The memory comes out of the game's heap as it sets it up.
+[[nodiscard]] bool takes_startup_block() noexcept;
 [[nodiscard]] bool maps_while_running() noexcept;
 
 struct Mapped {

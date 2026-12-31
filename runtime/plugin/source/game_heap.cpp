@@ -27,6 +27,8 @@
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/protocol.hpp>
 
+#include "startup_heap.hpp"
+
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
 #include <switch.h>
@@ -79,6 +81,9 @@ FreeRegion g_free_region{};
 std::size_t g_mapped_most{};
 std::size_t g_mapped_bytes{};
 std::uint32_t g_mapped_refused{};
+// The memory comes out of the game's heap as it sets it up (startup_heap).
+bool g_startup{};
+std::size_t g_startup_want{};
 
 // Pokemon Sword's aligned_alloc, its own in main.nss, asserts when it cannot
 // give what is asked (OnAssertionFailure from aligned_alloc+0x38, under
@@ -176,7 +181,8 @@ std::array<GameChunk, max_chunks> g_from_game{};
 std::size_t g_from_game_count{};
 
 [[nodiscard]] std::size_t kept_for_game() noexcept {
-    return g_limit != 0 ? bar_margin : game_margin;
+    // An allocator that serves a game with a heap of a fixed size is small.
+    return g_limit != 0 && !g_startup ? bar_margin : game_margin;
 }
 
 struct Lock {
@@ -661,15 +667,38 @@ bool can_map_while_running() noexcept {
 bool map_while_running(const std::size_t most) noexcept {
     // As with memory set aside (donate): an allocator of the game's own is
     // not asked for more, though nothing can be mapped.
-    g_aligned_aborts = g_aligned_aborts || g_aligned_own;
+    g_aligned_aborts = g_aligned_aborts || (g_aligned_own && !g_ask_game);
     if (!can_map_while_running()) {
-        return false;
+        g_startup = startup_heap::arm(most);
+        g_startup_want = most;
+        return g_startup;
     }
     g_allocate_region
         = reinterpret_cast<AllocateRegion>(symbols::function("_ZN2nn2os21AllocateAddressRegionEPmm"));
     g_free_region = reinterpret_cast<FreeRegion>(symbols::function("_ZN2nn2os17FreeAddressRegionEm"));
     g_mapped_most = most;
     return true;
+}
+
+void take_startup_block() noexcept {
+    if (!g_startup) {
+        return;
+    }
+    std::size_t size = 0;
+    void* const memory = startup_heap::take(size);
+    if (memory != nullptr) {
+        donate(memory, size, false);
+        const Lock lock;
+        g_mapped_bytes += size;
+    }
+    // Less than the profile's amount: the game's own heaps took the rest.
+    if (size < g_startup_want) {
+        g_mapped_refused = protocol::mapped_game_keeps;
+    }
+}
+
+bool takes_startup_block() noexcept {
+    return g_startup;
 }
 
 bool maps_while_running() noexcept {

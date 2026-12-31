@@ -132,6 +132,7 @@ add_executable(
     source/imports.cpp
     source/limiter.cpp
     source/sd_card.cpp
+    source/startup_heap.cpp
     source/runtime_log.cpp
     source/sync.cpp
     source/symbols.cpp
