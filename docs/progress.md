@@ -393,3 +393,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Solo hace algo si el juego dibuja en una parte de su ventana. Si no, el panel dice «Nothing to upscale». Cuando no puede: «(no memory)», «(restart the game)» o «(not in this game)», junto al modo.
   - Textos nuevos en los diez idiomas, en el overlay y en la app. El plugin ocupa 1.030.056 bytes cargado, de 1.048.576.
   - Visto de paso en el simulador y sin tocar: con Frame Generation y ventana de texturas propias, cuando el juego cambia de recorte, el cuadro anterior se ve un refresco con el recorte nuevo. Ya pasaba antes.
+  - Plugin, overlay y app instalados en la consola por FTP a las 21:36, leídos de vuelta e iguales. Falta verlo en un juego.
