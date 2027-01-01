@@ -116,8 +116,8 @@ void test_groups() {
 
 void test_params() {
     const aa::Places at{0, 0, 0, 16384, 77, true};
-    const aa::Params rgb = aa::params(1920, 1080, at, false);
-    const aa::Params bgr = aa::params(1920, 1080, at, true);
+    const aa::Params rgb = aa::params(1920, 1080, at, false, 1920, 1080);
+    const aa::Params bgr = aa::params(1920, 1080, at, true, 1920, 1080);
     require(rgb.size[0] == 1920 && rgb.size[1] == 1080 && rgb.across == 61 && rgb.room == 16384 && rgb.more == 77, "sizes");
     require(rgb.luma[0] == bgr.luma[2] && rgb.luma[2] == bgr.luma[0] && rgb.luma[1] == bgr.luma[1], "red and blue change places");
     require(rgb.luma[1] > rgb.luma[0] && rgb.luma[0] > rgb.luma[2], "green weighs the most, blue the least");

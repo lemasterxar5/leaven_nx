@@ -42,6 +42,9 @@ struct TextureRecord {
     std::uint64_t memory_pool{};
     std::uint64_t pool_address{};
     std::uint64_t pool_cpu_address{};
+    // The memory the pool was made over, whatever the CPU may do with it: 0
+    // when its making was not seen.
+    std::uint64_t pool_memory{};
     std::uint64_t texture_address{};
     std::uint64_t storage_offset{};
     std::uint64_t storage_size{};

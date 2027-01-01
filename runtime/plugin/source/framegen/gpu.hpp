@@ -150,13 +150,21 @@ public:
     }
 
     // FXAA or SMAA 1x of a finished picture, in place: an RGBA8 image that
-    // takes shader stores, of width x height and no more (bgr: its channels
-    // are in B, G, R order). first and second: memory nothing needs until
-    // the barrier after it, for its marks and list. Everything after waits
-    // for a full barrier with the image cache invalidated, the caller's.
-    // False, nothing recorded, when they do not fit there.
+    // takes shader stores, of height rows and no more (bgr: its channels are
+    // in B, G, R order), the picture the first width columns of its across
+    // ones, and past them, if there are more, what go_on() leaves there.
+    // first and second: memory nothing needs until the barrier after it, for
+    // its marks and list. Everything after waits for a full barrier with the
+    // image cache invalidated, the caller's. False, nothing recorded, when
+    // they do not fit there.
     [[nodiscard]] bool antialias(DkCmdBuf commands, Antialias& filter, const DkImage& picture, std::uint32_t width,
-        std::uint32_t height, bool bgr, aa::Scratch first = {}, aa::Scratch second = {}) noexcept;
+        std::uint32_t height, std::uint32_t across, bool bgr, aa::Scratch first = {},
+        aa::Scratch second = {}) noexcept;
+    // An image's column before edge over the columns from edge on, which a
+    // pass reading past a picture that ends there finds as it would the edge
+    // of a texture. The caller's barrier after it.
+    static void go_on(DkCmdBuf commands, const DkImage& image, std::uint32_t edge, std::uint32_t columns,
+        std::uint32_t rows) noexcept;
 
     // A GPU timestamp into report slot index (renut_lsfg_profile).
     void timestamp(DkCmdBuf commands, std::uint32_t index) noexcept;

@@ -375,3 +375,11 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - En el simulador, los mismos fps y el mismo retraso que con las texturas de antes. En el paso de 10 MB pierden fps los juegos que esperan a su textura con la CPU (de 60 a 50-52). Apagarlo a mitad de partida no baja los fps.
   - Comprobado: 16 pruebas en PC, 132 partidas al azar (24 con la opción apagada: las mismas llamadas a NVN que antes), 140 más comparando el generador con la versión anterior (2 de 70 sin memoria en las dos) y el código real de la ventana con funciones de NVN fingidas.
   - Instalado por FTP a las 17:31 (plugin 928.504 bytes; overlay y app no cambian), leído de vuelta e igual. **Falta verlo y medirlo en la consola.**
+- 2026-12-31: el antialiasing ya no copia el cuadro. El usuario: «fxaa y smaa dicen (no memory) no quiero tener que estar haciendo otro recorrido juego por juego». Detalle en `docs/optimizaciones-gpu.md`.
+  - Suaviza dentro de la textura en la que dibuja el juego, con Frame Generation o sin él: a 1080 líneas pide 1,6 MB en SMAA y 3,6 en FXAA (antes, de 10 a 26 sin Frame Generation). Sin nada que ajustar por juego. La ventana sigue siendo la del juego.
+  - NVN no dice cómo ordena sus texturas: antes de tocar una se compara un trozo leído por NVN y por deko3d. Si no cuadra o no se puede mapear, se usa la copia de antes.
+  - Una primera versión suavizaba en la ventana con texturas propias; en el simulador bajaba a 46 y 38 fps donde la anterior daba 60. Descartada.
+  - Simulador: con tres texturas, 60 fps como sin plugin. Con dos, pierden fps los juegos al límite de la GPU (de 57,6 a 50,6 en el peor caso).
+  - Comprobado: 16 pruebas en PC, unas 190 partidas al azar (con la opción apagada, las mismas llamadas a NVN) y la imagen de un recorte en una textura más ancha. Carga en 1.017.768 bytes de los 1.048.576 que admite SaltyNX.
+  - No entra: con el escalador, en ventanas de texturas propias del plugin y en juegos cuya memoria no se puede mapear sigue haciendo falta la copia. Encendido a mitad de partida con texturas comprimidas, hay que reiniciar el juego.
+  - Instalado por FTP a las 18:52 (plugin 950.368 bytes, overlay 942.136, app 4.521.062), leído de vuelta e igual. **Falta verlo y medirlo en la consola.** No está en la 0.1.3 publicada.

@@ -50,8 +50,12 @@ void seed_start(bool generating, bool smoothing) noexcept;
 
 // From nvnWindowBuilderSetTextures: when generation needs more textures than
 // the game gave, the window's own (virtual_window.hpp).
+// records: what is known of each texture of the game's.
 [[nodiscard]] bool extend_window(const nvn::WindowBuilder* builder, nvn::Texture* const* game, std::uint32_t game_count,
-    const instrument::TextureRecord& layout, nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
+    const instrument::TextureRecord* records, nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
+// Whether the game's textures for its window are to be made without
+// compression: the antialiasing is on and works in them (WindowImages).
+[[nodiscard]] bool plain_textures() noexcept;
 
 // Called once the game's device and functions are known.
 void configure(const NvnProcs& procs, const NvnChain& chain) noexcept;
@@ -111,7 +115,13 @@ void note_acquire_hook(std::uint64_t ns) noexcept;
 // With a virtual window while frames run, the game's acquire is answered
 // here (acquire_for_game, its own texture, its sync signalled) and the
 // window's textures are the runtime's.
+// Or the antialiasing by itself still has the last frame, in the game's own
+// window: the game gets the index of its next texture ahead of the window,
+// or -1 from acquire_for_game, and the window answers.
 [[nodiscard]] bool owns_acquire(const nvn::Window* window) noexcept;
+// The texture the window gave for the one the game presents: another only if
+// it did not give them in turn. -1: none.
+[[nodiscard]] int held_instead(const nvn::Window* window, int texture) noexcept;
 [[nodiscard]] int acquire_for_game(nvn::Sync* sync) noexcept;
 // From nvnSyncWait: a wait on the sync acquire_for_game gave the game, from
 // then to its present, waits for its texture's last copy instead and gives
@@ -129,6 +139,10 @@ void before_draw() noexcept;
 // Waits for everything in flight, then puts the interval, crop, limiter and
 // refresh back (swapchain rebuild, HOME, dock change, exit).
 void drain() noexcept;
+// A window goes, or is about to be made again (null: whichever there is): the
+// plugin keeps nothing of its textures' memory (WindowImages). What was in
+// flight for it is not shown.
+void let_go_of_window(const nvn::Window* window) noexcept;
 
 // Whether the console is docked now.
 [[nodiscard]] bool docked() noexcept;

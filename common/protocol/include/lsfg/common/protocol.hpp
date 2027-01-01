@@ -639,6 +639,7 @@ inline constexpr std::uint32_t layout_held = 1U << 26U;
 inline constexpr std::uint32_t layout_early = 1U << 27U;
 inline constexpr std::uint32_t layout_sends_first = 1U << 28U;
 inline constexpr std::uint32_t layout_started_apart = 1U << 29U;
+inline constexpr std::uint32_t layout_in_place = 1U << 30U;  // smoothed in the game's own texture, no copy of the frame
 
 struct Second {
     std::uint32_t reals{};       // the game's presents

@@ -324,6 +324,15 @@ void Gpu::blit(const DkCmdBuf commands, const DkImage& src, const Rect from, con
         same ? 0U : static_cast<std::uint32_t>(DkBlitFlag_FilterLinear), 0);
 }
 
+void Gpu::go_on(const DkCmdBuf commands, const DkImage& image, const std::uint32_t edge, const std::uint32_t columns,
+    const std::uint32_t rows) noexcept {
+    DkImageView view;
+    dkImageViewDefaults(&view, &image);
+    const DkImageRect from{edge - 1U, 0, 0, 1, rows, 1};
+    const DkImageRect to{edge, 0, 0, columns, rows, 1};
+    dkCmdBufBlitImage(commands, &view, &from, &view, &to, 0U, 0);
+}
+
 void Gpu::copy(const DkCmdBuf commands, const DkImage& src, const DkImage& dst, const std::uint32_t width,
     const std::uint32_t height) noexcept {
     DkImageView source;

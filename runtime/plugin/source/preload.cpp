@@ -31,17 +31,21 @@ namespace {
 
 constexpr std::size_t max_files = 640;
 constexpr std::size_t max_path = 160;
+constexpr std::size_t max_name = 96;
 constexpr std::size_t max_dirs = 48;
 
+// By its directory's place in g_dirs: the whole path of each took 100 KiB of
+// the 1 MiB a plugin may load as.
 struct File {
-    char path[max_path];  // without the "sdmc:" prefix
+    char name[max_name];
+    std::uint32_t directory;
     std::uint32_t offset;
     std::uint32_t size;
 };
 
 File g_files[max_files];
 std::size_t g_file_count = 0;
-char g_dirs[max_dirs][max_path];
+char g_dirs[max_dirs][max_path];  // without the "sdmc:" prefix
 std::size_t g_dir_count = 0;
 
 std::uint8_t* g_data = nullptr;
@@ -65,7 +69,9 @@ bool read_file(const char* const directory, const char* const name) noexcept {
     }
     File& file = g_files[g_file_count];
     char full[max_path];
-    if (std::snprintf(full, sizeof(full), "%s/%s", directory, name) >= static_cast<int>(sizeof(full))) {
+    const std::size_t length = std::strlen(name);
+    if (length >= max_name
+        || std::snprintf(full, sizeof(full), "%s/%s", directory, name) >= static_cast<int>(sizeof(full))) {
         return false;
     }
     FILE* const handle = SaltySDCore_fopen(full, "rb");
@@ -86,8 +92,8 @@ bool read_file(const char* const directory, const char* const name) noexcept {
         size += got;
     }
     SaltySDCore_fclose(handle);
-    const char* const stripped = strip(full);
-    std::memcpy(file.path, stripped, std::strlen(stripped) + 1);
+    std::memcpy(file.name, name, length + 1);
+    file.directory = static_cast<std::uint32_t>(g_dir_count);  // read_directory's next
     file.offset = static_cast<std::uint32_t>(g_used);
     file.size = static_cast<std::uint32_t>(size);
     // The caches share most modules (one network at every flow and in both
@@ -177,9 +183,17 @@ void read_root(const char* const root) noexcept {
 
 [[nodiscard]] const File* find(const char* const path) noexcept {
     const char* const wanted = strip(path);
+    const char* const slash = std::strrchr(wanted, '/');
+    if (slash == nullptr) {
+        return nullptr;
+    }
+    const auto length = static_cast<std::size_t>(slash - wanted);
     for (std::size_t index = 0; index < g_file_count; ++index) {
-        if (std::strcmp(g_files[index].path, wanted) == 0) {
-            return &g_files[index];
+        const File& file = g_files[index];
+        const char* const directory = g_dirs[file.directory];
+        if (std::strcmp(file.name, slash + 1) == 0 && std::strncmp(directory, wanted, length) == 0
+            && directory[length] == '\0') {
+            return &file;
         }
     }
     return nullptr;

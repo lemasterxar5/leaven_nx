@@ -424,7 +424,7 @@ void Preview::start_job() {
         gpu_.blit(commands, now.other.image(), whole(width_, height_), now.made.image(), whole(width_, height_));
         dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
         gpu_.timestamp(commands, job_ * 2U);
-        static_cast<void>(gpu_.antialias(commands, *smoother_, now.made.image(), width_, height_, false));
+        static_cast<void>(gpu_.antialias(commands, *smoother_, now.made.image(), width_, height_, width_, false));
         dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
         gpu_.timestamp(commands, job_ * 2U + 1U);
         gpu_.submit(false);

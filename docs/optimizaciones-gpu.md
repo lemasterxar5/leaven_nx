@@ -1114,42 +1114,57 @@ primero de **Image**, con su ejemplo. En el perfil, `antialiasing = off | fxaa |
 - Con él encendido no se usa «Smooth edges»: ya los ha suavizado.
 - No necesita Frame Generation: funciona con él apagado (ver «Sin Frame Generation»). El escalador sí lo necesita.
 
+## Dónde trabaja: en la textura del propio juego
+
+Hasta el 2026-12-31 a las 18:52 hacía falta una copia entera del cuadro (8,3 MB a 1080 líneas), y sin ella salía
+«(no memory)». Ahora se suaviza dentro de la textura en la que el juego ha dibujado (`WindowImages`, `layout_in_place`), con
+Frame Generation o sin él. Sin él, lo que pide, además de las partes fijas de siempre (la cola de la GPU y su código):
+
+| Alto del juego | SMAA | FXAA |
+|---|---|---|
+| 1080 | 1,6 MB | 3,6 MB |
+| 900 | 1,3 MB | 2,6 MB |
+| 720 | 1,0 MB | 1,8 MB |
+
+- **Cómo la encuentra:** el gancho de `nvnMemoryPoolInitialize` anota dónde está la memoria de cada bloque de 1 MB o más, y
+  deko3d la mapea por segunda vez, como ya se hacía con la del puente. Si no se puede mapear, no se intenta nada más con ella.
+- **Cómo sabe que la lee bien:** NVN no dice cómo ordena una textura. Antes de tocarla, NVN y deko3d copian el mismo trozo de
+  128x64 píxeles y se comparan. Hasta que coinciden, el cuadro sale sin suavizar; suele ser cosa de unos pocos. Si no
+  coinciden con ninguna altura de bloque, se vuelve a la copia.
+- **Texturas comprimidas:** con el antialiasing encendido al arrancar, las de la ventana se crean sin compresión. Si se
+  enciende a mitad de partida en un juego que las tenía comprimidas, el overlay pide reiniciar.
+- **Recortes:** si el juego dibuja en una parte de su textura, la última columna se repite 8 veces a la derecha, que es más de
+  lo que lee ningún filtro.
+- **Con la copia, como antes:** con el escalador, en las ventanas de texturas propias del plugin y en los juegos cuya memoria
+  no se puede mapear.
+
 ## Sin Frame Generation
 
 Basta con que el perfil tenga uno de los dos encendido para que el plugin trabaje. Solo con el antialiasing no se leen los
 shaders de LSFG ni se crea nada del generador.
 
-- **Siempre hace falta**, a 1080 líneas: la captura (8,3 MB) y las marcas (1,3 MB en SMAA, 3,3 en FXAA).
-- **Ventana de dos texturas** (`extend_to_smooth`), para que el juego dibuje el siguiente cuadro mientras se suaviza el
-  anterior, que espera en la captura. Se prueba por orden, según la memoria que haya:
+- **La ventana es la del juego**, sin texturas nuevas. Solo si no se puede trabajar en ellas se hace una de dos
+  (`Kind::pair` o `Kind::single`) con la copia: de 10 a 26 MB.
+- **El juego no espera al suavizado** (`Ahead` en `presenter.cpp`). Al pedir su siguiente textura con el cuadro anterior aún
+  en marcha, se le dice cuál toca, que la ventana las da por turno. La de verdad se coge cuando ese cuadro ya ha salido, como
+  tarde con las siguientes órdenes del juego, así que nunca se tienen dos a la vez. Si la ventana diera otra, se pierde ese
+  cuadro y no se vuelve a adelantar ninguna.
+- **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Si arrancó
+  con los dos apagados, hay que reiniciarlo (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el juego
+  arrancó sin Frame Generation, también desde el próximo inicio.
 
-  | | El juego dibuja en | Texturas nuevas con 3 del juego | con 2 | Total con SMAA |
-  |---|---|---|---|---|
-  | `Kind::pair` | sus dos primeras | 1 | 2 | 18 / 26 MB |
-  | `Kind::single` | la primera | 0 | 1 | 10 / 18 MB |
-  | la del juego | las suyas | 0 | 0 | 10 MB |
+Simulador del PC (no es la consola), pantalla a 60 Hz y 1,8 ms de SMAA; fps y retraso hasta la pantalla:
 
-  Con `single`, un juego que espera a su textura con la CPU espera a que se dibuje su último cuadro. En la ventana del juego
-  esperan todos.
-- **Retraso** (`start_smoothed_frame`): el juego sigue cuando la pantalla suelta la última textura cogida, así que no se
-  encolan más cuadros que en una ventana normal.
-- **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Apagado, en
-  una ventana de dos, los cuadros siguen pasando por la captura sin suavizarse (`to_carry`): copiados directamente, la GPU
-  esperaba a la pantalla en cada uno y se caía a 47 fps, o a 30. Si arrancó con los dos apagados, hay que reiniciarlo
-  (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el juego arrancó sin Frame Generation, también
-  desde el próximo inicio.
-
-Simulador del PC (no es la consola), pantalla a 60 Hz y 1,8 ms de SMAA, con un juego de tres texturas; fps y retraso:
-
-| GPU / CPU, y cómo espera | Sin plugin | `pair` | `single` | Ventana del juego |
+| GPU / CPU, y cómo espera el juego | 3 texturas, sin plugin | 3, con SMAA | 2 texturas, sin plugin | 2, con SMAA |
 |---|---|---|---|---|
-| 8 / 5 ms, con la GPU | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 45 ms | 60,0 · 34 ms |
-| 10 / 12 ms, con la GPU | 60,0 · 38 ms | 60,0 · 37 ms | 60,0 · 37 ms | 47,5 · 17 ms |
-| 14 / 6 ms, con la GPU | 60,0 · 44 ms | 58,6 · 45 ms | 58,6 · 45 ms | 49,9 · 23 ms |
-| 10 / 12 ms, con la CPU | 60,0 · 21 ms | 60,0 · 37 ms | 51,6 · 34 ms | 47,5 · 17 ms |
-| 14 / 6 ms, con la CPU | 60,0 · 27 ms | 58,6 · 45 ms | 49,9 · 42 ms | 49,9 · 23 ms |
+| 12 / 8 ms, con la GPU | 60,0 · 42 ms | 60,0 · 32 ms | 60,0 · 13 ms | 60,0 · 15 ms |
+| 14 / 4 ms, con la GPU | 60,0 · 46 ms | 60,0 · 31 ms | 60,0 · 15 ms | 57,0 · 17 ms |
+| 9 / 12 ms, con la GPU | 60,0 · 38 ms | 60,0 · 33 ms | 55,4 · 11 ms | 60,0 · 16 ms |
+| 12 / 8 ms, con la CPU | 60,0 · 25 ms | 60,0 · 32 ms | 57,4 · 9 ms | 56,0 · 15 ms |
+| 14 / 4 ms, con la CPU | 60,0 · 29 ms | 60,0 · 31 ms | 57,6 · 13 ms | 50,6 · 21 ms |
+| 9 / 12 ms, con la CPU | 60,0 · 21 ms | 60,0 · 33 ms | 31,9 · 19 ms | 44,5 · 22 ms |
 
-A 30 fps el retraso sube 8-10 ms (73-75 a 83-84), y 33 en los que esperan con la CPU.
+Pierden fps los juegos de dos texturas que van al límite de la GPU.
 
 ## Por qué gasta poco
 
@@ -1161,7 +1176,7 @@ A 30 fps el retraso sube 8-10 ms (73-75 a 83-84), y 33 en los que esperan con la
   marcas y la lista van en memoria que el cuadro aún no usa (la salida del hueco, o la imagen escalada y la entrada del
   generador): se añaden 88 KB. Solo si no caben ahí se pide un bloque propio (1,3 MB en SMAA y 3,3 en FXAA a 1080 líneas).
 - Sin memoria para él se queda fuera y el overlay lo dice; nunca baja la altura del generador ni lo deja sin generar.
-- En una ventana compartida hace falta la copia del cuadro que ahí se ahorraba (8,3 MB a 1080 líneas).
+- La copia del cuadro (8,3 MB a 1080 líneas) solo se hace donde no se puede trabajar en la textura del juego.
 
 ## Medido en PC (Quadro M3000M, Maxwell como la consola; media de siete imágenes)
 
@@ -1191,3 +1206,10 @@ cabe se escribe en el momento.
 - El presentador entero en el simulador: con la opción apagada, 120 partidas al azar con las mismas llamadas a NVN que el
   plugin anterior. Encendida o cambiando en marcha, 360 más: va una sola vez por cuadro, antes que lo demás y con sitio.
   Nueve fallaron, y las nueve fallan igual con la opción apagada.
+- En la textura del juego: un recorte dentro de una más ancha, contra la misma imagen a su tamaño, siete imágenes en seis
+  tamaños en la GPU del PC. SMAA, nunca más de 1/255. FXAA, ni un píxel con anchos potencia de dos; con los demás, cerca de
+  un 1 % de los suavizados, por el redondeo de 1/ancho en los empates. Nada escrito fuera.
+- El presentador nuevo en el simulador, unas 190 partidas al azar: ventanas de dos y tres texturas, dos colas, otro hilo, la
+  GPU colgada, memoria que no se puede mapear y texturas comprimidas. Con la opción apagada, las mismas llamadas a NVN que
+  antes. Quedan los avisos de recorte que el plugin anterior da en las mismas partidas, alguno tras colgarse la GPU, y el
+  cuadro que se pierde si la ventana no da las texturas por turno.

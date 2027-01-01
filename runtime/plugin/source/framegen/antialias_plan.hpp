@@ -122,15 +122,20 @@ inline constexpr std::size_t alignment = 256;
         + std::size_t{list_pixels(kind, width, height)} * entry_bytes(kind);
 }
 
-// bgr: the picture's channels are in B, G, R order.
-[[nodiscard]] constexpr Params params(
-    const std::uint32_t width, const std::uint32_t height, const Places& at, const bool bgr) noexcept {
+// A picture is read this far past its right edge: in a wider texture its last
+// column goes on there, as it does past the edge of a texture of its own.
+inline constexpr std::uint32_t margin = 8;
+
+// bgr: the picture's channels are in B, G, R order. across, down: the size of
+// the texture it is in, from its first pixel on.
+[[nodiscard]] constexpr Params params(const std::uint32_t width, const std::uint32_t height, const Places& at,
+    const bool bgr, const std::uint32_t across, const std::uint32_t down) noexcept {
     // A brightness of 65535 in all, SMAA's shares of each channel.
     constexpr float red = 65535.0F * 0.2126F;
     constexpr float green = 65535.0F * 0.7152F;
     constexpr float blue = 65535.0F * 0.0722F;
     return Params{{static_cast<std::int32_t>(width), static_cast<std::int32_t>(height)},
-        {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)}, tiles(width) + 1U, at.room, at.more_room,
+        {1.0F / static_cast<float>(across), 1.0F / static_cast<float>(down)}, tiles(width) + 1U, at.room, at.more_room,
         0U, {bgr ? blue : red, green, bgr ? red : blue, 0.0F}};
 }
 

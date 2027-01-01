@@ -86,7 +86,8 @@ DkGpuAddr Antialias::parameters(const aa::Params& params) noexcept {
 }
 
 bool Gpu::antialias(const DkCmdBuf commands, Antialias& filter, const DkImage& picture, const std::uint32_t width,
-    const std::uint32_t height, const bool bgr, const aa::Scratch first, const aa::Scratch second) noexcept {
+    const std::uint32_t height, const std::uint32_t across, const bool bgr, const aa::Scratch first,
+    const aa::Scratch second) noexcept {
     const aa::Kind kind = filter.kind();
     const aa::Places at = filter.places(width, height, first, second);
     if (!at.fits || width == 0 || height == 0) {
@@ -108,7 +109,7 @@ bool Gpu::antialias(const DkCmdBuf commands, Antialias& filter, const DkImage& p
     bind_tables(commands);
 
     dkCmdBufBindUniformBuffer(
-        commands, DkStage_Compute, 0, filter.parameters(aa::params(width, height, at, bgr)), Antialias::region);
+        commands, DkStage_Compute, 0, filter.parameters(aa::params(width, height, at, bgr, across, height)), Antialias::region);
     const std::array<DkResHandle, 2> textures{dkMakeTextureHandle(read, 0), dkMakeTextureHandle(area, 0)};
     const DkResHandle image = dkMakeImageHandle(written);
     dkCmdBufBindTextures(commands, DkStage_Compute, 0, textures.data(), textures.size());

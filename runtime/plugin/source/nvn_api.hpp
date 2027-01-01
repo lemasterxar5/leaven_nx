@@ -33,6 +33,9 @@ using MemoryPoolGetBufferAddress = std::uint64_t (*)(const MemoryPool* pool);
 using MemoryPoolMap = void* (*)(const MemoryPool* pool);
 using MemoryPoolGetSize = std::size_t (*)(const MemoryPool* pool);
 using MemoryPoolGetFlags = int (*)(const MemoryPool* pool);
+using TextureBuilderSetFlags = void (*)(TextureBuilder*, int);
+using MemoryPoolInitialize = int (*)(MemoryPool* pool, const void* builder);
+using MemoryPoolBuilderGetMemory = void* (*)(const void* builder);
 
 using WindowBuilderSetTextures
     = void (*)(WindowBuilder* builder, int count, Texture* const* textures);

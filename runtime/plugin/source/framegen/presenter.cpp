@@ -14,6 +14,7 @@
 #include "frame_gen.hpp"
 #include "gpu.hpp"
 #include "virtual_window.hpp"
+#include "window_images.hpp"
 
 #include <lsfg/common/image_graph.hpp>
 #include <lsfg/common/policy.hpp>
@@ -89,8 +90,12 @@ struct Build {
     bool agree{};
     // Waits between waves from the compute engine (opt_compute_wait).
     bool compute_wait{};
-    // FXAA or SMAA of the capture before anything else (Antialias).
+    // FXAA or SMAA of the real frame before anything else (Antialias).
     protocol::Antialiasing antialiasing{protocol::Antialiasing::off};
+    // For it, the textures the game draws into can be worked on where they
+    // are (WindowImages): no capture is made when that is all it was for
+    // (in_place).
+    bool mapped{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -172,6 +177,12 @@ struct Frame {
     bool check{};  // renut_lsfg_check on this frame
     bool generated_only{};  // DebugView::generated_only: the real frame's slot shows the generated one
     bool antialias{};       // the build has the antialiasing: over the capture, once (generate_frame)
+    bool in_place{};        // or over the texture the game drew it in
+    // Not known yet how that texture is laid out: a strip of it, read both
+    // ways, will say (WindowImages::note), and this frame goes as it is.
+    bool strip{};
+    std::uint32_t strip_x{};
+    std::uint32_t strip_y{};
     CropRect crop{};  // the game's crop at this present: the part of the texture shown
 };
 
@@ -203,6 +214,14 @@ OeQuery g_focus_state{};
 std::atomic<bool> g_smoothed{false};
 std::atomic<bool> g_antialias_short{false};
 std::uint32_t g_antialias_left_out{};
+// What is known of the textures the game gave its window, above all where
+// their memory is. WindowImages takes those the game draws into, as far as
+// that says; or the GPU said otherwise (a build, or a frame's strip).
+std::array<instrument::TextureRecord, virtual_window::max_game_textures> g_game_records{};
+bool g_drawn_maps{};
+std::atomic<bool> g_drawn_unmapped{false};
+std::uint32_t g_extend_word{};  // diag_window_extend
+std::uint32_t g_strips{};       // frames with a strip, for the place of the next
 
 Mutex g_queue_lock{};
 Mutex g_state_lock{};
@@ -391,6 +410,10 @@ std::unique_ptr<FrameGen> g_gen;
 std::unique_ptr<OwnImage> g_upscaled;
 // Only with "Antialiasing" on, and null then too when it could not be made.
 std::unique_ptr<Antialias> g_antialias;
+// Only while the antialiasing works in the game's textures, and gone before
+// the game has their memory back (let_go_of_window).
+std::unique_ptr<WindowImages> g_window_images;
+std::uint64_t g_window_images_generation{};
 Build g_built{};
 bool g_build_ok{};
 std::atomic<bool> g_build_failed_once{false};
@@ -666,9 +689,22 @@ bool g_scaled_refused{};
 // set aside in all: neither fitted with the other).
 [[nodiscard]] bool from_drawn(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
-    // The antialiasing works on the capture.
-    return g_shared_window && !wanted.upscale && wanted.antialiasing == protocol::Antialiasing::off
+    // The antialiasing works in that texture too, if the GPU can; else on the
+    // capture, as it does with an upscaler or a window of the runtime's own.
+    const bool smooths = wanted.antialiasing != protocol::Antialiasing::off;
+    if (smooths && !wanted.generate && !wanted.upscale) {
+        return wanted.mapped;
+    }
+    return g_shared_window && !wanted.upscale && (!smooths || wanted.mapped)
         && scaled_extent(wanted, window_width, window_height, window_format).width != 0;
+}
+
+// Whether the real frame is smoothed in the texture the game drew it in
+// (NvnBridge::in_place).
+[[nodiscard]] bool in_place(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
+    const std::uint32_t window_format) noexcept {
+    return wanted.antialiasing != protocol::Antialiasing::off
+        && from_drawn(wanted, window_width, window_height, window_format);
 }
 
 // The bridge's outputs: the generated frame's, and the real one's with Mako.
@@ -686,18 +722,16 @@ bool g_scaled_refused{};
     const std::uint32_t outputs = outputs_for(wanted);
     const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
     const bool drawn = from_drawn(wanted, window_width, window_height, window_format);
+    const bool inside = in_place(wanted, window_width, window_height, window_format);
+    const std::size_t slot = NvnBridge::slot_bytes(
+        window_width, window_height, outputs, scaled.width, scaled.height, drawn, inside);
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
-        if (drawn) {
-            return NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height, true)
-                + (64U << 10U);
-        }
         // Pitch-linear, no row lost; 64 KiB to align the block.
-        return NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height) + (64U << 10U);
+        return slot + (64U << 10U);
     }
     if (g_bridge.scaled_width() != scaled.width || g_bridge.scaled_height() != scaled.height
-        || g_bridge.from_drawn() != drawn) {
-        const std::size_t whole = g_bridge.slots()
-            * NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height, drawn);
+        || g_bridge.from_drawn() != drawn || g_bridge.in_place() != inside) {
+        const std::size_t whole = g_bridge.slots() * slot;
         return whole - std::min(whole, g_bridge.storage_bytes());
     }
     return 0;
@@ -739,7 +773,9 @@ void generator_pieces(const Build& wanted, const bool outside, Piece&& piece) no
     const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
     const std::size_t slot = NvnBridge::free_bytes(
         window_width, window_height, outputs_for(wanted), scaled.width, scaled.height);
-    const std::size_t input = wanted.generate ? OwnImage::usable_bytes(wanted.width, wanted.height) : 0U;
+    const std::size_t input = !wanted.generate                         ? 0U
+        : from_drawn(wanted, window_width, window_height, window_format) ? NvnBridge::scaled_bytes(scaled.width, scaled.height)
+                                                                         : OwnImage::usable_bytes(wanted.width, wanted.height);
     return aa::place(wanted.antialiasing, window_width, window_height, aa::Scratch{0, slot}, aa::Scratch{0, input}).fits
         ? 0U
         : aa::own_bytes(wanted.antialiasing, window_width, window_height);
@@ -1017,6 +1053,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
 
 [[nodiscard]] Build without_antialiasing(Build wanted) noexcept {
     wanted.antialiasing = protocol::Antialiasing::off;
+    wanted.mapped = false;
     return wanted;
 }
 
@@ -1093,9 +1130,29 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     // it first.
     const policy::Extent scaled
         = scaled_extent(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
+    const bool inside = in_place(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format);
+    const bool shown_apart = virtual_window::owns(reinterpret_cast<const nvn::Window*>(map.window));
     const bool drawn
         = from_drawn(wanted, map.textures[0].width, map.textures[0].height, map.textures[0].format)
-        && virtual_window::owns(reinterpret_cast<const nvn::Window*>(map.window));
+        && (inside || shown_apart);
+    // Before the bridge: without them it is made in another way.
+    if (!inside) {
+        g_window_images.reset();
+    } else if (!g_window_images || g_window_images_generation != map_generation) {
+        g_window_images.reset();
+        auto images = std::make_unique<WindowImages>();
+        const std::span<const instrument::TextureRecord> textures{
+            shown_apart ? g_game_records.data() : map.textures.data(),
+            shown_apart ? std::min<std::size_t>(virtual_window::game_texture_count(), g_game_records.size())
+                        : map.texture_count};
+        if (!images->create(g_gpu.device(), textures)) {
+            g_drawn_unmapped.store(true, std::memory_order_release);
+            g_failure = "the GPU does not take the window's textures";
+            return;
+        }
+        g_window_images = std::move(images);
+        g_window_images_generation = map_generation;
+    }
     // A shared window's pair goes out before the game's next frame starts:
     // no frame is ever captured with another in flight.
     std::uint32_t slots = 1;
@@ -1119,7 +1176,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     }
     if (map_generation != g_bridge_generation || !g_bridge.valid() || g_bridge.output_count() != outputs
         || g_bridge.slots() != slots || g_bridge.scaled_width() != scaled.width
-        || g_bridge.scaled_height() != scaled.height || g_bridge.from_drawn() != drawn) {
+        || g_bridge.scaled_height() != scaled.height || g_bridge.from_drawn() != drawn
+        || g_bridge.in_place() != inside) {
         std::array<const nvn::Texture*, NvnBridge::max_window_textures> textures{};
         std::uint32_t count = 0;
         for (; count < map.texture_count && count < textures.size(); ++count) {
@@ -1146,7 +1204,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
             static_cast<std::int32_t>(map.textures[0].height)};
         bool made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
             textures.data(), count, drawn ? all : reach, why, map.textures[0].format, outputs, slots, scaled.width,
-            scaled.height, drawn ? map.texture_count : NvnBridge::no_texture);
+            scaled.height, drawn ? map.texture_count : NvnBridge::no_texture, inside);
         // The pool's spare memory was not one block: one slot, as before.
         if (!made && slots > 1U && !g_bridge.scaled_refused()) {
             made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
@@ -1168,7 +1226,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     g_layout_word = std::min(virtual_window::game_texture_count(), 255U)
         | (std::min(map.texture_count, 255U) << 8U) | (g_bridge.slots() << 16U)
         | (g_shared_window ? protocol::layout_shared : 0U)
-        | (g_bridge.from_drawn() ? protocol::layout_from_drawn : 0U);
+        | (g_bridge.from_drawn() ? protocol::layout_from_drawn : 0U)
+        | (g_bridge.in_place() ? protocol::layout_in_place : 0U);
     link::set(protocol::diag_t_layout, g_layout_word);
     if (!g_bridge.from_drawn() && !g_bridge.set_crop(reach)) {
         g_failure = "the bridge's copies could not be recorded";
@@ -1471,10 +1530,12 @@ void present_copy(nvn::Queue* const queue, nvn::Window* const window, const std:
     present_after(queue, window, texture, &copy, shown);
 }
 
-void submit_nvn(nvn::Queue* const queue, const std::uint64_t handle, nvn::Sync* const fence,
+void submit_nvn(nvn::Queue* const queue, const std::span<const std::uint64_t> handles, nvn::Sync* const fence,
     nvn::Sync* const also = nullptr) noexcept {
     lock_queue();
-    g_chain.submit(queue, 1, &handle);
+    if (!handles.empty()) {
+        g_chain.submit(queue, static_cast<int>(handles.size()), handles.data());
+    }
     if (fence != nullptr) {
         g_chain.fence_sync(queue, fence, 0, 0);
     }
@@ -1613,7 +1674,8 @@ void present_game(const Frame& frame) noexcept {
 // texture, which the game may be drawing into again by now: the crop and
 // its margin, as the real frame after the generated ones. Without a virtual
 // window, the game's window texture as it is.
-// With the antialiasing, from the capture then too: it is smoothed there.
+// With the antialiasing, from the capture then too: it is smoothed there,
+// unless it was in the game's.
 void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone) noexcept {
     g_present_content_ns = frame.submitted_ns;
     if (frame.game >= 0 || (frame.antialias && !g_bridge.from_drawn())) {
@@ -1666,14 +1728,65 @@ std::uint32_t g_progress{};
 bool g_owns_window{};
 nvn::Queue* g_game_queue{};
 
+// The antialiasing by itself, in the textures of the game's own window: its
+// frame goes out behind its present, and its next acquire may come sooner.
+// Presenting after that one broke the window's order (before_draw), and
+// waiting for it left the GPU with nothing to do while the game prepares its
+// next frame. So the game is told which texture comes next, the window gives
+// them in turn, and has it really once the last frame is out: with its next
+// commands at the latest (settle), none of which the GPU sees before.
+struct Ahead {
+    std::array<std::uint64_t, NvnBridge::max_window_textures> presented{};  // each one's last present, 0 none
+    std::uint64_t presents{};
+    bool off{};                  // the window gave another one, or the game is not of one thread
+    int promised{-1};
+    int asked{-1};  // what the game presents, when the window gave given instead
+    int given{-1};
+    nvn::Sync* sync{};  // what the game waits with for the one promised, until its present
+    bool taken{};       // had from the window by now: with g_acquire_sync
+    bool unseen{};      // the game's queue waits for the display to let go of it, no other does
+};
+Ahead g_ahead;
+void keep_promise() noexcept;
+
 [[nodiscard]] std::uint32_t in_flight() noexcept {
     return (g_pending_valid ? 1U : 0U) + (g_queued_valid ? 1U : 0U);
 }
 
 void let_go_of_syncs() noexcept;
 
+// Where this frame's strip is taken from: another place each time, as one
+// without detail says nothing. False in a picture too small for one.
+[[nodiscard]] bool place_strip(Frame& frame) noexcept {
+    const CropRect seen = g_bridge.shown_rect();
+    constexpr std::uint32_t columns = 11;
+    constexpr std::uint32_t rows = 5;
+    const auto width = static_cast<std::uint32_t>(seen.width);
+    const auto height = static_cast<std::uint32_t>(seen.height);
+    if (width < 2U * NvnBridge::strip_width || height < NvnBridge::strip_height) {
+        return false;
+    }
+    const std::uint32_t turn = g_strips++;
+    // Not at the left edge, where two ways of laying it out may agree.
+    frame.strip_x = static_cast<std::uint32_t>(seen.x) + NvnBridge::strip_width
+        + (width - 2U * NvnBridge::strip_width) * (turn * 5U % columns) / (columns - 1U);
+    frame.strip_y = static_cast<std::uint32_t>(seen.y)
+        + (height - NvnBridge::strip_height) * (turn * 3U % rows) / (rows - 1U);
+    return true;
+}
+
+// Its texture among WindowImages: the game's own, or the window's.
+[[nodiscard]] std::uint32_t drawn_in(const Frame& frame) noexcept {
+    return static_cast<std::uint32_t>(frame.game >= 0 ? frame.game : frame.texture);
+}
+
 // The capture goes into the slot make_room() left free.
-void run_frame(const Frame& frame) noexcept {
+void run_frame(Frame frame) noexcept {
+    if (frame.in_place && frame.antialias && !(g_window_images && g_window_images->ready(drawn_in(frame)))) {
+        frame.antialias = false;
+        frame.strip = g_window_images && !g_window_images->refused() && !g_window_images->checked(drawn_in(frame))
+            && place_strip(frame);
+    }
     const std::uint32_t slots = std::max(g_bridge.slots(), 1U);
     const std::uint32_t slot = g_next_slot % slots;
     g_next_slot = (slot + 1U) % slots;
@@ -1691,7 +1804,18 @@ void run_frame(const Frame& frame) noexcept {
     // still that one when the chain runs. A frame captured and not generated
     // leaves it for the next.
     const std::uint32_t input = g_gen != nullptr ? g_gen->input_index() : 0U;
-    submit_nvn(frame.queue, g_bridge.capture_from(frame.source, slot, input), g_bridge.sync(slot),
+    // Smoothed where it is, nothing is copied before that: the generator has
+    // it from there (generate_frame).
+    std::array<std::uint64_t, 2> copies{};
+    std::size_t count = 0;
+    if (frame.strip) {
+        copies[count] = g_bridge.strip_from(frame.source, frame.strip_x, frame.strip_y);
+        count += copies[count] != 0 ? 1U : 0U;
+    }
+    if (!frame.in_place || (frame.generate && !frame.antialias)) {
+        copies[count++] = g_bridge.capture_from(frame.source, slot, input);
+    }
+    submit_nvn(frame.queue, std::span<const std::uint64_t>{copies.data(), count}, g_bridge.sync(slot),
         tracked ? g_texture_free[static_cast<std::uint32_t>(frame.game)].as<nvn::Sync>() : nullptr);
     g_slot_fenced[slot] = true;
     g_capture_slot = slot;
@@ -1777,7 +1901,7 @@ void run_frame(const Frame& frame) noexcept {
     const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
-    if (gen == nullptr && !frame.upscale && !frame.antialias) {
+    if (gen == nullptr && !frame.upscale && !frame.antialias && !frame.strip) {
         // The antialiasing turned off in its own window (to_carry).
         g_smoothed.store(false, std::memory_order_relaxed);
         return false;
@@ -1832,18 +1956,47 @@ void run_frame(const Frame& frame) noexcept {
     // marks where this frame has nothing yet: the slot's output (or scaled
     // image) and the generator's input, both written further on.
     bool smoothed = false;
-    if (Antialias* const filter = frame.antialias ? g_antialias.get() : nullptr; filter != nullptr) {
+    Antialias* const filter = frame.antialias ? g_antialias.get() : nullptr;
+    DkImage drawn_image;
+    const CropRect seen = g_bridge.shown_rect();
+    if (frame.in_place && g_window_images) {
+        // In the game's texture, from its first pixel to the crop's last.
+        const auto across = static_cast<std::uint32_t>(seen.x + seen.width);
+        const auto down = static_cast<std::uint32_t>(seen.y + seen.height);
+        g_window_images->init_image(
+            drawn_in(frame), frame.strip ? g_window_images->height() : down, drawn_image);
+        if (frame.strip) {
+            DkImageView view;
+            dkImageViewDefaults(&view, &drawn_image);
+            const DkImageRect strip{
+                frame.strip_x, frame.strip_y, 0, NvnBridge::strip_width, NvnBridge::strip_height, 1};
+            const DkCopyBuf to{g_bridge.strip_address(), NvnBridge::strip_row,
+                NvnBridge::strip_row * NvnBridge::strip_height};
+            dkCmdBufCopyImageToBuffer(commands, &view, &strip, &to, 0);
+        } else if (filter != nullptr) {
+            const std::uint32_t whole = g_window_images->width();
+            if (across < whole) {
+                Gpu::go_on(commands, drawn_image, across, std::min(aa::margin, whole - across), down);
+                dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+            }
+            smoothed = g_gpu.antialias(commands, *filter, drawn_image, across, down, whole, g_bridge.bgr(),
+                aa::Scratch{g_bridge.free_address(capture), g_bridge.free_bytes()},
+                gen != nullptr ? aa::Scratch{g_bridge.input_address(gen->input_index()),
+                                     NvnBridge::scaled_bytes(g_bridge.scaled_width(), g_bridge.scaled_height())}
+                               : aa::Scratch{});
+        }
+    } else if (filter != nullptr) {
         DkImage part;
         const OwnImage* const input = gen != nullptr ? gen->own_input() : nullptr;
         smoothed = g_bridge.init_capture_part(capture, real_crop.width, real_crop.height, part)
-            && g_gpu.antialias(commands, *filter, part, real_crop.width, real_crop.height, g_bridge.bgr(),
-                aa::Scratch{g_bridge.free_address(capture), g_bridge.free_bytes()},
+            && g_gpu.antialias(commands, *filter, part, real_crop.width, real_crop.height, real_crop.width,
+                g_bridge.bgr(), aa::Scratch{g_bridge.free_address(capture), g_bridge.free_bytes()},
                 input != nullptr ? aa::Scratch{input->memory(), input->memory_bytes()} : aa::Scratch{});
-        if (smoothed) {
-            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
-            g_gpu.timestamp(commands, timestamp_aa_end);
-            before = Before::tables;
-        }
+    }
+    if (smoothed) {
+        dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+        g_gpu.timestamp(commands, timestamp_aa_end);
+        before = Before::tables;
     }
     g_smoothed.store(smoothed, std::memory_order_relaxed);
     if (frame.upscale) {
@@ -1890,6 +2043,16 @@ void run_frame(const Frame& frame) noexcept {
     std::uint32_t chain_end = timestamp_chain_end;
     if (gen != nullptr) {
         const GenConfig& config = gen->config();
+        // Smoothed in the game's texture, its input comes from there.
+        if (frame.in_place && frame.antialias) {
+            g_gpu.blit(commands, drawn_image,
+                Rect{static_cast<std::uint32_t>(seen.x), static_cast<std::uint32_t>(seen.y),
+                    static_cast<std::uint32_t>(seen.width), static_cast<std::uint32_t>(seen.height)},
+                gen->input(), Rect{0, 0, config.width, config.height});
+            if (before == Before::nothing) {
+                before = Before::copy;
+            }
+        }
         // Without Mako the chain's start is the list's timestamp.
         if (g_draw_into_history == 0 && !into_input) {
             if (has(opts, protocol::opt_blit_copies)) {
@@ -2224,8 +2387,11 @@ void let_go_of_syncs() noexcept {
 // The head of the frames in flight to the worker, when its capture is all it
 // waits for. From the present thread, with nothing more to do to it.
 void arm_start() noexcept {
+    // The antialiasing by itself in the game's textures always: the game's
+    // next frame waits for it (acquire_ahead).
     if (!g_pending_valid || g_pending.phase != Phase::captured || g_pending.frame.check || !g_sdk_worker
-        || !has(g_control.optimizations, protocol::opt_start_at_once)
+        || !(has(g_control.optimizations, protocol::opt_start_at_once)
+            || (g_pending.frame.in_place && !g_pending.frame.generate))
         || g_abandoned.load(std::memory_order_relaxed) || g_gpu.timed_out()) {
         return;
     }
@@ -2421,6 +2587,14 @@ void finish_frame_body() noexcept {
         if (work_start == timestamp_aa_end) {
             average_into(protocol::diag_gpu_aa_avg_us, g_aa_avg_us, g_gpu.timestamp_ns(timestamp_list_start),
                 g_gpu.timestamp_ns(timestamp_aa_end));
+        }
+    }
+
+    // How the game's texture is laid out, by the strip read both ways.
+    if (frame.strip && !late && g_window_images) {
+        g_window_images->note(drawn_in(frame), g_bridge.strips_seen());
+        if (g_window_images->refused()) {
+            g_drawn_unmapped.store(true, std::memory_order_release);
         }
     }
 
@@ -3224,6 +3398,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
 void deactivate() noexcept {
     g_light_hold_ns.store(0, std::memory_order_relaxed);
     finish_frame();
+    keep_promise();
     let_go_of_syncs();
     g_owns_window = false;
     g_game_sync.store(nullptr, std::memory_order_release);
@@ -3297,6 +3472,7 @@ void release_build() noexcept {
     g_lsfg_twin.reset();
     g_upscaled.reset();
     g_antialias.reset();
+    g_window_images.reset();
     g_bridge.destroy();
     g_gen.reset();
 }
@@ -3337,7 +3513,26 @@ struct BarWindow {
     return {true, virtual_window::shared_textures, virtual_window::shared_textures - kept, build};
 }
 
-// The window for the antialiasing by itself: textures of the runtime's so that
+void note_extension(const std::uint32_t word) noexcept {
+    g_extend_word = word;
+    link::set(protocol::diag_window_extend, word);
+}
+
+// NVN's flag for a compressed texture.
+constexpr std::uint32_t texture_compressible = 0x8;
+
+// Whether WindowImages takes textures, as they are or had they not been
+// compressed ones.
+[[nodiscard]] bool can_map_all(const instrument::TextureRecord* const records, const std::uint32_t count,
+    const std::uint32_t but = 0) noexcept {
+    return count != 0 && std::all_of(records, records + count, [but](instrument::TextureRecord record) {
+        record.flags &= ~but;
+        return WindowImages::can_map(record);
+    });
+}
+
+// The window for the antialiasing by itself, where it cannot work in the
+// game's own textures (Ahead): textures of the runtime's so that
 // the game draws its next frame while the last one is smoothed
 // (virtual_window::Kind::pair). Without the memory for them, and for the build
 // that follows, fewer, or only the game's (single). Without that much, the
@@ -3347,7 +3542,11 @@ struct BarWindow {
     const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
     if (!NvnBridge::antialiased_format(layout.format)) {
-        link::set(protocol::diag_window_extend, 3);
+        note_extension(3);
+        return false;
+    }
+    if (game_count <= g_game_records.size() && can_map_all(g_game_records.data(), game_count)) {
+        note_extension(7U | (game_count << 8U));
         return false;
     }
     if (g_bridge.valid() && (g_bridge.width() != layout.width || g_bridge.height() != layout.height)) {
@@ -3374,16 +3573,17 @@ struct BarWindow {
         }
         game_heap::trim();
     }
-    link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
-            | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
+    note_extension((added ? 6U : 5U) | ((added ? count : game_count) << 8U)
+        | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
 }
 
 } // namespace
 
 bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const* const game,
-    const std::uint32_t game_count, const instrument::TextureRecord& layout, nvn::Texture* const*& textures,
+    const std::uint32_t game_count, const instrument::TextureRecord* const records, nvn::Texture* const*& textures,
     std::uint32_t& count) noexcept {
+    const instrument::TextureRecord& layout = records[0];
     // Every title its profile enables gets them (the profile can turn them
     // off; a title that starts with everything off gets none, as they come
     // from the game's own heap, and one with only the antialiasing on fewer,
@@ -3394,14 +3594,18 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     // worker holds and the one the game renders into next: three plus one
     // per generated frame (three was too few: acquiring waited forever).
     if (!g_configured) {
-        link::set(protocol::diag_window_extend, 1);
+        note_extension(1);
         return false;
     }
     settle();
+    let_go_of_window(nullptr);
+    for (std::uint32_t index = 0; index < g_game_records.size(); ++index) {
+        g_game_records[index] = index < game_count ? records[index] : instrument::TextureRecord{};
+    }
     game_heap::take_startup_block();
     g_shared_window = false;
     if (g_window_textures == profile::Presentation::window_textures_off) {
-        link::set(protocol::diag_window_extend, 3);
+        note_extension(3);
         return false;
     }
     if (g_started_ungenerated) {
@@ -3428,7 +3632,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         wanted = 4U + std::max(policy::generated_frames(g_control.mode), 1U);
     }
     if (!shared && game_count >= wanted) {
-        link::set(protocol::diag_window_extend, 4U | (game_count << 8U));
+        note_extension(4U | (game_count << 8U));
         return false;
     }
     // The game's window made again at another size (docked, undocked): the
@@ -3518,8 +3722,8 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     g_bar_shared = by_bar && shared && added;
     g_window_short = !added && virtual_window::last_failure() == virtual_window::Failure::memory;
     g_window_over_bar = g_window_short && (over_bar || game_heap::maps_while_running());
-    link::set(protocol::diag_window_extend, (added ? 6U : 5U) | ((added ? count : game_count) << 8U)
-            | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
+    note_extension((added ? 6U : 5U) | ((added ? count : game_count) << 8U)
+        | (static_cast<std::uint32_t>(virtual_window::last_failure()) << 16U));
     return added;
 }
 
@@ -3575,6 +3779,24 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
     g_game_queue = nullptr;
     g_map = map;
     g_map_valid = map.complete() && map.uniform;
+    {
+        // In a window of the runtime's own the bridge has a capture, and the
+        // antialiasing works there.
+        const bool apart = virtual_window::owns(reinterpret_cast<const nvn::Window*>(map.window));
+        const instrument::TextureRecord* const drawn = apart ? g_game_records.data() : map.textures.data();
+        const std::uint32_t count = apart ? virtual_window::game_texture_count() : map.texture_count;
+        g_drawn_maps = g_map_valid && (!apart || virtual_window::shared()) && can_map_all(drawn, count);
+        g_drawn_unmapped.store(false, std::memory_order_relaxed);
+        // For the dump, in the bits nothing else has: their flags, whether
+        // their memory is known and whether they can be worked on.
+        note_extension((g_extend_word & 0xFFFFFFU) | ((drawn[0].flags & 0x1FU) << 24U)
+            | (drawn[0].pool_memory != 0 ? 1U << 29U : 0U) | (g_drawn_maps ? 1U << 30U : 0U));
+        runtime_log::line("leaven_nx: the game's textures: flags %x, pool flags %x, %llu bytes each, memory %s: %s",
+            static_cast<unsigned>(drawn[0].flags), static_cast<unsigned>(drawn[0].pool_flags),
+            static_cast<unsigned long long>(drawn[0].storage_size), drawn[0].pool_memory != 0 ? "known" : "not known",
+            g_drawn_maps ? "the antialiasing can work in them" : "the antialiasing needs a copy of them");
+    }
+    g_ahead = Ahead{};
     link::count(protocol::diag_swapchain_maps);
     link::set(protocol::diag_map_valid, g_map_valid ? 1U : 2U);
     ++g_map_generation;
@@ -3598,6 +3820,13 @@ void on_crop(const nvn::Window* const window, const CropRect crop) noexcept {
     // The pair of a frame of the last crop: before the window has the new one.
     if (crop != g_game_crop) {
         settle();
+        // Smoothed by itself, a frame goes out behind the game's back.
+        if (smooths_alone(g_built) && in_flight() != 0 && armGetTls() == g_present_thread) {
+            finish_frame();
+            if (g_gpu.timed_out()) {
+                abandon();
+            }
+        }
     }
     g_game_crop = crop;
     g_crop_seen = true;
@@ -3780,7 +4009,7 @@ AntialiasRefused g_antialias_refused{};
     }
     wanted = at_height(wanted, window, g_fit.lines);
     if (smooth && !g_fit.antialiased) {
-        wanted.antialiasing = protocol::Antialiasing::off;
+        wanted = without_antialiasing(wanted);
     }
     return Fitted::ready;
 }
@@ -3953,6 +4182,8 @@ bool planned(const nvn::Window* const window) noexcept {
     }
     if (can_smooth) {
         wanted.antialiasing = to_build;
+        wanted.mapped = to_build != protocol::Antialiasing::off && g_drawn_maps
+            && !g_drawn_unmapped.load(std::memory_order_acquire);
     }
     // Refused already for these settings and this window: not asked again.
     if (g_antialias_short.exchange(false, std::memory_order_acquire)) {
@@ -3961,7 +4192,7 @@ bool planned(const nvn::Window* const window) noexcept {
         mutexUnlock(&g_state_lock);
     }
     if (wanted.antialiasing != protocol::Antialiasing::off && g_antialias_refused == refused_key(wanted)) {
-        wanted.antialiasing = protocol::Antialiasing::off;
+        wanted = without_antialiasing(wanted);
     }
     if (wanted.generate && g_control.memory_mb != 0) {
         if (fit_to_bar(wanted) != Fitted::ready) {
@@ -3974,7 +4205,16 @@ bool planned(const nvn::Window* const window) noexcept {
         g_fit.valid = false;
     }
     if (can_smooth && wanted.antialiasing != to_build) {
-        g_antialias_left_out = carried ? 0U : static_cast<std::uint32_t>(protocol::status_antialiasing_no_memory);
+        // Turned on in a game that made its textures compressed: at its next
+        // start it makes them so no more (plain_textures), and no copy of the
+        // frame is needed.
+        const bool apart = virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window));
+        const bool next_start = !g_drawn_maps && (!apart || virtual_window::shared())
+            && can_map_all(apart ? g_game_records.data() : g_map.textures.data(),
+                apart ? virtual_window::game_texture_count() : g_map.texture_count, texture_compressible);
+        g_antialias_left_out = carried ? 0U
+            : static_cast<std::uint32_t>(next_start ? protocol::status_antialiasing_off_at_start
+                                                    : protocol::status_antialiasing_no_memory);
         // It was all there was to do: the game's own frames, and the memory
         // back to the pool.
         if (alone) {
@@ -4492,6 +4732,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.fp16 = settings.fp16 != 0;
     frame.antialias = g_built.antialiasing != protocol::Antialiasing::off && g_antialias != nullptr
         && g_control.antialiasing != protocol::Antialiasing::off;
+    frame.in_place = g_bridge.valid() && g_bridge.in_place();
     // The antialiasing smoothed them already.
     frame.edges = settings.smooth_edges != 0 && !frame.antialias;
     frame.sharpness = milli(settings.sharpness_milli);
@@ -4610,12 +4851,101 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     }
 }
 
-bool owns_acquire(const nvn::Window* const window) noexcept {
-    return g_owns_window && g_acquire_ready && g_game_queue != nullptr && virtual_window::owns(window)
+namespace {
+
+// The window's next texture: the one presented longest ago. -1 until every
+// one of them was.
+[[nodiscard]] int next_in_turn() noexcept {
+    int next = -1;
+    for (std::uint32_t index = 0; index < g_map.texture_count; ++index) {
+        if (index >= g_ahead.presented.size() || g_ahead.presented[index] == 0) {
+            return -1;
+        }
+        if (next < 0 || g_ahead.presented[index] < g_ahead.presented[static_cast<std::size_t>(next)]) {
+            next = static_cast<int>(index);
+        }
+    }
+    return next;
+}
+
+// Whether the game's acquire may be answered ahead of the window (Ahead).
+[[nodiscard]] bool may_promise(const nvn::Window* const window) noexcept {
+    return g_active && g_bridge.in_place() && smooths_alone(g_built) && window == g_active_window && g_acquire_ready
+        && g_game_queue != nullptr && !virtual_window::owns(window) && !g_ahead.off && g_ahead.promised < 0
+        && g_chain.queue_wait_sync != nullptr && armGetTls() == g_present_thread
         && !g_abandoned.load(std::memory_order_relaxed);
 }
 
+// The game's next texture while its last frame is still being smoothed, or -1:
+// that one is out, and the window gives the next itself.
+[[nodiscard]] int acquire_ahead(nvn::Sync* const sync) noexcept {
+    poll();
+    const int next = sync != nullptr && in_flight() != 0 && !g_gpu.timed_out() ? next_in_turn() : -1;
+    if (next < 0) {
+        return -1;
+    }
+    g_ahead.promised = next;
+    g_ahead.sync = sync;
+    g_ahead.taken = false;
+    g_pair.store(Pair::owed, std::memory_order_release);
+    // For the GPU, what it waits for with that sync is waited for when the
+    // texture is had (keep_promise).
+    lock_queue();
+    g_chain.fence_sync(g_game_queue, sync, 0, 0);
+    flush(g_game_queue);
+    unlock_queue();
+    return next;
+}
+
+} // namespace
+
+bool owns_acquire(const nvn::Window* const window) noexcept {
+    return (g_owns_window && g_acquire_ready && g_game_queue != nullptr && virtual_window::owns(window)
+               && !g_abandoned.load(std::memory_order_relaxed))
+        || may_promise(window);
+}
+
+int held_instead(const nvn::Window* const window, const int texture) noexcept {
+    if (texture < 0 || g_map.window != reinterpret_cast<std::uint64_t>(window)) {
+        return texture;
+    }
+    const int given = g_ahead.asked == texture ? g_ahead.given : texture;
+    g_ahead.asked = -1;
+    g_ahead.sync = nullptr;
+    if (std::exchange(g_ahead.unseen, false)) {
+        g_pair.store(Pair::none, std::memory_order_release);
+    }
+    if (given >= 0 && static_cast<std::size_t>(given) < g_ahead.presented.size()) {
+        g_ahead.presented[static_cast<std::size_t>(given)] = ++g_ahead.presents;
+    }
+    return given;
+}
+
 namespace {
+
+// The last frame is out: the texture the game was told it has, from the window.
+void keep_promise() noexcept {
+    if (g_ahead.promised < 0) {
+        return;
+    }
+    const int promised = std::exchange(g_ahead.promised, -1);
+    const int given = g_active_window != nullptr && g_game_queue != nullptr
+        ? acquire_target(g_game_queue, g_active_window)
+        : -1;
+    g_release_unseen = false;
+    g_ahead.taken = given >= 0;
+    g_ahead.unseen = g_ahead.taken;
+    if (given != promised) {
+        // Never seen: what the game draws now is lost, and the window shows
+        // what it had in the one it gave.
+        g_ahead.off = true;
+        g_ahead.asked = promised;
+        g_ahead.given = given;
+    }
+    if (armGetTls() != g_present_thread) {
+        g_ahead.off = true;
+    }
+}
 
 // Waits for the display to let go of the last window texture acquired, and
 // says how long that took.
@@ -4708,6 +5038,9 @@ void start_smoothed_frame() noexcept {
 } // namespace
 
 int acquire_for_game(nvn::Sync* const sync) noexcept {
+    if (!virtual_window::owns(g_active_window)) {
+        return acquire_ahead(sync);
+    }
     g_asked.store(true, std::memory_order_release);
     int taken = -1;
     if (virtual_window::shared()) {
@@ -4757,6 +5090,25 @@ bool acquire_wait(nvn::Sync* const sync, const std::uint64_t timeout_ns, int& re
     // game's drawing into it is queued behind that copy on the same queue.
     if (sync == nullptr || g_chain.sync_wait == nullptr) {
         return false;
+    }
+    if (sync == g_ahead.sync && armGetTls() == g_present_thread) {
+        // For the texture it was promised. Had by now: free with the
+        // display's own sync. Not yet: the GPU waits for that one before the
+        // game's next commands (keep_promise), and the CPU for what it says
+        // besides, that the frame shown in its place is drawn. Of two
+        // textures that is the last one; of more, one before it, whose
+        // antialiasing is done.
+        if (g_ahead.taken) {
+            result = g_chain.sync_wait(g_acquire_sync.as<nvn::Sync>(), timeout_ns);
+            return true;
+        }
+        if (g_ahead.promised < 0) {
+            return false;
+        }
+        result = g_map.texture_count > 2U || !g_pending_valid
+            ? 0
+            : g_chain.sync_wait(g_bridge.sync(g_pending.capture), timeout_ns);
+        return true;
     }
     if (sync != g_game_sync.load(std::memory_order_acquire)) {
         // A game may wait for it after its present, ahead of its next frame
@@ -4840,9 +5192,10 @@ void present_virtual(nvn::Queue* const queue, nvn::Window* const window, const i
 }
 
 void poll() noexcept {
-    // A pair owed goes out with the game's next commands (settle).
+    // A pair owed goes out with the game's next commands (settle). A frame
+    // the game's next texture waits for may sooner: that one comes after.
     if (in_flight() != 0 && armGetTls() == g_present_thread
-        && g_pair.load(std::memory_order_acquire) != Pair::owed) {
+        && (g_pair.load(std::memory_order_acquire) != Pair::owed || g_ahead.promised >= 0)) {
         const std::uint32_t before = g_progress;
         advance(Wait::none);
         bump(g_timing.polls);
@@ -4873,10 +5226,17 @@ void settle(const nvn::Queue* const queue) noexcept {
         if (g_gpu.timed_out()) {
             abandon();
         }
-        g_pair.store(Pair::queued, std::memory_order_release);
+        const bool promised = g_ahead.promised >= 0;
+        keep_promise();
+        g_pair.store(promised && !g_ahead.unseen ? Pair::none : Pair::queued, std::memory_order_release);
     }
     if (apart && g_pair.load(std::memory_order_relaxed) == Pair::queued) {
-        static_cast<void>(drain_game_queue());
+        if (std::exchange(g_ahead.unseen, false)) {
+            // Only the display's hold of the texture is waited for there.
+            static_cast<void>(g_chain.sync_wait(g_acquire_sync.as<nvn::Sync>(), 4U * g_refresh_ns));
+        } else {
+            static_cast<void>(drain_game_queue());
+        }
         g_pair.store(Pair::none, std::memory_order_release);
     }
     // Not the time of the frame the game is on, nor its work: the last one's
@@ -4982,6 +5342,40 @@ void drain() noexcept {
         deactivate();
     }
     wait_all();
+}
+
+void let_go_of_window(const nvn::Window* const window) noexcept {
+    if (!g_thread_started || (!g_window_images && !g_wanted_build.mapped)
+        || (window != nullptr && g_map.window != reinterpret_cast<std::uint64_t>(window))) {
+        return;
+    }
+    static_cast<void>(take_start(false));
+    wait_all();
+    if (!g_window_images) {
+        return;
+    }
+    // The game waited for its own work, maybe not for the copy behind it. No
+    // command of the plugin's goes out here: its queue may be gone.
+    if (g_pending_valid && g_pending.phase == Phase::captured && g_chain.sync_wait != nullptr) {
+        static_cast<void>(g_chain.sync_wait(g_bridge.sync(g_pending.capture), 250'000'000ULL));
+    }
+    g_gpu.idle();
+    g_pending_valid = false;
+    g_queued_valid = false;
+    g_ahead = Ahead{};
+    if (g_active) {
+        deactivate();
+    }
+    g_window_images.reset();
+    Build none;
+    none.copy_width = g_built.copy_width;
+    none.copy_height = g_built.copy_height;
+    g_built = none;
+    g_build_ok = false;
+}
+
+bool plain_textures() noexcept {
+    return g_control.antialiasing != protocol::Antialiasing::off;
 }
 
 bool docked() noexcept {

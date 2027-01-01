@@ -14,6 +14,7 @@
 
 #include "../nvn_api.hpp"
 #include "frame_gen.hpp"
+#include "window_images.hpp"
 
 #include <deko3d.h>
 
@@ -119,11 +120,13 @@ public:
     // each window texture, recorded once. drawn: which of the textures the
     // game draws every frame into, when it does not get it back before the
     // frame's pair is out (virtual_window's shared one): then no image of
-    // the window's size is made (from_drawn).
+    // the window's size is made (from_drawn). in_place: the antialiasing works
+    // on that texture, or on any of the window's when the game draws into
+    // those (drawn as many as there are textures).
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
         const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0,
         std::uint32_t outputs = max_outputs, std::uint32_t slots = 1, std::uint32_t scaled_width = 0,
-        std::uint32_t scaled_height = 0, std::uint32_t drawn = no_texture) noexcept;
+        std::uint32_t scaled_height = 0, std::uint32_t drawn = no_texture, bool in_place = false) noexcept;
     void destroy() noexcept;
 
     [[nodiscard]] bool valid() const noexcept {
@@ -143,7 +146,8 @@ public:
     }
     // What one slot takes, for a window of width x height and outputs.
     [[nodiscard]] static std::size_t slot_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t outputs,
-        std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0, bool from_drawn = false) noexcept;
+        std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0, bool from_drawn = false,
+        bool in_place = false) noexcept;
     // Without a capture: the real frame goes to the window straight from the
     // texture the game drew it in, and the generator's input is that texture
     // scaled by NVN's filtered copy, straight into the generator's own
@@ -153,6 +157,23 @@ public:
     [[nodiscard]] bool from_drawn() const noexcept {
         return drawn_ != no_texture;
     }
+    // And it is smoothed where the game drew it (window_images.hpp), the
+    // generator's input taken from there after. Alone, without a generator,
+    // there are no images at all then.
+    [[nodiscard]] bool in_place() const noexcept {
+        return in_place_;
+    }
+    // A strip of one of the textures, as NVN reads it and as deko3d does
+    // (WindowImages::note): the copy of it for the game's queue, where
+    // deko3d's goes, and, once the GPU did both, what they say.
+    static constexpr std::uint32_t strip_width = 64;
+    static constexpr std::uint32_t strip_height = 128;
+    static constexpr std::uint32_t strip_row = strip_width * 4U;
+    [[nodiscard]] std::uint64_t strip_from(std::uint32_t texture, std::uint32_t x, std::uint32_t y) noexcept;
+    [[nodiscard]] DkGpuAddr strip_address() const noexcept {
+        return dkMemBlockGetGpuAddr(dk_memory_) + strips_offset_ + strip_row * strip_height;
+    }
+    [[nodiscard]] WindowImages::Seen strips_seen() const noexcept;
     // The generated frame at the generator's size, block-linear, one per
     // slot, scaled to the whole window by NVN's own filtered copy: in place
     // of a draw into the window-sized output and a copy of it. Block-linear,
@@ -252,6 +273,9 @@ public:
     }
     // Copies recorded for another crop.
     [[nodiscard]] bool set_crop(CropRect crop) noexcept;
+    // What the display shows of a window texture: the crop, or all of it
+    // when there is none that fits.
+    [[nodiscard]] CropRect shown_rect() const noexcept;
 
     // deko3d's views of the shared images, by slot. The capture is of the
     // window's size; from_drawn has none, but the two inputs.
@@ -261,6 +285,10 @@ public:
     static constexpr std::uint32_t input_count = 2;
     [[nodiscard]] const DkImage& input(const std::uint32_t index) const noexcept {
         return inputs_[index].image;
+    }
+    // An input's memory, free until this frame's is written (in_place).
+    [[nodiscard]] DkGpuAddr input_address(const std::uint32_t index) const noexcept {
+        return dkMemBlockGetGpuAddr(dk_memory_) + inputs_[index % input_count].offset;
     }
     // A texel of a capture or an output, read by the CPU (the pool is CPU
     // uncached): x, y in the image. 0 for a capture not kept.
@@ -343,10 +371,8 @@ private:
 
     [[nodiscard]] bool record() noexcept;
     void record_scaled(void* commands, std::uint32_t slot, std::uint32_t texture, CropRect to) noexcept;
-    // What the display shows of a window texture: the crop, or all of it
-    // when there is none that fits.
-    [[nodiscard]] CropRect shown_rect() const noexcept;
     [[nodiscard]] bool make_scaled() noexcept;
+    [[nodiscard]] bool make_strip() noexcept;
     [[nodiscard]] std::uint32_t scaled_texel(std::uint32_t slot, std::uint32_t x, std::uint32_t y) const noexcept;
     [[nodiscard]] std::uint32_t texel(std::uint32_t offset, std::uint32_t x, std::uint32_t y) const noexcept {
         if (storage_ == nullptr || x >= width_ || y >= height_) {
@@ -406,6 +432,13 @@ private:
     bool scaled_refused_{};
     std::uint32_t first_output_{};
     std::uint32_t drawn_{no_texture};
+    bool in_place_{};
+    // in_place: both strips, NVN's first, and the commands of its copy, made
+    // again each time.
+    std::uint32_t strips_offset_{};
+    Shared strip_;
+    NvnObject strip_commands_;
+    bool strip_commands_ready_{};
     bool valid_{};
 };
 

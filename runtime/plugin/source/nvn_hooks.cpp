@@ -44,6 +44,7 @@ constexpr std::uint32_t default_tolerance_us = 4000;
 constexpr std::uint16_t trace_per_kind = 16;
 
 enum class Fn : std::size_t {
+    memory_pool_initialize,
     texture_initialize,
     window_builder_set_textures,
     window_initialize,
@@ -89,6 +90,8 @@ struct Queries {
     MemoryPoolMap pool_map{};
     MemoryPoolGetSize pool_size{};
     MemoryPoolGetFlags pool_flags{};
+    MemoryPoolBuilderGetMemory pool_memory{};
+    TextureBuilderSetFlags set_flags{};
     WindowGetPresentInterval present_interval{};
     WindowGetNumActiveTextures active_textures{};
     WindowBuilderSetNumActiveTextures builder_active{};
@@ -221,7 +224,94 @@ void trace(const EventKind kind, const std::uint64_t object, const std::uint64_t
     }
 }
 
+// The memory the game's pools were made over: NVN says it while the builder
+// is there, and of a pool the CPU may not touch never again. Only those with
+// room for a window's texture, and the last ones of them.
+struct PoolMemory {
+    const MemoryPool* pool{};
+    std::uint64_t memory{};
+};
+constexpr std::size_t pools_known = 256;
+constexpr std::size_t pool_least = std::size_t{1} << 20U;
+std::array<PoolMemory, pools_known> g_pools{};
+std::atomic<std::uint32_t> g_pools_next{0};
+
+// Any of four places, by the pool's address.
+[[nodiscard]] std::size_t pool_place(const MemoryPool* const pool) noexcept {
+    const std::uint64_t mixed = (handle_of(pool) >> 3U) * 0x9E3779B97F4A7C15ULL;
+    return static_cast<std::size_t>((mixed >> 32U) % (pools_known / 4U)) * 4U;
+}
+
+int memory_pool_initialize(MemoryPool* const pool, const void* const builder) noexcept {
+    const int result = chained<MemoryPoolInitialize>(Fn::memory_pool_initialize)(pool, builder);
+    if (result == 0 || builder == nullptr || g_queries.pool_memory == nullptr) {
+        return result;
+    }
+    const bool big = g_queries.pool_size == nullptr || g_queries.pool_size(pool) >= pool_least;
+    const std::uint64_t memory = big ? handle_of(g_queries.pool_memory(builder)) : 0U;
+    const Observe observe;
+    PoolMemory* const places = &g_pools[pool_place(pool)];
+    std::size_t at = 4;
+    for (std::size_t index = 0; index < 4; ++index) {
+        if (places[index].pool == pool) {
+            at = index;
+            break;
+        }
+        if (at == 4 && places[index].pool == nullptr) {
+            at = index;
+        }
+    }
+    if (!big) {
+        // Made where a big one was.
+        if (at != 4 && places[at].pool == pool) {
+            places[at] = {};
+        }
+        return result;
+    }
+    places[at != 4 ? at : g_pools_next.fetch_add(1, std::memory_order_relaxed) % 4U] = PoolMemory{pool, memory};
+    return result;
+}
+
+// Callers hold the observation lock.
+[[nodiscard]] std::uint64_t memory_of(const MemoryPool* const pool) noexcept {
+    const PoolMemory* const places = &g_pools[pool_place(pool)];
+    const PoolMemory* const found
+        = std::find_if(places, places + 4, [pool](const PoolMemory& place) { return place.pool == pool; });
+    return found != places + 4 ? found->memory : 0U;
+}
+
+// A texture for the window, without compression while the antialiasing is on:
+// it works in the game's own (framegen::plain_textures). The builder is the
+// game's again after.
+class PlainForWindow {
+public:
+    explicit PlainForWindow(const TextureBuilder* const builder) noexcept {
+        constexpr int display = 0x1;
+        constexpr int compressible = 0x8;
+        if (builder == nullptr || g_queries.flags == nullptr || g_queries.set_flags == nullptr) {
+            return;
+        }
+        flags_ = g_queries.flags(builder);
+        if ((flags_ & display) != 0 && (flags_ & compressible) != 0 && framegen::plain_textures()) {
+            builder_ = const_cast<TextureBuilder*>(builder);
+            g_queries.set_flags(builder_, flags_ & ~compressible);
+        }
+    }
+    ~PlainForWindow() {
+        if (builder_ != nullptr) {
+            g_queries.set_flags(builder_, flags_);
+        }
+    }
+    PlainForWindow(const PlainForWindow&) = delete;
+    PlainForWindow& operator=(const PlainForWindow&) = delete;
+
+private:
+    TextureBuilder* builder_{};
+    int flags_{};
+};
+
 int texture_initialize(Texture* const texture, const TextureBuilder* const builder) noexcept {
+    const PlainForWindow plain{builder};
     const auto original = chained<TextureInitialize>(Fn::texture_initialize);
     const int result = original(texture, builder);
     if (result == 0 || builder == nullptr) {
@@ -275,6 +365,12 @@ int texture_initialize(Texture* const texture, const TextureBuilder* const build
     record.storage_class = read(g_queries.storage_class);
 
     const Observe observe;
+    if (pool != nullptr) {
+        record.pool_memory = memory_of(pool);
+        if (record.pool_memory == 0) {
+            record.pool_memory = record.pool_cpu_address;
+        }
+    }
     observe->textures.record(record);
     return result;
 }
@@ -291,17 +387,27 @@ void take_textures(
     Texture* const* used = textures;
     int used_count = count;
     if (count > 0 && textures != nullptr) {
-        instrument::TextureRecord layout{};
+        std::array<instrument::TextureRecord, instrument::SwapchainMap::capacity> records{};
         {
             const Observe observe;
-            if (const instrument::TextureRecord* const found = observe->textures.find(handle_of(textures[0]));
-                found != nullptr) {
-                layout = *found;
+            for (std::size_t index = 0; index < std::min<std::size_t>(static_cast<std::size_t>(count), records.size());
+                 ++index) {
+                if (const instrument::TextureRecord* const known = observe->textures.find(handle_of(textures[index]));
+                    known != nullptr) {
+                    records[index] = *known;
+                } else {
+                    // Alike, but where it is.
+                    records[index] = records[0];
+                    records[index].memory_pool = 0;
+                    records[index].pool_memory = 0;
+                    records[index].texture_address = 0;
+                }
             }
         }
         Texture* const* own = nullptr;
         std::uint32_t own_count = 0;
-        if (framegen::extend_window(builder, textures, static_cast<std::uint32_t>(count), layout, own, own_count)) {
+        if (framegen::extend_window(
+                builder, textures, static_cast<std::uint32_t>(count), records.data(), own, own_count)) {
             used = own;
             used_count = static_cast<int>(own_count);
             const Observe observe;
@@ -311,9 +417,10 @@ void take_textures(
                     && observe->textures.find(handle_of(own[index])) != nullptr) {
                     continue;
                 }
-                instrument::TextureRecord record = layout;
+                instrument::TextureRecord record = records[0];
                 record.handle = handle_of(own[index]);
                 record.memory_pool = 0;
+                record.pool_memory = 0;
                 record.texture_address = 0;
                 observe->textures.record(record);
             }
@@ -403,6 +510,7 @@ void read_builder(WindowBuilder* const builder) noexcept {
 int window_initialize(Window* const window, const WindowBuilder* const builder) noexcept {
     // A swapchain rebuild: nothing of the runtime's may be in flight.
     framegen::drain();
+    framegen::let_go_of_window(nullptr);
     // The game's own object, which nvnWindowBuilderSetTextures writes too.
     read_builder(const_cast<WindowBuilder*>(builder));
     const auto original = chained<WindowInitialize>(Fn::window_initialize);
@@ -455,6 +563,7 @@ int window_initialize(Window* const window, const WindowBuilder* const builder) 
 // Nothing of the runtime's is presented to a window that is gone.
 void window_finalize(Window* const window) noexcept {
     framegen::settle();
+    framegen::let_go_of_window(window);
     chained<WindowFinalize>(Fn::window_finalize)(window);
 }
 
@@ -565,8 +674,12 @@ int window_acquire_texture(
 }
 
 void queue_present_texture(
-    Queue* const queue, Window* const window, const int texture_index) noexcept {
+    Queue* const queue, Window* const window, const int asked_index) noexcept {
     framegen::settle();
+    const int texture_index = framegen::held_instead(window, asked_index);
+    if (texture_index < 0) {
+        return;
+    }
     link::count(lsfg::protocol::diag_present_calls);
     const std::uint64_t tick = now();
     {
@@ -729,6 +842,8 @@ struct Binding {
 };
 
 const std::array<Binding, static_cast<std::size_t>(Fn::count)> g_bindings{
+    Binding{"nvnMemoryPoolInitialize", Fn::memory_pool_initialize,
+        reinterpret_cast<void*>(&memory_pool_initialize)},
     Binding{"nvnTextureInitialize", Fn::texture_initialize,
         reinterpret_cast<void*>(&texture_initialize)},
     Binding{"nvnWindowBuilderSetTextures", Fn::window_builder_set_textures,
@@ -848,6 +963,10 @@ void resolve_queries(Device* const device) noexcept {
     resolve(device, "nvnWindowGetPresentInterval", g_queries.present_interval);
     resolve(device, "nvnWindowGetNumActiveTextures", g_queries.active_textures);
     // Not in every version of the API.
+    g_queries.pool_memory
+        = reinterpret_cast<MemoryPoolBuilderGetMemory>(g_proc_address(device, "nvnMemoryPoolBuilderGetMemory"));
+    g_queries.set_flags
+        = reinterpret_cast<TextureBuilderSetFlags>(g_proc_address(device, "nvnTextureBuilderSetFlags"));
     g_queries.builder_active = reinterpret_cast<WindowBuilderSetNumActiveTextures>(
         g_proc_address(device, "nvnWindowBuilderSetNumActiveTextures"));
 
