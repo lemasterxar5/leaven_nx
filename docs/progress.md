@@ -396,3 +396,5 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Plugin, overlay y app instalados en la consola por FTP a las 21:36, leídos de vuelta e iguales. Falta verlo en un juego.
   - El usuario, al probarlo en la consola: «funciona y junto a smaa en slime rancher manda alrededor de 4 ms».
 - 2027-01-01: preparada la versión preliminar 0.1.5 (`v0.1.5`), a petición del usuario: el escalador sin Frame Generation. Las notas dicen que actualizar es opcional y que da más opciones de uso; parten de las de la 0.1.4 publicadas en GitHub, con su misma estructura.
+  - Publicada como preliminar en `2e118e6`, descargada de vuelta e igual. Antes, en PC y con el código del actualizador: desde la 0.1.2, la 0.1.3 y la 0.1.4 la encuentra, la instala y conserva perfiles, `exceptions.txt` y `Lossless.dll`.
+  - Los mismos archivos de la 0.1.5, instalados en la consola por FTP a las 15:35, leídos de vuelta e iguales.
