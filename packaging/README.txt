@@ -1,4 +1,4 @@
-leaven_nx 0.1.3 (pre-release)
+leaven_nx 0.1.4 (pre-release)
 =============================
 
 LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
@@ -26,10 +26,10 @@ INSTALL
      run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
      configurations prepared". This is done only once.
 
-  Updating is optional, but recommended. From 0.1.2, open leaven_nx in the
-  homebrew menu and choose "Update". By hand, from any version, these three
-  files over the old ones are enough, with no game open; the shaders and your
-  profiles stay:
+  Updating is recommended. From 0.1.2 or 0.1.3, open leaven_nx in the homebrew
+  menu and choose "Update". By hand, from any version, these three files over
+  the old ones are enough, with no game open; the shaders and your profiles
+  stay:
     SaltySD/plugins/leaven_nx.elf
     switch/.overlays/leaven_nx.ovl
     switch/leaven_nx/prepare.nro
@@ -63,6 +63,10 @@ USE
   On a 60 Hz screen (always so in handheld) x2 means 30 real + 30 generated: it
   helps games that run at 30 or less. A 60 fps game needs the dock at 120 Hz:
   Advanced > Docked refresh, with no game open.
+
+  Jagged edges? Advanced > Image quality > Antialiasing, with FXAA or SMAA. It
+  works with Frame Generation or without it, and is off until you choose one.
+  If the overlay asks for it, close the game and open it again once.
 
 NO FRAMES ARE GENERATED
   Look at the first line of the overlay's panel.

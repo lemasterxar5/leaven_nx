@@ -382,4 +382,6 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Simulador: con tres texturas, 60 fps como sin plugin. Con dos, pierden fps los juegos al límite de la GPU (de 57,6 a 50,6 en el peor caso).
   - Comprobado: 16 pruebas en PC, unas 190 partidas al azar (con la opción apagada, las mismas llamadas a NVN) y la imagen de un recorte en una textura más ancha. Carga en 1.017.768 bytes de los 1.048.576 que admite SaltyNX.
   - No entra: con el escalador, en ventanas de texturas propias del plugin y en juegos cuya memoria no se puede mapear sigue haciendo falta la copia. Encendido a mitad de partida con texturas comprimidas, hay que reiniciar el juego.
-  - Instalado por FTP a las 18:52 (plugin 950.368 bytes, overlay 942.136, app 4.521.062), leído de vuelta e igual. **Falta verlo y medirlo en la consola.** No está en la 0.1.3 publicada.
+  - Instalado por FTP a las 18:52 (plugin 950.368 bytes, overlay 942.136, app 4.521.062), leído de vuelta e igual. No está en la 0.1.3 publicada.
+  - El usuario, al probarlo en la consola: «fxaa y smaa estan comprobados y funcionan». Faltan las medidas.
+- 2026-12-31: preparada la versión preliminar 0.1.4 (`v0.1.4`), a petición del usuario: el antialiasing (FXAA y SMAA, con Frame Generation o sin él) y el arreglo de los juegos que esperan a su propio dibujo (Sonic Colors). Las notas parten de las de la 0.1.3 publicadas en GitHub, con su misma estructura.
