@@ -387,3 +387,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
 - 2026-12-31: preparada la versión preliminar 0.1.4 (`v0.1.4`), a petición del usuario: el antialiasing (FXAA y SMAA, con Frame Generation o sin él) y el arreglo de los juegos que esperan a su propio dibujo (Sonic Colors). Las notas parten de las de la 0.1.3 publicadas en GitHub, con su misma estructura.
   - Publicada como preliminar en `5aff382`, descargada de vuelta e igual. Antes, en PC y con el código del actualizador: desde la 0.1.2 y desde la 0.1.3 la encuentra, la instala y conserva perfiles, `exceptions.txt` y `Lossless.dll`.
   - La consola sigue con los archivos de las 18:52: el mismo código, pero la app y el overlay dicen 0.1.3. El FTP estaba cerrado.
+  - El usuario midió en la consola el arreglo de Sonic Colors: «ya lo medi, si funciono». Quitado de las notas de la 0.1.4 el aviso de que solo se había medido en PC.
