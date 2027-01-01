@@ -394,3 +394,5 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Textos nuevos en los diez idiomas, en el overlay y en la app. El plugin ocupa 1.030.056 bytes cargado, de 1.048.576.
   - Visto de paso en el simulador y sin tocar: con Frame Generation y ventana de texturas propias, cuando el juego cambia de recorte, el cuadro anterior se ve un refresco con el recorte nuevo. Ya pasaba antes.
   - Plugin, overlay y app instalados en la consola por FTP a las 21:36, leídos de vuelta e iguales. Falta verlo en un juego.
+  - El usuario, al probarlo en la consola: «funciona y junto a smaa en slime rancher manda alrededor de 4 ms».
+- 2027-01-01: preparada la versión preliminar 0.1.5 (`v0.1.5`), a petición del usuario: el escalador sin Frame Generation. Las notas dicen que actualizar es opcional y que da más opciones de uso; parten de las de la 0.1.4 publicadas en GitHub, con su misma estructura.

@@ -1,4 +1,4 @@
-leaven_nx 0.1.4 (pre-release)
+leaven_nx 0.1.5 (pre-release)
 =============================
 
 LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
@@ -26,10 +26,10 @@ INSTALL
      run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
      configurations prepared". This is done only once.
 
-  Updating is recommended. From 0.1.2 or 0.1.3, open leaven_nx in the homebrew
-  menu and choose "Update". By hand, from any version, these three files over
-  the old ones are enough, with no game open; the shaders and your profiles
-  stay:
+  Updating is optional, but it gives you more options to use. From 0.1.2 or
+  later, open leaven_nx in the homebrew menu and choose "Update". By hand, from
+  any version, these three files over the old ones are enough, with no game
+  open; the shaders and your profiles stay:
     SaltySD/plugins/leaven_nx.elf
     switch/.overlays/leaven_nx.ovl
     switch/leaven_nx/prepare.nro

@@ -1218,8 +1218,8 @@ cabe se escribe en el momento.
 # El escalador sin Frame Generation (`framegen/within.cpp`)
 
 Hasta el 2026-12-31 el escalador solo trabajaba con Frame Generation encendido. Ahora también solo, o con el antialiasing.
-Sigue apagado de fábrica y se enciende en el mismo sitio («Upscaler» → «Mode»). **Comprobado en PC; en la consola, ni visto ni
-medido.**
+Sigue apagado de fábrica y se enciende en el mismo sitio («Upscaler» → «Mode»). Visto en la consola por el usuario: en Slime
+Rancher, junto con el SMAA, unos 4 ms de GPU por cuadro.
 
 ## Cuándo hace algo, y cuándo no
 
