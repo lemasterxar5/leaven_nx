@@ -216,6 +216,14 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Attiva dal prossimo avvio del gioco, che impiega da 5 a 8 secondi in più."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler and the antialiasing run."
+msgstr "Off: funzionano solo l'upscaler e l'antialiasing."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler runs."
+msgstr "Off: funziona solo l'upscaler."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: only the antialiasing runs."
 msgstr "Off: funziona solo l'antialiasing."
 
@@ -277,8 +285,8 @@ msgid "Mode"
 msgstr "Modalità"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "Per i giochi che disegnano meno pixel di quanti ne ha lo schermo. Invece di allargare l'immagine, ricostruisce i bordi. Funziona con la generazione attiva. Auto lo usa solo quando l'immagine del gioco è più piccola dello schermo."
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. In a game that stretches its own picture there is nothing for it to do."
+msgstr "Per i giochi che disegnano meno pixel di quanti ne ha lo schermo. Invece di allargare l'immagine, ricostruisce i bordi. Funziona con la generazione attiva o spenta. In un gioco che allarga da sé la propria immagine non ha nulla da fare."
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -292,6 +300,11 @@ msgstr "Sempre"
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what it would do."
 msgstr "Off in questo gioco: l'esempio mostra che cosa farebbe."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Funziona anche con la generazione fotogrammi spenta. Attivo dal prossimo avvio del gioco."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Filter"
@@ -378,10 +391,6 @@ msgstr "Leviga le scalette sui bordi di tutto ciò che il gioco disegna, anche m
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "Spento in questo gioco: l'esempio mostra cosa farebbe SMAA."
-
-#: apps/prepare/source/app/options.cpp
-msgid "Works with Frame Generation off too. On from the game's next start."
-msgstr "Funziona anche con la generazione fotogrammi spenta. Attivo dal prossimo avvio del gioco."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

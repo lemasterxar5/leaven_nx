@@ -271,8 +271,11 @@ public:
     [[nodiscard]] const CropRect& crop() const noexcept {
         return crop_;
     }
-    // Copies recorded for another crop.
-    [[nodiscard]] bool set_crop(CropRect crop) noexcept;
+    // Copies recorded for another crop. back_width and back_height: what the
+    // real frame's way back into the window reaches at the least, when it is
+    // more than the crop (upscaled within its own image).
+    [[nodiscard]] bool set_crop(
+        CropRect crop, std::uint32_t back_width = 0, std::uint32_t back_height = 0) noexcept;
     // What the display shows of a window texture: the crop, or all of it
     // when there is none that fits.
     [[nodiscard]] CropRect shown_rect() const noexcept;
@@ -419,6 +422,8 @@ private:
     // at every crop).
     std::uint32_t copy_width_{};
     std::uint32_t copy_height_{};
+    std::uint32_t back_width_{};
+    std::uint32_t back_height_{};
     std::array<Shared, max_slots> scaled_{};
     // from_drawn: the generator's history, laid out as the scaled images.
     std::array<Shared, input_count> inputs_{};

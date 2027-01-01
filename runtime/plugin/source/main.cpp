@@ -78,7 +78,7 @@ constexpr std::uint32_t trace_report_period = 1800;
 
 std::array<char, lsfg::profile::max_text_size> g_profile_text{};
 lsfg::profile::Profile g_profile{};
-// The title's profile turns generation or the antialiasing on: only then does
+// The title's profile turns generation, the antialiasing or the upscaler on: only then does
 // the plugin do more in the game than watch its window.
 bool g_working{};
 bool g_reporting_enabled{};
@@ -283,14 +283,18 @@ int main() {
     // generation asks for the profile to be saved and the game restarted.
     // The rest of the plugin stays out of such a game too: no thread, no lock
     // around its queues' calls, nothing on its driver's session or channels.
-    // The antialiasing works without generation as well: the same plugin with
-    // no shader caches and fewer window textures.
+    // The antialiasing and the upscaler work without generation as well: the
+    // same plugin with no shader caches and fewer window textures.
     const bool generating = profiled && control.enabled != 0;
     const bool smoothing = profiled && control.antialiasing != lsfg::protocol::Antialiasing::off;
-    const bool working = generating || smoothing;
+    const auto upscales = [](const lsfg::protocol::UpscaleSettings& settings) noexcept {
+        return settings.mode != lsfg::protocol::UpscaleMode::off;
+    };
+    const bool upscaling = profiled && (upscales(control.upscale_docked) || upscales(control.upscale_handheld));
+    const bool working = generating || smoothing || upscaling;
     g_working = working;
     lsfg::plugin::framegen::seed(control);
-    lsfg::plugin::framegen::seed_start(generating, smoothing);
+    lsfg::plugin::framegen::seed_start(generating, smoothing || upscaling);
     lsfg::plugin::framegen::seed_window_textures(working ? g_profile.presentation.window_textures
                                                          : lsfg::profile::Presentation::window_textures_off);
     if (lsfg::plugin::link::prepare()) {

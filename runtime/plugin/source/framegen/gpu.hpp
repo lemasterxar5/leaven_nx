@@ -23,6 +23,8 @@
 
 namespace lsfg::plugin::framegen {
 
+class Within;
+
 struct Rect {
     std::uint32_t x{};
     std::uint32_t y{};
@@ -142,6 +144,15 @@ public:
         Rect crop, std::uint32_t src_width, std::uint32_t src_height, const DkImage& dst, std::uint32_t dst_width,
         std::uint32_t dst_height, float sharpness, float flat, const DkImage* also = nullptr,
         bool also_bgr = false) noexcept;
+    // The same over the texture the picture is in (an RGBA8 image that takes
+    // shader stores): from its crop into its first width columns and height
+    // rows, neither less than the crop's. Nothing else in the list may be
+    // writing it; everything after waits for a full barrier with the image
+    // cache invalidated, the caller's. False, nothing recorded, when the
+    // picture is where that cannot be done.
+    [[nodiscard]] bool upscale_within(DkCmdBuf commands, Within& own, protocol::UpscaleFilter filter, bool fp16,
+        bool edges, const DkImage& window, std::uint32_t window_width, std::uint32_t window_height, Rect crop,
+        std::uint32_t width, std::uint32_t height, float sharpness, float flat) noexcept;
     // Whether a pass asked to smooth edges does: not bilinear's, and not when
     // there was no memory for the marks.
     [[nodiscard]] bool smooths_edges(const protocol::UpscaleFilter filter) const noexcept {
@@ -233,6 +244,16 @@ private:
     Block sampler_descriptors_;
     Block uniforms_;
     Block timestamps_;
+    // What upscaling takes with these settings: a walk down the crop, or a
+    // pass pixel by pixel in groups of 8 x 8; and after it "Smooth edges".
+    struct Passes {
+        const DkShader* shader{};
+        const DkShader* then{};
+        bool walk{};
+        bool smooth{};
+    };
+    [[nodiscard]] Passes passes_for(protocol::UpscaleFilter filter, bool fp16, bool edges, float flat,
+        std::uint32_t marks_bytes) noexcept;
     // What "Smooth edges" writes down between its two passes.
     [[nodiscard]] bool marks_fit(std::uint32_t bytes) noexcept;
     std::unique_ptr<Block> marks_;

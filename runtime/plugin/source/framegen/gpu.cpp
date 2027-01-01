@@ -448,6 +448,22 @@ bool Gpu::marks_fit(const std::uint32_t bytes) noexcept {
     return true;
 }
 
+Gpu::Passes Gpu::passes_for(const protocol::UpscaleFilter filter, const bool fp16, const bool edges, const float flat,
+    const std::uint32_t marks_bytes) noexcept {
+    const bool smooth = edges && filter != protocol::UpscaleFilter::bilinear && marks_fit(marks_bytes);
+    if (filter == protocol::UpscaleFilter::mako && !smooth && fp16 && fp16_valid_) {
+        return {&mako_fp16_, nullptr, false, false};
+    }
+    if (filter == protocol::UpscaleFilter::mako) {
+        return {flat > 0.0F ? (smooth ? &mako_flat_marks_ : &mako_flat_) : (smooth ? &mako_marks_ : &mako_),
+            &mako_edges_, true, smooth};
+    }
+    if (filter == protocol::UpscaleFilter::fsr1) {
+        return {smooth ? &fsr1_marks_ : &fsr1_, &fsr1_edges_, true, smooth};
+    }
+    return {&bilinear_, nullptr, false, false};
+}
+
 void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter, const bool fp16, const bool edges,
     const DkImage& src, const Rect crop, const std::uint32_t src_width, const std::uint32_t src_height,
     const DkImage& dst, const std::uint32_t dst_width, const std::uint32_t dst_height, const float sharpness,
@@ -472,22 +488,7 @@ void Gpu::upscale(const DkCmdBuf commands, const protocol::UpscaleFilter filter,
     bind_tables(commands);
 
     const std::uint32_t marks_bytes = mako::marks_bytes(dst_width, crop.height);
-    const bool smooth = edges && filter != protocol::UpscaleFilter::bilinear && marks_fit(marks_bytes);
-    // Pixel by pixel, in groups of 8 x 8; the others walk down the crop.
-    bool walk = false;
-    const DkShader* shader = &bilinear_;
-    const DkShader* then = nullptr;
-    if (filter == protocol::UpscaleFilter::mako && !smooth && fp16 && fp16_valid_) {
-        shader = &mako_fp16_;
-    } else if (filter == protocol::UpscaleFilter::mako) {
-        walk = true;
-        shader = flat > 0.0F ? (smooth ? &mako_flat_marks_ : &mako_flat_) : (smooth ? &mako_marks_ : &mako_);
-        then = &mako_edges_;
-    } else if (filter == protocol::UpscaleFilter::fsr1) {
-        walk = true;
-        shader = smooth ? &fsr1_marks_ : &fsr1_;
-        then = &fsr1_edges_;
-    }
+    const auto [shader, then, walk, smooth] = passes_for(filter, fp16, edges, flat, marks_bytes);
     dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
     const UpscaleParams params = mako::params(mako::Inputs{crop.x, crop.y, crop.width, crop.height, src_width,
         src_height, dst_width, dst_height, sharpness, flat, also == nullptr ? 0 : also_bgr ? 2 : 1});

@@ -25,6 +25,9 @@
 //   - that rule: a stepped line comes out nearer to the true one, and
 //     corners, single texels, straight borders and edges the game smoothed
 //     stay where they are.
+// The third, the upscaler within one texture (within_plan.hpp): the same
+// passes in its steps, over the picture they read, leave the same result as
+// with an image of its own, whatever order a step's stores land in.
 // And the shader sources carry MAKO's and FSR 1's constants.
 
 #include <algorithm>
@@ -43,6 +46,7 @@
 #include <vector>
 
 #include "framegen/mako_params.hpp"
+#include "framegen/within_plan.hpp"
 #include "glsl.hpp"
 
 // The shaders themselves, one namespace for each way they are built.
@@ -1118,6 +1122,206 @@ void test_edges_move() {
 }
 
 // The members of a shader's MakoParams block, in order, without comments.
+// The picture in a texture of the window's and the result over it, step by
+// step as Gpu::upscale_within does it. Before each step all it will store is
+// spoilt in the texture: none of it may be read from there.
+namespace within = lsfg::plugin::framegen::within;
+struct Within {
+    int window_width;
+    int window_height;
+    int crop_x;
+    int crop_y;
+    int crop_width;
+    int crop_height;
+    int width;
+    int height;
+};
+void within_is_the_same(const Within& size, const Shader& walk, const Shader* const edges, const float flat,
+    std::size_t& most_steps) {
+    const Frame whole = colours(size.crop_width, size.crop_height, 0, 0);
+    const Look look{size.width, size.height, 0.6F, flat, 0};
+    const std::string name = named(whole, look) + (size.crop_y != 0 ? " from the bottom" : "") + (edges != nullptr ? " with edges" : "");
+    const glsl::Target should = [&] {
+        Drawn drawn = draw(whole, look, walk);
+        if (edges != nullptr) {
+            const glsl::Target moved = draw(whole, look, walk, edges).first;
+            return moved;
+        }
+        return drawn.first;
+    }();
+
+    const auto place = [&size](const int x, const int y) { return static_cast<std::size_t>(y * size.window_width + x); };
+    std::vector<glsl::vec4> window(place(0, size.window_height), glsl::vec4{7.0F, -5.0F, 9.0F, 3.0F});
+    for (int y = 0; y < size.crop_height; ++y) {
+        for (int x = 0; x < size.crop_width; ++x) {
+            window[place(size.crop_x + x, size.crop_y + y)] = whole.at(x, y);
+        }
+    }
+    std::vector<glsl::vec4> apart(place(0, within::rows_apart), glsl::vec4{5.0F, 8.0F, -6.0F, 2.0F});
+
+    const within::Ask ask{size.crop_y, size.crop_height, size.height, true, edges != nullptr};
+    const within::Plan plan = within::plan(ask);
+    require(plan.fits, name + ": it can be done within the texture");
+    most_steps = std::max(most_steps, plan.count);
+    const auto u = [](const int v) { return static_cast<std::uint32_t>(v); };
+    const mako::Params params = mako::params(mako::Inputs{u(size.crop_x), u(size.crop_y), u(size.crop_width),
+        u(size.crop_height), u(size.window_width), u(size.window_height), u(size.width), u(size.height), look.sharpness,
+        flat, 0});
+    const std::uint32_t columns = mako::walk_columns(u(size.width));
+    std::vector<glsl::uint> marks(mako::marks_bytes(u(size.width), u(size.crop_height)) / 4U, 0xDEADBEEFU);
+    bool together = true;
+    const auto run = [&](const Shader& shader, const mako::Params& with, const bool from_apart, glsl::Target& into,
+                         const std::size_t first_strip, const std::uint32_t rows) {
+        std::memcpy(shader.params, &with, sizeof(with));
+        *shader.src = from_apart ? glsl::sampler2D{size.window_width, within::rows_apart, apart.data()}
+                                 : glsl::sampler2D{size.window_width, size.window_height, window.data()};
+        shader.dst->to = &into;
+        shader.dst2->to = &into;
+        // The marks from that strip on.
+        const auto begin = marks.begin() + static_cast<std::ptrdiff_t>(first_strip * columns * 32U);
+        glsl::marks.words.assign(begin, marks.end());
+        glsl::past_the_end = false;
+        together = glsl::dispatch(shader.main_of_lane, columns, rows) && !glsl::past_the_end && together;
+        std::copy(glsl::marks.words.begin(), glsl::marks.words.end(), begin);
+    };
+    const auto merged = [&](const glsl::Target& from) {
+        for (std::size_t i = 0; i < from.stores.size(); ++i) {
+            if (from.stores[i] != 0) {
+                window[place(static_cast<int>(i) % size.width, static_cast<int>(i) / size.width)] = from.pixels[i];
+            }
+        }
+    };
+    for (std::size_t index = 0; index < plan.count; ++index) {
+        const within::Step& step = plan.steps[index];
+        if (step.apart) {
+            within::keep(step, [&](const int from, const int to, const int rows) {
+                require(from >= 0 && to >= 0 && std::max(from, to) + rows <= within::rows_apart
+                        && std::abs(from - to) >= rows, name + ": the rows kept move without running into each other");
+                std::copy_n(apart.begin() + static_cast<std::ptrdiff_t>(place(0, from)), place(0, rows),
+                    apart.begin() + static_cast<std::ptrdiff_t>(place(0, to)));
+            });
+            require(step.copied.from + step.origin >= 0 && step.copied.to + step.origin <= within::rows_apart,
+                name + ": the rows copied fit in the memory apart");
+            for (int y = step.copied.from; y < step.copied.to; ++y) {
+                for (int x = 0; x < size.crop_width; ++x) {
+                    apart[place(x, y + step.origin)] = window[place(size.crop_x + x, size.crop_y + y)];
+                }
+            }
+        }
+        const mako::Params with = within::step_params(params, plan, step, u(size.window_width), u(within::rows_apart));
+        const auto strips = static_cast<std::uint32_t>(step.last - step.first);
+        const std::vector<glsl::uint> marks_before = marks;
+        const std::vector<glsl::vec4> window_before = window;
+        for (const bool spoilt : {false, true}) {
+            glsl::Target walked(size.width, size.height);
+            marks = marks_before;
+            run(walk, with, step.apart, walked, static_cast<std::size_t>(step.first), strips);
+            glsl::Target edged(size.width, size.height);
+            if (edges != nullptr && step.edge_last > step.edge_first) {
+                run(*edges, within::edge_params(with, plan, step), step.apart, edged,
+                    static_cast<std::size_t>(step.edge_first / within::edges_per_strip),
+                    static_cast<std::uint32_t>(step.edge_last - step.edge_first));
+            }
+            require(walked.outside == 0 && edged.outside == 0, name + ": no store outside the output");
+            if (spoilt) {
+                window = window_before;
+                merged(walked);
+                merged(edged);
+                continue;
+            }
+            for (glsl::Target* const target : {&walked, &edged}) {
+                std::fill(target->pixels.begin(), target->pixels.end(), glsl::vec4{-9.0F, 6.0F, 8.0F, 0.0F});
+                merged(*target);
+            }
+        }
+    }
+    require(together, name + ": the groups go together, inside their lists");
+    double most = 0.0;
+    for (int y = 0; y < size.height; ++y) {
+        for (int x = 0; x < size.width; ++x) {
+            const glsl::vec4& is = window[place(x, y)];
+            const glsl::vec4& was = should.pixels[static_cast<std::size_t>(y * size.width + x)];
+            most = std::max({most, static_cast<double>(std::abs(is.x - was.x)), static_cast<double>(std::abs(is.y - was.y)),
+                static_cast<double>(std::abs(is.z - was.z))});
+        }
+    }
+    require(most < 2e-3, name + ": the same picture as in an image of its own, to " + std::to_string(most));
+}
+
+void test_within() {
+    // Heights a game may draw in a window of 1080 or 720 rows, a few columns
+    // of each; the picture at the texture's top, and at its bottom.
+    std::size_t most_steps = 0;
+    for (const auto& [crop, height] : {std::pair{540, 1080}, {720, 1080}, {810, 1080}, {900, 1080}, {972, 1080},
+             {1008, 1080}, {1060, 1080}, {1079, 1080}, {1080, 1080}, {360, 720}, {480, 720}, {540, 720}, {600, 720},
+             {648, 720}, {719, 720}, {720, 720}, {45, 64}, {31, 33}, {33, 64}, {5, 40}, {1, 32}}) {
+        for (const bool bottom : {false, true}) {
+            const Within size{70, height, bottom ? 3 : 0, bottom ? height - crop : 0, 33, crop, 64, height};
+            within_is_the_same(size, walk_mako_shader, nullptr, 0.0F, most_steps);
+            within_is_the_same(size, walk_mako_flat_marks_shader, &edges_mako_shader, 0.02F, most_steps);
+            within_is_the_same(size, walk_fsr1_marks_shader, &edges_fsr1_shader, 0.0F, most_steps);
+        }
+    }
+    // Every height, and the passes that go pixel by pixel (a texel above the
+    // pixels' and two below): the rows alone.
+    std::size_t pixel_steps = 0;
+    std::size_t usual_steps = 0;  // from half of the rows up
+    for (const int height : {720, 1080}) {
+        for (int crop = 90; crop <= height; ++crop) {
+            for (const bool bottom : {false, true}) {
+                const int crop_y = bottom ? height - crop : 0;
+                for (const bool edges : {false, true}) {
+                    const within::Plan plan = within::plan({crop_y, crop, height, true, edges});
+                    require(plan.fits, std::to_string(crop) + " rows to " + std::to_string(height));
+                    most_steps = std::max(most_steps, plan.count);
+                    usual_steps = std::max(usual_steps, 2 * crop >= height ? plan.count : 0U);
+                }
+                const within::Plan plan = within::plan({crop_y, crop, height, false, false});
+                require(plan.fits, std::to_string(crop) + " rows to " + std::to_string(height) + " by pixels");
+                pixel_steps = std::max(pixel_steps, plan.count);
+                constexpr int gone = -1;
+                std::vector<int> window(static_cast<std::size_t>(height), gone);
+                std::vector<int> apart(static_cast<std::size_t>(within::rows_apart), gone);
+                for (int y = 0; y < crop; ++y) {
+                    window[static_cast<std::size_t>(crop_y + y)] = y;
+                }
+                int done = 0;
+                bool right = true;
+                for (std::size_t index = 0; index < plan.count; ++index) {
+                    const within::Step& step = plan.steps[index];
+                    if (step.apart) {
+                        within::keep(step, [&](const int from, const int to, const int rows) {
+                            std::copy_n(apart.begin() + from, rows, apart.begin() + to);
+                        });
+                        for (int y = step.copied.from; y < step.copied.to; ++y) {
+                            apart[static_cast<std::size_t>(y + step.origin)] = window[static_cast<std::size_t>(crop_y + y)];
+                        }
+                    }
+                    const int from = step.first * within::group;
+                    const int to = std::min(step.last * within::group, height);
+                    for (int y = from; y < to; ++y) {
+                        window[static_cast<std::size_t>(y)] = gone;
+                    }
+                    done += to - from;
+                    for (int y = from; y < to; ++y) {
+                        const int b = static_cast<int>(std::floor((y + 0.5) * crop / height - 0.5));
+                        for (int row = b - 1; row <= b + 2; ++row) {
+                            const int want = std::clamp(row, 0, crop - 1);
+                            right = right && (step.apart ? apart[static_cast<std::size_t>(want + step.origin)]
+                                                         : window[static_cast<std::size_t>(crop_y + want)]) == want;
+                        }
+                    }
+                }
+                require(right && done == height, std::to_string(crop) + " rows to " + std::to_string(height)
+                    + " by pixels: each row read before it is written over, and all done");
+            }
+        }
+    }
+    std::printf("within: up to %zu steps, %zu from half of the rows up, %zu by pixels\n", most_steps, usual_steps, pixel_steps);
+    require(!within::plan({10, 500, 720, true, false}).fits, "a picture in the middle of its texture stays as it is");
+    require(!within::plan({0, 1080, 720, true, false}).fits, "and so does one larger than the result");
+}
+
 std::string params_block(const std::string& source) {
     const std::size_t from = source.find("uniform MakoParams {\n");
     const std::size_t to = source.find("} p;", from);
@@ -1155,12 +1359,14 @@ void test_sources() {
     }
     // The shorter blocks are the beginning of the shared one.
     for (const std::string* const source : {&fp16, &plain}) {
+        require(source->find("ivec2 o = ivec2(gl_GlobalInvocationID.xy) + p.out_origin;") != std::string::npos,
+            "the passes by pixels from the dispatch's first one on");
         const std::string block = params_block(*source);
         require(block.size() > 100 && params_block(common).starts_with(block), "the same parameters, member by member");
     }
-    require(params_block(common).ends_with("intboth;ivec2groups;ivec2unused;"), "the walk's groups last (std140 offset 112)");
+    require(params_block(common).ends_with("intboth;ivec2groups;intfirst_edge;intunused;"), "the walk's groups last (std140 offset 112)");
     {
-        const std::size_t exit = fp16.find("if (all(equal(lmin, lmax))) {\n        put(o + p.out_origin, t00);");
+        const std::size_t exit = fp16.find("if (all(equal(lmin, lmax))) {\n        put(o, t00);");
         require(exit != std::string::npos, "the one-colour store");
         require(exit < fp16.find("vec4 bilinear = mix(") && exit < fp16.find("makoCubicWeights(fr")
                 && exit < fp16.find("vec4 centre = mix("),
@@ -1202,8 +1408,9 @@ void test_sources() {
             "groups of one warp");
     }
     const std::string slices = std::to_string(mako::edge_groups);
-    require(edges.find("gl_WorkGroupID.y / " + slices + "u") != std::string::npos
-            && edges.find("gl_WorkGroupID.y % " + slices + "u * " + std::to_string(32U / mako::edge_groups) + "u")
+    require(edges.find("group = gl_WorkGroupID.y + uint(p.first_edge);") != std::string::npos
+            && edges.find("group / " + slices + "u") != std::string::npos
+            && edges.find("group % " + slices + "u * " + std::to_string(32U / mako::edge_groups) + "u")
                 != std::string::npos,
         "a strip is edge_groups of the second pass");
     // AMD's notice stays with what is AMD's.
@@ -1234,6 +1441,7 @@ int main() {
     test_one_colour_exact();
     test_edges_pass();
     test_edges_move();
+    test_within();
     test_sources();
     if (g_failures != 0) {
         std::printf("mako_tests: %d failures\n", g_failures);

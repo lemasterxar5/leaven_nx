@@ -46,7 +46,8 @@ void seed_window_textures(std::uint8_t setting) noexcept;
 // enable it): none of its memory was set aside, so turning generation on
 // from the overlay builds nothing until the profile is saved and the game
 // restarted.
-void seed_start(bool generating, bool smoothing) noexcept;
+// by_itself: the antialiasing or the upscaler is on, which run without it.
+void seed_start(bool generating, bool by_itself) noexcept;
 
 // From nvnWindowBuilderSetTextures: when generation needs more textures than
 // the game gave, the window's own (virtual_window.hpp).
@@ -54,7 +55,8 @@ void seed_start(bool generating, bool smoothing) noexcept;
 [[nodiscard]] bool extend_window(const nvn::WindowBuilder* builder, nvn::Texture* const* game, std::uint32_t game_count,
     const instrument::TextureRecord* records, nvn::Texture* const*& textures, std::uint32_t& count) noexcept;
 // Whether the game's textures for its window are to be made without
-// compression: the antialiasing is on and works in them (WindowImages).
+// compression: the antialiasing is on, or the upscaler without generation, and
+// works in them (WindowImages).
 [[nodiscard]] bool plain_textures() noexcept;
 
 // Called once the game's device and functions are known.

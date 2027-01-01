@@ -42,7 +42,7 @@ layout(std140, binding = 0) uniform MakoParams {
     vec2 tex_inv;       // 1 / the source texture's size
     vec2 out_inv;       // 1 / the output's size
     ivec2 out_size;
-    ivec2 out_origin;
+    ivec2 out_origin;   // this dispatch's first pixel
     float sharpness;    // renut_mako_sharpness, 0 to 1
     float flat_threshold; // renut_mako_flat, 0 disables the early exit
     vec2 tap_lo;        // src_origin + 0.5
@@ -114,7 +114,7 @@ vec4 tap(float x, float y)
 
 void main()
 {
-    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy) + p.out_origin;
     if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
         return;
     }
@@ -135,13 +135,13 @@ void main()
     vec4 lmin = min(min(t00, t10), min(t01, t11));
     vec4 lmax = max(max(t00, t10), max(t01, t11));
     if (all(equal(lmin, lmax))) {
-        put(o + p.out_origin, t00);
+        put(o, t00);
         return;
     }
     vec4 bilinear = mix(mix(t00, t10, fr.x), mix(t01, t11, fr.x), fr.y);
     vec3 range = lmax.rgb - lmin.rgb;
     if (max(max(range.r, range.g), range.b) < p.flat_threshold) {
-        put(o + p.out_origin, bilinear);
+        put(o, bilinear);
         return;
     }
 
@@ -190,5 +190,5 @@ void main()
     vec3 sharpened = baseColor + (baseColor - localAverage) * gain;
     float envelope = 3.0 * (0.02 + contrast * 0.08);
     sharpened = clamp(sharpened, lmin.rgb - envelope, lmax.rgb + envelope);
-    put(o + p.out_origin, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
+    put(o, vec4(max(sharpened, 0.0), clamp(rec.a, 0.0, 1.0)));
 }

@@ -216,6 +216,14 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "次のゲーム起動から有効です。起動に 5～8 秒長くかかります。"
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler and the antialiasing run."
+msgstr "オフ：アップスケーラーとアンチエイリアスだけが動きます。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler runs."
+msgstr "オフ：アップスケーラーだけが動きます。"
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: only the antialiasing runs."
 msgstr "オフ：アンチエイリアスだけが動きます。"
 
@@ -277,8 +285,8 @@ msgid "Mode"
 msgstr "モード"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "画面より少ない画素で描くゲーム向けです。引き伸ばす代わりに輪郭を作り直します。フレーム生成がオンのときに働きます。「自動」は、ゲームの画像が画面より小さいときだけ使います。"
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. In a game that stretches its own picture there is nothing for it to do."
+msgstr "画面より少ない画素で描くゲーム向けです。引き伸ばす代わりに輪郭を作り直します。フレーム生成がオンでもオフでも働きます。ゲームが自分で画像を引き伸ばす場合は、することがありません。"
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -292,6 +300,11 @@ msgstr "常に"
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what it would do."
 msgstr "このゲームではオフです。例はオンにした場合の表示です。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "フレーム生成がオフでも使えます。次のゲーム起動から有効です。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Filter"
@@ -378,10 +391,6 @@ msgstr "ゲームが描くものすべての輪郭のギザギザをなめらか
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "このゲームではオフです。例は SMAA の効果を示します。"
-
-#: apps/prepare/source/app/options.cpp
-msgid "Works with Frame Generation off too. On from the game's next start."
-msgstr "フレーム生成がオフでも使えます。次のゲーム起動から有効です。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

@@ -49,6 +49,11 @@ template <protocol::Optimization bit>
 }
 
 // One upscaler for both screens, as in the overlay.
+[[nodiscard]] bool upscales(const Values& v) noexcept {
+    return v.control.upscale_docked.mode != protocol::UpscaleMode::off
+        || v.control.upscale_handheld.mode != protocol::UpscaleMode::off;
+}
+
 [[nodiscard]] const protocol::UpscaleSettings& upscale(const Values& v) noexcept {
     return v.control.upscale_docked;
 }
@@ -131,6 +136,9 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         [](Values& v, const std::size_t on) { v.control.enabled = on != 0 ? 1 : 0; },
         [](const Values& v) {
             return std::string(v.control.enabled != 0 ? tr("On from the game's next start, which takes 5 to 8 seconds longer.")
+                    : upscales(v) && v.control.antialiasing != protocol::Antialiasing::off
+                    ? tr("Off: only the upscaler and the antialiasing run.")
+                    : upscales(v) ? tr("Off: only the upscaler runs.")
                     : v.control.antialiasing != protocol::Antialiasing::off
                     ? tr("Off: only the antialiasing runs.")
                     : tr("Off: the game runs as if leaven_nx was not there."));
@@ -155,7 +163,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
     Group upscaler{"Upscaler", {}};
     upscaler.options.push_back({"Mode",
         "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. "
-        "It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen.",
+        "It works with Frame Generation on or off. In a game that stretches its own picture there is nothing for it to do.",
         Example::upscaler, Focus::letters, Screen::any, {{"Sharper", true}, {"More GPU", false}},
         [](const Values&) { return Names{tr("Off"), tr("Auto"), tr("Always")}; },
         [](const Values& v) { return static_cast<std::size_t>(upscale(v).mode); },
@@ -163,7 +171,9 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
             change_upscale(v, [at](protocol::UpscaleSettings& s) { s.mode = static_cast<protocol::UpscaleMode>(at); });
         },
         [](const Values& v) {
-            return std::string(upscale(v).mode == protocol::UpscaleMode::off ? tr("Off in this game: the example shows what it would do.") : "");
+            return std::string(upscale(v).mode == protocol::UpscaleMode::off ? tr("Off in this game: the example shows what it would do.")
+                    : v.control.enabled == 0 ? tr("Works with Frame Generation off too. On from the game's next start.")
+                                             : "");
         }});
     upscaler.options.push_back({"Filter",
         "How the picture is rebuilt. Mako gives the best result for its cost. FSR 1 is AMD's: a little sharper, and it takes "

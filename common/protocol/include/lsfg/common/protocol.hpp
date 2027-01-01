@@ -311,6 +311,10 @@ enum StatusFlag : std::uint32_t {
     // Or turned on in a game that started with everything off: from its next
     // start.
     status_antialiasing_off_at_start = 1U << 21U,
+    // The same of the upscaler without Frame Generation.
+    status_upscale_no_memory = 1U << 22U,
+    status_upscale_no_format = 1U << 23U,
+    status_upscale_off_at_start = 1U << 24U,
 };
 
 // Written by the runtime, read by the overlay.

@@ -18,7 +18,7 @@ struct Params {
     float tex_inv[2];
     float out_inv[2];
     std::int32_t out_size[2];
-    std::int32_t out_origin[2];
+    std::int32_t out_origin[2];  // this dispatch's first pixel, in the passes that go pixel by pixel
     float sharpness;
     float flat_threshold;
     // Worked out once here instead of in every invocation: the texel values
@@ -32,8 +32,9 @@ struct Params {
     std::int32_t last[2];    // int(src_size) - 1
     float sharpen;           // 3 * sharpness, the same single-precision product
     std::int32_t both;       // the second image (the real frame's output) takes every store too: 1 as is, 2 B, G, R
-    std::int32_t groups[2];  // of the walk: walk_columns and walk_strips
-    std::int32_t unused[2];
+    std::int32_t groups[2];  // of the walk: walk_columns and walk_strips, or the strips from this dispatch's first one on
+    std::int32_t first_edge;  // groups of "Smooth edges" before this dispatch's first, less than a strip's
+    std::int32_t unused;
 };
 static_assert(sizeof(Params) == 128 && sizeof(Params) % 16 == 0);
 // The std140 offsets the shaders read them at.
@@ -89,7 +90,8 @@ struct Inputs {
         3.0F * in.sharpness,
         in.both,
         {static_cast<std::int32_t>(walk_columns(in.dst_width)), static_cast<std::int32_t>(walk_strips(in.crop_height))},
-        {0, 0},
+        0,
+        0,
     };
 }
 

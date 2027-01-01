@@ -14,7 +14,7 @@ msgstr ""
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/status_panel.hpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Off"
 msgstr "Off"
 
@@ -83,13 +83,16 @@ msgid "Always"
 msgstr "Sempre"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (restart the game)"
 msgstr " (riavvia il gioco)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (no memory)"
 msgstr " (niente memoria)"
 
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid " (not in this game)"
 msgstr " (non in questo gioco)"
@@ -512,8 +515,16 @@ msgid "Restart the game for the antialiasing"
 msgstr "Riavvia il gioco per l'antialiasing"
 
 #: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game for the upscaler"
+msgstr "Riavvia il gioco per l'upscaler"
+
+#: overlay/leaven_nx/source/main.cpp
 msgid "Not enough memory: Advanced, Memory"
 msgstr "Memoria insufficiente: Avanzate, Memoria"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Nothing to upscale"
+msgstr "Nulla da ingrandire"
 
 #: overlay/leaven_nx/source/memory_bar.hpp
 msgid "Nothing made yet: if it stays so, save this game's profile and restart the game"
@@ -720,6 +731,14 @@ msgstr "In generazione"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Starting"
 msgstr "Avvio"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler and antialiasing"
+msgstr "Upscaler e antialiasing"
+
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Only the upscaler"
+msgstr "Solo l'upscaler"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Only antialiasing"

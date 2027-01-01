@@ -12,6 +12,7 @@
 
 #include "clocks.hpp"
 #include "memory_bar.hpp"
+#include "status_panel.hpp"
 #include "thread_check.hpp"
 
 #include <lsfg/common/language.hpp>
@@ -247,13 +248,19 @@ inline constexpr std::uint32_t reserve_steps[] = {0, 16, 24, 32, 40, 48, 56, 64,
 // plugin takes what it needs of it, and always leaves the game some.
 inline constexpr std::uint32_t running_reserve = 64;
 
+// Whether the upscaler is on, docked or handheld.
+inline bool upscales(const protocol::ControlBlock& settings) {
+    return settings.upscale_docked.mode != protocol::UpscaleMode::off
+        || settings.upscale_handheld.mode != protocol::UpscaleMode::off;
+}
+
 // What a title's profile sets aside, and its name when it has one.
 struct ProfileReserve {
     std::uint32_t mb{};
     // Taken from the running game, mb at the most, not set aside before it
     // starts (reserve_when = running).
     bool running{};
-    bool enabled{};  // generation or the antialiasing: the plugin does something in it
+    bool enabled{};  // generation, the antialiasing or the upscaler: the plugin does something in it
     bool readable{};
     char name[64]{};
 };
@@ -275,7 +282,8 @@ inline ProfileReserve profile_reserve(const std::uint64_t title_id) {
     out.mb = parsed.presentation.reserve_mb;
     out.running = out.mb != 0 && parsed.presentation.reserve_running;
     out.enabled = parsed.has_settings
-        && (parsed.settings.enabled != 0 || parsed.settings.antialiasing != protocol::Antialiasing::off);
+        && (parsed.settings.enabled != 0 || parsed.settings.antialiasing != protocol::Antialiasing::off
+            || upscales(parsed.settings));
     const std::string_view name = parsed.name_view();
     std::snprintf(out.name, sizeof(out.name), "%.*s", static_cast<int>(name.size()), name.data());
     return out;
@@ -440,6 +448,23 @@ inline const char* upscale_mode_name(const protocol::UpscaleMode mode) {
         return tr("Always");
     }
     return "?";
+}
+
+// The upscaler's mode, and why it does not run without generation when it
+// cannot.
+inline const char* upscale_left_out(const std::uint32_t flags) {
+    return (flags & protocol::status_upscale_off_at_start) != 0 ? tr(" (restart the game)")
+        : (flags & protocol::status_upscale_no_memory) != 0     ? tr(" (no memory)")
+        : (flags & protocol::status_upscale_no_format) != 0     ? tr(" (not in this game)")
+                                                                 : "";
+}
+inline std::string upscale_text(const protocol::UpscaleMode mode) {
+    std::string text(upscale_mode_name(mode));
+    protocol::StatusBlock status;
+    if (mode != protocol::UpscaleMode::off && read_status(status)) {
+        text += upscale_left_out(status.flags);
+    }
+    return text;
 }
 
 // The antialiasing asked for, and why it does not run when it cannot.
@@ -805,7 +830,7 @@ public:
         auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Upscaler"));
         auto* const list = new tsl::elm::List();
         list->addItem(saved_ = new tsl::elm::CategoryHeader(saved_text()));
-        add_cycle(list, tr("Mode"), [this] { return std::string(upscale_mode_name(settings_.mode)); }, [this] {
+        mode_ = add_cycle(list, tr("Mode"), [this] { return upscale_text(settings_.mode); }, [this] {
             static constexpr protocol::UpscaleMode modes[] = {
                 protocol::UpscaleMode::automatic, protocol::UpscaleMode::always, protocol::UpscaleMode::off};
             settings_.mode = next_of(settings_.mode, modes);
@@ -830,6 +855,16 @@ public:
         return frame;
     }
 
+    void update() override {
+        // A moment after a press the plugin says whether it had room for it.
+        if (++tick_ % 15 == 1 && mode_ != nullptr) {
+            if (const std::string text = upscale_text(settings_.mode); text != shown_) {
+                mode_->setValue(text);
+                shown_ = text;
+            }
+        }
+    }
+
 private:
     static const char* saved_text() {
         return tr("Docked and handheld (saved by itself)");
@@ -844,8 +879,8 @@ private:
         saved_->setText(done ? saved_text() : tr("Applied, but it could not be saved"));
     }
 
-    void add_cycle(tsl::elm::List* const list, const char* const label, std::function<std::string()> value,
-        std::function<void()> next) {
+    tsl::elm::ListItem* add_cycle(tsl::elm::List* const list, const char* const label,
+        std::function<std::string()> value, std::function<void()> next) {
         auto* const item = new tsl::elm::ListItem(label, value());
         item->setClickListener([this, item, value, next](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
@@ -857,6 +892,7 @@ private:
             return true;
         });
         list->addItem(item);
+        return item;
     }
 
     void add_toggle(tsl::elm::List* const list, const char* const label, std::uint8_t& flag) {
@@ -871,6 +907,9 @@ private:
     std::uint64_t title_id_;
     protocol::UpscaleSettings settings_{};
     tsl::elm::CategoryHeader* saved_{};
+    tsl::elm::ListItem* mode_{};
+    std::string shown_;
+    std::uint32_t tick_{};
 };
 
 // A dump kept apart, dump-01.txt to dump-99.txt, the first name free: its
@@ -958,7 +997,8 @@ public:
             return;
         }
         // The plugin's ask, while something is on here and none was set.
-        const bool on = g_control.enabled != 0 || g_control.antialiasing != protocol::Antialiasing::off;
+        const bool on = g_control.enabled != 0 || g_control.antialiasing != protocol::Antialiasing::off
+            || upscales(g_control);
         const std::uint32_t needed = on ? status.reserve_needed_mb : 0U;
         reserve_->asked = needed;
         if (!asked_ && needed != needed_mb_) {
@@ -1255,13 +1295,20 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             std::fprintf(file,
                 "upscaler: %s, %s%s%s from %ux%u to %ux%u, last pass %u us (shown while active), real frame's output %s;"
                 " Mako's own store against the copy: %s\n",
-                active ? "active" : "not active", filter.c_str(),
+                active                                                           ? "active"
+                    : (status.flags & protocol::status_upscale_no_memory) != 0    ? "left out, no memory for it"
+                    : (status.flags & protocol::status_upscale_no_format) != 0    ? "left out, the window's format"
+                    : (status.flags & protocol::status_upscale_off_at_start) != 0 ? "from the game's next start"
+                                                                                  : "not active",
+                filter.c_str(),
                 (status.flags & protocol::status_mako_fp16) != 0 ? " FP16" : " FP32",
                 (status.flags & protocol::status_smooth_edges) != 0 ? ", smooth edges," : "",
                 static_cast<unsigned>(status.render_width), static_cast<unsigned>(status.render_height),
-                static_cast<unsigned>(status.swapchain_width), static_cast<unsigned>(status.swapchain_height),
+                static_cast<unsigned>(status_panel::upscaled(status).width),
+                static_cast<unsigned>(status_panel::upscaled(status).height),
                 static_cast<unsigned>(status.upscale_time_us),
                 !active                                           ? "-"
+                : status.active_mode == protocol::GenerationMode::off ? "stored over the game's picture"
                 : (status.flags & protocol::status_mako_output) == 0 ? "copied from Mako's image"
                 : (status.flags & protocol::status_mako_bgr) != 0
                     ? "stored by Mako through an RGBA8 view, B-G-R order (no copy)"

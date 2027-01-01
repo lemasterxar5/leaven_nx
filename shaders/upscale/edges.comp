@@ -97,8 +97,9 @@ void main()
 {
     uint lane = gl_LocalInvocationID.x;
     int first_x = int(gl_WorkGroupID.x) * 32;
-    uint strip = gl_WorkGroupID.y / 4u;
-    uint part = gl_WorkGroupID.y % 4u * 8u;
+    uint group = gl_WorkGroupID.y + uint(p.first_edge);
+    uint strip = group / 4u;
+    uint part = group % 4u * 8u;
     int first_row = p.last.y + 1 - 32 * (p.groups.y - int(strip)) + int(part);
     uint found = marks[(strip * uint(p.groups.x) + gl_WorkGroupID.x) * 32u + lane] << part & 0xff000000u;
     if (!anyInvocationARB(found != 0u)) {

@@ -189,10 +189,19 @@ private:
             : on && (status.flags & protocol::status_off_at_start) != 0 ? tr("Restart the game to start generating")
             : (status.flags & protocol::status_antialiasing_off_at_start) != 0
             ? tr("Restart the game for the antialiasing")
+            : (status.flags & protocol::status_upscale_off_at_start) != 0 ? tr("Restart the game for the upscaler")
             : on && status.reserve_needed_mb != 0 && status.active_mode == protocol::GenerationMode::off
             ? tr("Not enough memory: Advanced, Memory")
             : nullptr;
-        leaven_nx::status_panel::describe(panel_, status, plugin->diag, on, notice);
+        const protocol::ControlBlock& control = leaven_nx::g_control;
+        const bool docked = (status.flags & protocol::status_docked) != 0;
+        const bool upscales = (docked ? control.upscale_docked : control.upscale_handheld).mode != protocol::UpscaleMode::off;
+        const std::string left_out = tr("Off") + std::string(leaven_nx::upscale_left_out(status.flags));
+        // On, and the game's picture is already as large as its window.
+        const bool nothing = upscales && leaven_nx::upscale_left_out(status.flags)[0] == '\0'
+            && status.render_width >= status.swapchain_width && status.render_height >= status.swapchain_height;
+        leaven_nx::status_panel::describe(
+            panel_, status, plugin->diag, on, notice, nothing ? tr("Nothing to upscale") : left_out.c_str());
         return true;
     }
 

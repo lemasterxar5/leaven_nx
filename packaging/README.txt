@@ -68,6 +68,12 @@ USE
   works with Frame Generation or without it, and is off until you choose one.
   If the overlay asks for it, close the game and open it again once.
 
+  Upscaler (Mako, FSR 1): it also works with Frame Generation or without it, and
+  is off until you choose a mode. It enlarges the picture of a game that draws
+  into a part of its window. When a game stretches its own picture first, or its
+  whole window is smaller than the screen, there is nothing for it to do, and the
+  panel says "Nothing to upscale".
+
 NO FRAMES ARE GENERATED
   Look at the first line of the overlay's panel.
 

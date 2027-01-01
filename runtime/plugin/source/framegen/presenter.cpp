@@ -15,6 +15,7 @@
 #include "gpu.hpp"
 #include "virtual_window.hpp"
 #include "window_images.hpp"
+#include "within.hpp"
 
 #include <lsfg/common/image_graph.hpp>
 #include <lsfg/common/policy.hpp>
@@ -92,12 +93,21 @@ struct Build {
     bool compute_wait{};
     // FXAA or SMAA of the real frame before anything else (Antialias).
     protocol::Antialiasing antialiasing{protocol::Antialiasing::off};
-    // For it, the textures the game draws into can be worked on where they
-    // are (WindowImages): no capture is made when that is all it was for
+    // The upscaler by itself, nothing generated: over the game's picture, in
+    // the texture it is in (Gpu::upscale_within).
+    bool scale{};
+    // For these two, the textures the game draws into can be worked on where
+    // they are (WindowImages): no capture is made when that is all it was for
     // (in_place).
     bool mapped{};
     friend bool operator==(const Build&, const Build&) = default;
 };
+
+// The antialiasing or the upscaler by themselves: nothing generated.
+[[nodiscard]] bool works_alone(const Build& wanted) noexcept {
+    return !wanted.generate && !wanted.upscale
+        && (wanted.antialiasing != protocol::Antialiasing::off || wanted.scale);
+}
 
 // Mako's output straight into the generator's input when they are the same
 // size: the draw between them was a copy (same texels, as the check showed
@@ -178,6 +188,11 @@ struct Frame {
     bool generated_only{};  // DebugView::generated_only: the real frame's slot shows the generated one
     bool antialias{};       // the build has the antialiasing: over the capture, once (generate_frame)
     bool in_place{};        // or over the texture the game drew it in
+    // The build has the upscaler by itself and this crop is to be larger: to
+    // the texture's first shown_width columns and shown_height rows.
+    bool scale{};
+    std::uint32_t shown_width{};
+    std::uint32_t shown_height{};
     // Not known yet how that texture is laid out: a strip of it, read both
     // ways, will say (WindowImages::note), and this frame goes as it is.
     bool strip{};
@@ -197,23 +212,24 @@ bool g_window_short{};
 bool g_window_over_bar{};
 NvnChain g_chain{};
 bool g_configured{};
-// Generation and the antialiasing were off when the game started: nothing is
+// Generation, the antialiasing and the upscaler were off when the game started: nothing is
 // built, whatever the overlay asks (seed_start).
 bool g_started_off{};
 // Generation was: no shader caches were read for it nor its window made, so
-// only the antialiasing runs, by itself.
+// only the antialiasing and the upscaler run, by themselves.
 bool g_started_ungenerated{};
 // The antialiasing that game's build has: the last one asked for (to_carry).
 protocol::Antialiasing g_carried{protocol::Antialiasing::off};
 OeQuery g_operation_mode{};
 OeQuery g_focus_state{};
 
-// The last frame's capture was smoothed ("Antialiasing"); a build could not
-// have it (the worker's word to the present thread); and why it is left out
-// though asked for, as the status says it.
+// The last frame's capture was smoothed ("Antialiasing"), or upscaled without
+// generation; a build could not have either (the worker's word to the present
+// thread); and why it is left out though asked for, as the status says it.
 std::atomic<bool> g_smoothed{false};
-std::atomic<bool> g_antialias_short{false};
-std::uint32_t g_antialias_left_out{};
+std::atomic<bool> g_enlarged{false};
+std::atomic<bool> g_alone_short{false};
+std::uint32_t g_left_out{};
 // What is known of the textures the game gave its window, above all where
 // their memory is. WindowImages takes those the game draws into, as far as
 // that says; or the GPU said otherwise (a build, or a frame's strip).
@@ -410,7 +426,9 @@ std::unique_ptr<FrameGen> g_gen;
 std::unique_ptr<OwnImage> g_upscaled;
 // Only with "Antialiasing" on, and null then too when it could not be made.
 std::unique_ptr<Antialias> g_antialias;
-// Only while the antialiasing works in the game's textures, and gone before
+// Only with the upscaler on and nothing generated.
+std::unique_ptr<Within> g_within;
+// Only while either works in the game's textures, and gone before
 // the game has their memory back (let_go_of_window).
 std::unique_ptr<WindowImages> g_window_images;
 std::uint64_t g_window_images_generation{};
@@ -501,7 +519,10 @@ std::uint32_t g_layout_word{};
 const void* g_present_thread{};
 std::uint32_t g_real_milli{}; // the game's real frames per second, x1000
 bool g_active{};
+// The window's crop is the runtime's: the whole window with the upscaler and
+// generation; with the upscaler by itself, each present's own (show_part).
 bool g_crop_owned{};
+CropRect g_shown_part{};
 nvn::Window* g_active_window{};
 protocol::ControlBlock g_control{};
 policy::AutoController g_auto;
@@ -691,25 +712,26 @@ bool g_scaled_refused{};
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     // The antialiasing works in that texture too, if the GPU can; else on the
     // capture, as it does with an upscaler or a window of the runtime's own.
-    const bool smooths = wanted.antialiasing != protocol::Antialiasing::off;
-    if (smooths && !wanted.generate && !wanted.upscale) {
+    // So does the upscaler by itself.
+    if (works_alone(wanted)) {
         return wanted.mapped;
     }
+    const bool smooths = wanted.antialiasing != protocol::Antialiasing::off;
     return g_shared_window && !wanted.upscale && (!smooths || wanted.mapped)
         && scaled_extent(wanted, window_width, window_height, window_format).width != 0;
 }
 
-// Whether the real frame is smoothed in the texture the game drew it in
-// (NvnBridge::in_place).
+// Whether the real frame is smoothed, or upscaled, in the texture the game
+// drew it in (NvnBridge::in_place).
 [[nodiscard]] bool in_place(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
     const std::uint32_t window_format) noexcept {
-    return wanted.antialiasing != protocol::Antialiasing::off
+    return (wanted.antialiasing != protocol::Antialiasing::off || wanted.scale)
         && from_drawn(wanted, window_width, window_height, window_format);
 }
 
 // The bridge's outputs: the generated frame's, and the real one's with Mako.
-// The antialiasing by itself has none: the real frame goes back from the
-// capture it smoothed.
+// The antialiasing or the upscaler by themselves have none: the real frame
+// goes back from the capture they worked on.
 [[nodiscard]] constexpr std::uint32_t outputs_for(const Build& wanted) noexcept {
     return wanted.upscale ? 2U : wanted.generate ? 1U : 0U;
 }
@@ -781,6 +803,11 @@ void generator_pieces(const Build& wanted, const bool outside, Piece&& piece) no
         : aa::own_bytes(wanted.antialiasing, window_width, window_height);
 }
 
+// Whether the upscaler's rows there are do for a window.
+[[nodiscard]] bool within_serves(const std::uint32_t window_width) noexcept {
+    return g_within && g_within->width() == window_width;
+}
+
 // Whether the antialiasing there is does for a build.
 [[nodiscard]] bool antialias_serves(const Build& wanted, const std::size_t own) noexcept {
     return g_antialias && g_antialias->kind() == wanted.antialiasing && g_antialias->own() == own;
@@ -824,6 +851,11 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
             piece(Antialias::fixed_bytes);
             piece(own == 0 ? 0U : own + (8U << 10U));
         }
+    }
+    if (wanted.scale && !within_serves(window_width)) {
+        piece(Within::bytes(window_width));
+        // "Smooth edges" (Gpu::marks_fit).
+        piece(mako::marks_bytes(window_width, window_height));
     }
     // Small blocks, wherever they fit.
     for (std::uint32_t part = 0; part < 4U; ++part) {
@@ -1046,15 +1078,34 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
     return g_carried;
 }
 
-// The antialiasing by itself: nothing generated nor upscaled.
-[[nodiscard]] bool smooths_alone(const Build& wanted) noexcept {
-    return !wanted.generate && !wanted.upscale && wanted.antialiasing != protocol::Antialiasing::off;
-}
-
 [[nodiscard]] Build without_antialiasing(Build wanted) noexcept {
     wanted.antialiasing = protocol::Antialiasing::off;
-    wanted.mapped = false;
+    wanted.mapped = wanted.mapped && wanted.scale;
     return wanted;
+}
+[[nodiscard]] Build without_upscaler(Build wanted) noexcept {
+    wanted.scale = false;
+    wanted.mapped = wanted.mapped && wanted.antialiasing != protocol::Antialiasing::off;
+    return wanted;
+}
+
+// What the upscaler by itself makes of a crop: as many of the window's
+// columns and rows as the screen has, if the crop is not more already. Those
+// of the crop when it is not one: nothing to do.
+[[nodiscard]] policy::Extent enlarged(const CropRect crop, const bool docked) noexcept {
+    const auto along = [](const std::int32_t from, const std::int32_t size, const std::uint32_t window,
+                           const std::uint32_t screen) noexcept {
+        const auto drawn = static_cast<std::uint32_t>(std::max(size, 0));
+        const bool fits = from >= 0 && size > 0 && std::int64_t{from} + size <= std::int64_t{window};
+        return fits ? std::max(drawn, std::min(window, screen)) : drawn;
+    };
+    return policy::Extent{along(crop.x, crop.width, g_map.textures[0].width, docked ? 1920U : 1280U),
+        along(crop.y, crop.height, g_map.textures[0].height, docked ? 1080U : 720U)};
+}
+[[nodiscard]] bool enlarges(const CropRect crop, const bool docked) noexcept {
+    const policy::Extent to = enlarged(crop, docked);
+    return crop.width > 0 && crop.height > 0
+        && (to.width > static_cast<std::uint32_t>(crop.width) || to.height > static_cast<std::uint32_t>(crop.height));
 }
 
 // The build a window of this size will want, as plan() makes it, for the
@@ -1070,6 +1121,7 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
     wanted.upscale = generation_on() && game_cropped() && upscale.mode != protocol::UpscaleMode::off;
     if (g_started_ungenerated) {
         wanted.antialiasing = to_carry();
+        wanted.scale = upscale.mode != protocol::UpscaleMode::off;
     }
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
     if (wanted.generate) {
@@ -1229,7 +1281,9 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         | (g_bridge.from_drawn() ? protocol::layout_from_drawn : 0U)
         | (g_bridge.in_place() ? protocol::layout_in_place : 0U);
     link::set(protocol::diag_t_layout, g_layout_word);
-    if (!g_bridge.from_drawn() && !g_bridge.set_crop(reach)) {
+    // Upscaled in the capture, the real frame goes back whole.
+    if (!g_bridge.from_drawn()
+        && !g_bridge.set_crop(reach, wanted.scale ? g_bridge.width() : 0U, wanted.scale ? g_bridge.height() : 0U)) {
         g_failure = "the bridge's copies could not be recorded";
         return;
     }
@@ -1333,8 +1387,19 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         if (made->create(g_gpu.device(), wanted.antialiasing, aa_own)) {
             g_antialias = std::move(made);
         } else {
-            g_antialias_short.store(true, std::memory_order_release);
+            g_alone_short.store(true, std::memory_order_release);
         }
+    }
+    if (!wanted.scale) {
+        g_within.reset();
+    } else if (!within_serves(map.textures[0].width)) {
+        g_within.reset();
+        auto made = std::make_unique<Within>();
+        if (!made->create(g_gpu.device(), map.textures[0].width)) {
+            g_failure = "no memory for the upscaler";
+            return;
+        }
+        g_within = std::move(made);
     }
     g_built = wanted;
     // The sync for acquiring window textures, made here, on the worker, not
@@ -1648,10 +1713,26 @@ int acquire_target(nvn::Queue* const queue, nvn::Window* const window) noexcept 
     return target;
 }
 
+// With the upscaler by itself, what the window shows of the texture about to
+// be presented: all it made of the crop, or the crop of a frame it left alone.
+void show_part(const Frame& frame, const bool larger) noexcept {
+    if (!g_crop_owned || !g_built.scale || frame.window != g_active_window) {
+        return;
+    }
+    const CropRect part = larger ? CropRect{0, 0, static_cast<std::int32_t>(frame.shown_width),
+                                       static_cast<std::int32_t>(frame.shown_height)}
+                                 : frame.crop;
+    if (part != g_shown_part) {
+        set_crop(frame.window, part);
+        g_shown_part = part;
+    }
+}
+
 // The game's own picture, unchanged: with a virtual window, its texture
 // copied into a window texture (the one its acquire got, or one acquired
 // here when the runtime owns the window).
 void present_game(const Frame& frame) noexcept {
+    show_part(frame, false);
     // A copy out of the game's texture that its fence does not cover.
     if (frame.game >= 0 && static_cast<std::uint32_t>(frame.game) < g_texture_fenced.size()) {
         g_texture_fenced[static_cast<std::uint32_t>(frame.game)].store(false, std::memory_order_release);
@@ -1674,11 +1755,13 @@ void present_game(const Frame& frame) noexcept {
 // texture, which the game may be drawing into again by now: the crop and
 // its margin, as the real frame after the generated ones. Without a virtual
 // window, the game's window texture as it is.
-// With the antialiasing, from the capture then too: it is smoothed there,
-// unless it was in the game's.
-void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone) noexcept {
+// With the antialiasing, or the upscaler by itself, from the capture then too:
+// they worked there, unless it was in the game's. larger: upscaled.
+void present_captured(const Frame& frame, const std::uint32_t slot, const Shown shown = Shown::alone,
+    const bool larger = false) noexcept {
     g_present_content_ns = frame.submitted_ns;
-    if (frame.game >= 0 || (frame.antialias && !g_bridge.from_drawn())) {
+    show_part(frame, larger);
+    if (frame.game >= 0 || ((frame.antialias || frame.scale) && !g_bridge.from_drawn())) {
         const int target = frame.texture >= 0 ? frame.texture : acquire_target(frame.queue, frame.window);
         if (target < 0) {
             return;
@@ -1715,6 +1798,7 @@ struct Pending {
     // Where the work after the antialiasing starts: its end, or the list's
     // start without it.
     std::uint32_t work_start{timestamp_list_start};
+    bool larger{};  // upscaled by itself: the window shows what it was made
 };
 Pending g_pending{};
 bool g_pending_valid{};
@@ -1728,7 +1812,7 @@ std::uint32_t g_progress{};
 bool g_owns_window{};
 nvn::Queue* g_game_queue{};
 
-// The antialiasing by itself, in the textures of the game's own window: its
+// The antialiasing or the upscaler by themselves, in the textures of the game's own window: its
 // frame goes out behind its present, and its next acquire may come sooner.
 // Presenting after that one broke the window's order (before_draw), and
 // waiting for it left the GPU with nothing to do while the game prepares its
@@ -1782,8 +1866,10 @@ void let_go_of_syncs() noexcept;
 
 // The capture goes into the slot make_room() left free.
 void run_frame(Frame frame) noexcept {
-    if (frame.in_place && frame.antialias && !(g_window_images && g_window_images->ready(drawn_in(frame)))) {
+    if (frame.in_place && (frame.antialias || frame.scale)
+        && !(g_window_images && g_window_images->ready(drawn_in(frame)))) {
         frame.antialias = false;
+        frame.scale = false;
         frame.strip = g_window_images && !g_window_images->refused() && !g_window_images->checked(drawn_in(frame))
             && place_strip(frame);
     }
@@ -1901,9 +1987,11 @@ void run_frame(Frame frame) noexcept {
     const Frame& frame, const std::uint32_t capture, const std::uint64_t captured_ns) noexcept {
     const std::uint32_t opts = frame.optimizations;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
-    if (gen == nullptr && !frame.upscale && !frame.antialias && !frame.strip) {
-        // The antialiasing turned off in its own window (to_carry).
+    if (gen == nullptr && !frame.upscale && !frame.antialias && !frame.strip && !frame.scale) {
+        // The antialiasing turned off in its own window (to_carry), or a
+        // frame with nothing to make larger.
         g_smoothed.store(false, std::memory_order_relaxed);
+        g_enlarged.store(false, std::memory_order_relaxed);
         return false;
     }
     const bool into_input = frame.upscale && gen != nullptr && g_draw_into_history == 0
@@ -1999,6 +2087,27 @@ void run_frame(Frame frame) noexcept {
         before = Before::tables;
     }
     g_smoothed.store(smoothed, std::memory_order_relaxed);
+    // The upscaler by itself, over the picture where it is.
+    bool larger = false;
+    if (frame.scale && g_within) {
+        DkImage whole;
+        bool there = true;
+        if (frame.in_place) {
+            g_window_images->init_image(drawn_in(frame), height, whole);
+        } else {
+            there = g_bridge.init_capture_part(capture, width, height, whole);
+        }
+        larger = there
+            && g_gpu.upscale_within(commands, *g_within, frame.filter, frame.fp16, frame.edges, whole, width, height,
+                Rect{static_cast<std::uint32_t>(crop.x), static_cast<std::uint32_t>(crop.y),
+                    static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)},
+                frame.shown_width, frame.shown_height, frame.sharpness, frame.flat);
+        if (larger) {
+            dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
+            g_gpu.timestamp(commands, timestamp_mako_end);
+        }
+    }
+    g_enlarged.store(larger, std::memory_order_relaxed);
     if (frame.upscale) {
         mako = into_input ? &gen->input() : mako_alone ? mako_output : &g_upscaled->image();
         // The list's first work (its start is the list's timestamp): its
@@ -2226,7 +2335,7 @@ void run_frame(Frame frame) noexcept {
     g_pending
         = Pending{Phase::generating, frame, shown, checking, checked_input, capture, captured_ns, now_ns(), timestamp,
             mako_check ? store : MakoStore::copy, lsfg_check, chain_end,
-            smoothed ? timestamp_aa_end : timestamp_list_start};
+            smoothed ? timestamp_aa_end : timestamp_list_start, larger};
     g_pending_valid = true;
     return true;
 }
@@ -2387,8 +2496,8 @@ void let_go_of_syncs() noexcept {
 // The head of the frames in flight to the worker, when its capture is all it
 // waits for. From the present thread, with nothing more to do to it.
 void arm_start() noexcept {
-    // The antialiasing by itself in the game's textures always: the game's
-    // next frame waits for it (acquire_ahead).
+    // The antialiasing or the upscaler by themselves in the game's textures
+    // always: the game's next frame waits for them (acquire_ahead).
     if (!g_pending_valid || g_pending.phase != Phase::captured || g_pending.frame.check || !g_sdk_worker
         || !(has(g_control.optimizations, protocol::opt_start_at_once)
             || (g_pending.frame.in_place && !g_pending.frame.generate))
@@ -2539,6 +2648,7 @@ void finish_frame_body() noexcept {
     const bool lsfg_check = g_pending.lsfg_check;
     const std::uint32_t chain_end = g_pending.chain_end;
     const std::uint32_t work_start = g_pending.work_start;
+    const bool larger = g_pending.larger;
     FrameGen* const gen = frame.generate ? g_gen.get() : nullptr;
     const CropRect crop = frame.crop;
     g_pair_due_ns = 0;
@@ -2647,7 +2757,7 @@ void finish_frame_body() noexcept {
             shown = false;
         }
     }
-    if (frame.upscale && !late) {
+    if ((frame.upscale || larger) && !late) {
         g_upscale_time_us.store(static_cast<std::uint32_t>(
                                     (g_gpu.timestamp_ns(timestamp_mako_end) - g_gpu.timestamp_ns(work_start)) / 1000U),
             std::memory_order_relaxed);
@@ -2884,7 +2994,7 @@ void finish_frame_body() noexcept {
     // late): from the capture, the crop and its margin, as the real frame
     // after the generated ones is, not the game's whole texture (which the
     // game may be drawing into again while frames are in flight).
-    present_captured(frame, capture, gen != nullptr ? Shown::alone : Shown::game);
+    present_captured(frame, capture, gen != nullptr ? Shown::alone : Shown::game, larger);
 }
 
 void worker(void*) {
@@ -2911,11 +3021,12 @@ void worker(void*) {
             set_worker_priority(worker_priority);
             stage(1);
             build(wanted, generation, map, crop);
-            if (!g_build_ok && wanted.antialiasing != protocol::Antialiasing::off) {
+            if (!g_build_ok && (wanted.antialiasing != protocol::Antialiasing::off || wanted.scale)) {
                 // Whatever it lacked, generation goes before the antialiasing.
                 g_antialias.reset();
-                g_antialias_short.store(true, std::memory_order_release);
-                if (!smooths_alone(wanted)) {
+                g_within.reset();
+                g_alone_short.store(true, std::memory_order_release);
+                if (!works_alone(wanted)) {
                     build(without_antialiasing(wanted), generation, map, crop);
                 }
             }
@@ -3339,7 +3450,7 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
         | (!smoothed                                               ? 0U
                   : g_built.antialiasing == protocol::Antialiasing::smaa ? protocol::status_smaa
                                                                    : protocol::status_fxaa)
-        | g_antialias_left_out
+        | g_left_out
         | (g_gen && g_gen->has_waves() && has(g_control.optimizations, protocol::opt_waves) ? protocol::status_waves_active : 0U)
         | (g_release_holding.load(std::memory_order_relaxed) ? protocol::status_low_latency_hold : 0U);
     status.generator_width = static_cast<std::uint16_t>(build.width);
@@ -3374,6 +3485,9 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     }
     if (g_started_off && g_control.antialiasing != protocol::Antialiasing::off) {
         status.flags |= protocol::status_antialiasing_off_at_start;
+    }
+    if (g_started_off && upscaler.mode != protocol::UpscaleMode::off) {
+        status.flags |= protocol::status_upscale_off_at_start;
     }
     if (!g_gen || !g_gen->light()) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_light);
@@ -3417,6 +3531,7 @@ void deactivate() noexcept {
         }
     }
     g_crop_owned = false;
+    g_enlarged.store(false, std::memory_order_relaxed);
     g_active = false;
     g_active_window = nullptr;
     g_start_hold.reset();
@@ -3444,8 +3559,8 @@ void seed_window_textures(const std::uint8_t setting) noexcept {
     g_window_textures = setting;
 }
 
-void seed_start(const bool generating, const bool smoothing) noexcept {
-    g_started_off = !generating && !smoothing;
+void seed_start(const bool generating, const bool by_itself) noexcept {
+    g_started_off = !generating && !by_itself;
     g_started_ungenerated = !generating;
     g_carried = g_control.antialiasing;
 }
@@ -3472,6 +3587,7 @@ void release_build() noexcept {
     g_lsfg_twin.reset();
     g_upscaled.reset();
     g_antialias.reset();
+    g_within.reset();
     g_window_images.reset();
     g_bridge.destroy();
     g_gen.reset();
@@ -3609,6 +3725,13 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
         return false;
     }
     if (g_started_ungenerated) {
+        // The upscaler by itself takes no memory for a window before its game
+        // is seen to draw into less of it: where it cannot work in the game's
+        // textures it does in a copy, with the window left as it is.
+        if (to_carry() == protocol::Antialiasing::off) {
+            note_extension(4U | (game_count << 8U));
+            return false;
+        }
         return extend_to_smooth(builder, game, game_count, layout, textures, count);
     }
     // Three are enough to show the frames, but then the game's next acquire
@@ -3794,7 +3917,7 @@ void on_swapchain(const instrument::SwapchainMap& map) noexcept {
         runtime_log::line("leaven_nx: the game's textures: flags %x, pool flags %x, %llu bytes each, memory %s: %s",
             static_cast<unsigned>(drawn[0].flags), static_cast<unsigned>(drawn[0].pool_flags),
             static_cast<unsigned long long>(drawn[0].storage_size), drawn[0].pool_memory != 0 ? "known" : "not known",
-            g_drawn_maps ? "the antialiasing can work in them" : "the antialiasing needs a copy of them");
+            g_drawn_maps ? "they can be worked on where they are" : "what works on them needs a copy");
     }
     g_ahead = Ahead{};
     link::count(protocol::diag_swapchain_maps);
@@ -3818,10 +3941,12 @@ void on_crop(const nvn::Window* const window, const CropRect crop) noexcept {
         return;
     }
     // The pair of a frame of the last crop: before the window has the new one.
-    if (crop != g_game_crop) {
+    // With the upscaler by itself the window never has it: each present says
+    // what it shows (show_part).
+    if (crop != g_game_crop && !(g_crop_owned && g_built.scale)) {
         settle();
         // Smoothed by itself, a frame goes out behind the game's back.
-        if (smooths_alone(g_built) && in_flight() != 0 && armGetTls() == g_present_thread) {
+        if (works_alone(g_built) && in_flight() != 0 && armGetTls() == g_present_thread) {
             finish_frame();
             if (g_gpu.timed_out()) {
                 abandon();
@@ -3873,16 +3998,20 @@ namespace {
 
 enum class Fitted : std::uint8_t { ready, later, none };
 
-// What the antialiasing was refused for: a build, the copies' reach aside, in
-// a window and with a memory bar.
-struct AntialiasRefused {
+// What the antialiasing and the upscaler by itself were refused for: a build,
+// the copies' reach aside, in a window and with a memory bar. One for each of
+// the two and one for both at once, which may be too much when either is not.
+struct Refused {
     Build build{};
     std::uint64_t generation{};
     std::uint32_t memory_mb{};
-    friend bool operator==(const AntialiasRefused&, const AntialiasRefused&) = default;
+    friend bool operator==(const Refused&, const Refused&) = default;
 };
-AntialiasRefused g_antialias_refused{};
-[[nodiscard]] AntialiasRefused refused_key(Build wanted) noexcept {
+std::array<Refused, 4> g_refused{};
+[[nodiscard]] Refused& refused_place(const Build& wanted) noexcept {
+    return g_refused[(wanted.antialiasing != protocol::Antialiasing::off ? 1U : 0U) + (wanted.scale ? 2U : 0U)];
+}
+[[nodiscard]] Refused refused_key(Build wanted) noexcept {
     wanted.copy_width = 0;
     wanted.copy_height = 0;
     // The bar's own choice of height comes after.
@@ -3890,7 +4019,15 @@ AntialiasRefused g_antialias_refused{};
         wanted.width = 0;
         wanted.height = 0;
     }
-    return AntialiasRefused{wanted, g_map_generation, g_control.memory_mb};
+    return Refused{wanted, g_map_generation, g_control.memory_mb};
+}
+// Whether a build asks for one of the two and was refused it.
+[[nodiscard]] bool refused(const Build& wanted) noexcept {
+    return (wanted.antialiasing != protocol::Antialiasing::off || wanted.scale)
+        && refused_place(wanted) == refused_key(wanted);
+}
+void note_refused(const Build& wanted) noexcept {
+    refused_place(wanted) = refused_key(wanted);
 }
 
 // The generator's height within the memory bar, into wanted, chosen again
@@ -4109,20 +4246,31 @@ bool planned(const nvn::Window* const window) noexcept {
     const protocol::Antialiasing smoothing = g_control.antialiasing;
     const bool can_smooth = NvnBridge::antialiased_format(g_map.textures[0].format);
     const bool alone = mode == GenerationMode::off && !upscale;
+    // Nor does the upscaler: by itself once the game has drawn into less of
+    // this window than the screen shows, and from then on, as one with a
+    // dynamic resolution fills it now and then.
+    static std::uint64_t enlarged_generation = ~std::uint64_t{0};
+    const bool scaling = alone && upscale_settings.mode != protocol::UpscaleMode::off;
+    if (scaling && enlarges(g_game_crop, docked)) {
+        enlarged_generation = g_map_generation;
+    }
+    const bool scale = scaling && can_smooth && enlarged_generation == g_map_generation;
     // Turned off in a window made for it (to_carry).
-    const bool carried = alone && g_started_ungenerated && !g_started_off && smoothing == protocol::Antialiasing::off
+    const bool carried = alone && !scale && g_started_ungenerated && !g_started_off
+        && smoothing == protocol::Antialiasing::off
         && virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window));
     const protocol::Antialiasing to_build = carried ? to_carry() : smoothing;
-    g_antialias_left_out = smoothing != protocol::Antialiasing::off && !can_smooth
-        ? static_cast<std::uint32_t>(protocol::status_antialiasing_no_format)
-        : 0U;
+    g_left_out = can_smooth ? 0U
+        : (smoothing != protocol::Antialiasing::off ? protocol::status_antialiasing_no_format : 0U)
+            | (scaling && enlarged_generation == g_map_generation ? protocol::status_upscale_no_format : 0U);
 
     // A change of dock, of mode or of focus drains first.
     if (g_active && (dock_changed || mode != g_mode || !in_focus())) {
         deactivate();
     }
     g_mode = mode;
-    if (alone && (g_started_off || !may_run || !can_smooth || to_build == protocol::Antialiasing::off)) {
+    if (alone
+        && (g_started_off || !may_run || !can_smooth || (to_build == protocol::Antialiasing::off && !scale))) {
         if (g_active) {
             deactivate();
         }
@@ -4182,17 +4330,27 @@ bool planned(const nvn::Window* const window) noexcept {
     }
     if (can_smooth) {
         wanted.antialiasing = to_build;
-        wanted.mapped = to_build != protocol::Antialiasing::off && g_drawn_maps
+        wanted.scale = scale;
+        wanted.mapped = (to_build != protocol::Antialiasing::off || scale) && g_drawn_maps
             && !g_drawn_unmapped.load(std::memory_order_acquire);
     }
-    // Refused already for these settings and this window: not asked again.
-    if (g_antialias_short.exchange(false, std::memory_order_acquire)) {
+    // Refused already for these settings and this window: not asked again. Of
+    // the two, the antialiasing stays when only one fits.
+    if (g_alone_short.exchange(false, std::memory_order_acquire)) {
         mutexLock(&g_state_lock);
-        g_antialias_refused = refused_key(g_wanted_build);
+        note_refused(g_wanted_build);
         mutexUnlock(&g_state_lock);
     }
-    if (wanted.antialiasing != protocol::Antialiasing::off && g_antialias_refused == refused_key(wanted)) {
-        wanted = without_antialiasing(wanted);
+    if (refused(wanted)) {
+        const Build smoothed = without_upscaler(wanted);
+        const Build larger = without_antialiasing(wanted);
+        if (wanted.scale && smoothed.antialiasing != protocol::Antialiasing::off && !refused(smoothed)) {
+            wanted = smoothed;
+        } else if (larger.scale && !refused(larger)) {
+            wanted = larger;
+        } else {
+            wanted = without_upscaler(larger);
+        }
     }
     if (wanted.generate && g_control.memory_mb != 0) {
         if (fit_to_bar(wanted) != Fitted::ready) {
@@ -4204,7 +4362,7 @@ bool planned(const nvn::Window* const window) noexcept {
     } else {
         g_fit.valid = false;
     }
-    if (can_smooth && wanted.antialiasing != to_build) {
+    if (can_smooth && (wanted.antialiasing != to_build || wanted.scale != scale)) {
         // Turned on in a game that made its textures compressed: at its next
         // start it makes them so no more (plain_textures), and no copy of the
         // frame is needed.
@@ -4212,12 +4370,15 @@ bool planned(const nvn::Window* const window) noexcept {
         const bool next_start = !g_drawn_maps && (!apart || virtual_window::shared())
             && can_map_all(apart ? g_game_records.data() : g_map.textures.data(),
                 apart ? virtual_window::game_texture_count() : g_map.texture_count, texture_compressible);
-        g_antialias_left_out = carried ? 0U
-            : static_cast<std::uint32_t>(next_start ? protocol::status_antialiasing_off_at_start
-                                                    : protocol::status_antialiasing_no_memory);
+        if (wanted.antialiasing != to_build && !carried) {
+            g_left_out |= next_start ? protocol::status_antialiasing_off_at_start : protocol::status_antialiasing_no_memory;
+        }
+        if (wanted.scale != scale) {
+            g_left_out |= next_start ? protocol::status_upscale_off_at_start : protocol::status_upscale_no_memory;
+        }
         // It was all there was to do: the game's own frames, and the memory
         // back to the pool.
-        if (alone) {
+        if (alone && !works_alone(wanted)) {
             if (g_active) {
                 deactivate();
             }
@@ -4299,14 +4460,14 @@ bool planned(const nvn::Window* const window) noexcept {
                 = game_heap::reserve(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                     g_map.textures[0].format));
             link::set(protocol::diag_heap_bytes, static_cast<std::uint32_t>(game_heap::pool_bytes() >> 10));
-            if (!enough && wanted.antialiasing != protocol::Antialiasing::off) {
+            if (!enough && (wanted.antialiasing != protocol::Antialiasing::off || wanted.scale)) {
                 if (alone) {
                     link::count(protocol::diag_heap_short);
                     note_short(build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                         g_map.textures[0].format));
                 }
                 // Without it, at the next present.
-                g_antialias_refused = refused_key(wanted);
+                note_refused(wanted);
                 return false;
             }
             if (!enough) {
@@ -4375,7 +4536,7 @@ bool planned(const nvn::Window* const window) noexcept {
             // the pair's time.
             by_itself = std::min(generated + real, 4);
         } else if (!upscale) {
-            // The antialiasing alone: the game's own (pace_present).
+            // The antialiasing or the upscaler alone: the game's own (pace_present).
             generated = real = by_itself = std::clamp(g_game_interval, 1, 4);
         } else {
             const std::uint32_t potential = g_auto.fps_milli() != 0 ? g_auto.fps_milli() : g_real_milli;
@@ -4421,13 +4582,17 @@ bool planned(const nvn::Window* const window) noexcept {
                 CropRect{0, 0, static_cast<std::int32_t>(g_map.textures[0].width),
                     static_cast<std::int32_t>(g_map.textures[0].height)});
             g_crop_owned = true;
+        } else if (wanted.scale) {
+            // The window has the game's until a present shows more.
+            g_crop_owned = true;
+            g_shown_part = CropRect{-1, -1, -1, -1};
         }
         // FPSLocker's lock is the user's, as FPSLocker sets it: the runtime
         // does not write it.
         g_active = true;
     }
     if (++g_frames % status_period == 0) {
-        publish(mode, wanted, upscale);
+        publish(mode, wanted, upscale || g_enlarged.load(std::memory_order_relaxed));
     }
     return true;
 }
@@ -4649,7 +4814,7 @@ void hold_release() noexcept {
 void submit_frame(nvn::Queue* const queue, nvn::Window* const window, const int texture) noexcept {
     const std::uint64_t begin = now_ns();
     static std::uint64_t last = 0;
-    if (last != 0 && (g_built.generate || smooths_alone(g_built))) {
+    if (last != 0 && (g_built.generate || works_alone(g_built))) {
         if (begin - last > 40'000'000ULL) {
             link::count(protocol::diag_long_reals);
             if (g_hook_ns > 8'000'000ULL) {
@@ -4726,7 +4891,7 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.submitted_ns = now;
     frame.start_ns = std::exchange(g_frame_start_ns, 0);
     frame.generate = g_built.generate;
-    frame.upscale = g_crop_owned;
+    frame.upscale = g_crop_owned && g_built.upscale;
     frame.optimizations = g_control.optimizations;
     frame.filter = settings.filter;
     frame.fp16 = settings.fp16 != 0;
@@ -4741,6 +4906,12 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     frame.show_generated = g_control.emergency_bypass == 0;
     frame.generated_only = g_control.debug_view == protocol::DebugView::generated_only;
     frame.crop = g_game_crop;
+    if (g_built.scale && g_within != nullptr && g_crop_owned) {
+        const policy::Extent to = enlarged(frame.crop, g_docked);
+        frame.scale = enlarges(frame.crop, g_docked);
+        frame.shown_width = to.width;
+        frame.shown_height = to.height;
+    }
     if (g_control.check_period_s != 0 && frame.generate && now >= g_next_check_ns) {
         frame.check = true;
         g_next_check_ns = now + std::uint64_t{g_control.check_period_s} * 1'000'000'000ULL;
@@ -4805,6 +4976,15 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
         return;
     }
     g_game_queue = queue;
+    // The game's whole window, drawn as large as it gets: nothing to do to it.
+    if (g_built.scale && frame.in_place && frame.game < 0 && !frame.scale && !frame.antialias) {
+        finish_frame();
+        g_enlarged.store(false, std::memory_order_relaxed);
+        g_smoothed.store(false, std::memory_order_relaxed);
+        g_owns_window = false;
+        present_game(frame);
+        return;
+    }
     g_owns_window = frame.game >= 0;
     // No pace here: each present sets its own (pace_present). NX-FPS puts
     // its lock's interval on the window after every present that reaches it
@@ -4830,7 +5010,9 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // From the game's own texture the copies take what the window shows: with
     // another crop (the dock, a dynamic resolution) they are recorded again
     // first, nothing in flight but the last pair's copies.
-    if (g_bridge.from_drawn() && !g_bridge.set_crop(frame.crop)) {
+    if (g_bridge.from_drawn()
+        && !g_bridge.set_crop(
+            frame.crop, frame.scale ? frame.shown_width : 0U, frame.scale ? frame.shown_height : 0U)) {
         g_failure = "the bridge's copies could not be recorded";
         g_bridge_generation = ~std::uint64_t{0};
         g_owns_window = false;
@@ -4870,13 +5052,13 @@ namespace {
 
 // Whether the game's acquire may be answered ahead of the window (Ahead).
 [[nodiscard]] bool may_promise(const nvn::Window* const window) noexcept {
-    return g_active && g_bridge.in_place() && smooths_alone(g_built) && window == g_active_window && g_acquire_ready
+    return g_active && g_bridge.in_place() && works_alone(g_built) && window == g_active_window && g_acquire_ready
         && g_game_queue != nullptr && !virtual_window::owns(window) && !g_ahead.off && g_ahead.promised < 0
         && g_chain.queue_wait_sync != nullptr && armGetTls() == g_present_thread
         && !g_abandoned.load(std::memory_order_relaxed);
 }
 
-// The game's next texture while its last frame is still being smoothed, or -1:
+// The game's next texture while its last frame is still being worked on, or -1:
 // that one is out, and the window gives the next itself.
 [[nodiscard]] int acquire_ahead(nvn::Sync* const sync) noexcept {
     poll();
@@ -5015,7 +5197,7 @@ void keep_promise() noexcept {
     return taken;
 }
 
-// The antialiasing by itself: the last frame is still being smoothed when the
+// The antialiasing or the upscaler by themselves: the last frame is still being worked on when the
 // game asks for its next one's texture. The game goes on once the display let
 // go of the window's texture taken last: as many frames queued as with a
 // window of its own. In a window of three or more, that is the one the last
@@ -5023,7 +5205,7 @@ void keep_promise() noexcept {
 // refresh later); with two that would be a frame too soon, and the game ran at
 // half its rate.
 void start_smoothed_frame() noexcept {
-    if (!g_active || !smooths_alone(g_built) || armGetTls() != g_present_thread) {
+    if (!g_active || !works_alone(g_built) || armGetTls() != g_present_thread) {
         return;
     }
     if (virtual_window::window_texture_count() > virtual_window::pair_textures && g_pending_valid
@@ -5375,7 +5557,11 @@ void let_go_of_window(const nvn::Window* const window) noexcept {
 }
 
 bool plain_textures() noexcept {
-    return g_control.antialiasing != protocol::Antialiasing::off;
+    // The upscaler works in them without generation only.
+    return g_control.antialiasing != protocol::Antialiasing::off
+        || (g_started_ungenerated && !g_started_off
+            && (g_control.upscale_docked.mode != protocol::UpscaleMode::off
+                || g_control.upscale_handheld.mode != protocol::UpscaleMode::off));
 }
 
 bool docked() noexcept {

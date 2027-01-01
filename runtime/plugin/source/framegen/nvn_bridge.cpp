@@ -330,6 +330,8 @@ bool NvnBridge::create(const NvnProcs& procs, const DkDevice dk, const std::uint
     width_ = width;
     height_ = height;
     crop_ = crop;
+    back_width_ = 0;
+    back_height_ = 0;
     window_count_ = texture_count;
     for (std::uint32_t index = 0; index < texture_count; ++index) {
         window_[index] = window_textures[index];
@@ -692,14 +694,18 @@ CropRect crop_covering(const std::uint32_t width, const std::uint32_t height) no
     return CropRect{0, 0, size(width), size(height)};
 }
 
-bool NvnBridge::set_crop(const CropRect crop) noexcept {
-    if (crop == crop_) {
+bool NvnBridge::set_crop(
+    const CropRect crop, const std::uint32_t back_width, const std::uint32_t back_height) noexcept {
+    const bool same_back = back_width == back_width_ && back_height == back_height_;
+    if (crop == crop_ && same_back) {
         return true;
     }
     crop_ = crop;
+    back_width_ = back_width;
+    back_height_ = back_height;
     // From the drawn texture they take exactly what the window shows, not
     // that and a margin.
-    if (!from_drawn() && copy_extent(crop.x, crop.width, width_) == copy_width_
+    if (!from_drawn() && same_back && copy_extent(crop.x, crop.width, width_) == copy_width_
         && copy_extent(crop.y, crop.height, height_) == copy_height_ && commands_ready_[turn_]) {
         return valid_;
     }
@@ -745,6 +751,8 @@ bool NvnBridge::record() noexcept {
     copy_width_ = copy_extent(reached.x, reached.width, width_);
     copy_height_ = copy_extent(reached.y, reached.height, height_);
     const CopyRegion whole{0, 0, 0, static_cast<int>(copy_width_), static_cast<int>(copy_height_), 1};
+    const CopyRegion back{0, 0, 0, static_cast<int>(std::min(std::max(copy_width_, back_width_), width_)),
+        static_cast<int>(std::min(std::max(copy_height_, back_height_), height_)), 1};
     // With Mako (two outputs) the outputs fill the whole texture and the
     // window shows all of it: their copies take it whole, or a crop smaller
     // than the texture cut the upscaled frames down to it.
@@ -778,7 +786,7 @@ bool NvnBridge::record() noexcept {
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
             if (from_drawn()) {
                 fresh();
-                copy(commands, window_[drawn_], nullptr, &whole, window_[texture], nullptr, &whole, 0);
+                copy(commands, window_[drawn_], nullptr, &back, window_[texture], nullptr, &back, 0);
                 restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
                 if (scaled_ready_) {
                     record_scaled(commands, slot, texture, seen);
@@ -793,8 +801,8 @@ bool NvnBridge::record() noexcept {
                 &whole, 0);
             capture_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);
-            copy(commands, captures_[slot].texture.bytes.data(), nullptr, &whole, window_[texture], nullptr,
-                &whole, 0);
+            copy(commands, captures_[slot].texture.bytes.data(), nullptr, &back, window_[texture], nullptr,
+                &back, 0);
             restore_commands_[slot][texture] = fn<CmdEnd>(procs_.command_buffer_end_recording)(commands);
             for (std::uint32_t output = first_output_; output < output_count_; ++output) {
                 fn<CmdBegin>(procs_.command_buffer_begin_recording)(commands);

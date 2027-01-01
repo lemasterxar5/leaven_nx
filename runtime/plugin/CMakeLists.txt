@@ -140,6 +140,7 @@ add_executable(
     source/framegen/presenter.cpp
     source/framegen/virtual_window.cpp
     source/framegen/window_images.cpp
+    source/framegen/within.cpp
     source/game_heap.cpp
     source/imports.cpp
     source/limiter.cpp

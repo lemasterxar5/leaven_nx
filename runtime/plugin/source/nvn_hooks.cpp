@@ -280,9 +280,9 @@ int memory_pool_initialize(MemoryPool* const pool, const void* const builder) no
     return found != places + 4 ? found->memory : 0U;
 }
 
-// A texture for the window, without compression while the antialiasing is on:
-// it works in the game's own (framegen::plain_textures). The builder is the
-// game's again after.
+// A texture for the window, without compression while the antialiasing, or the
+// upscaler by itself, is on: they work in the game's own
+// (framegen::plain_textures). The builder is the game's again after.
 class PlainForWindow {
 public:
     explicit PlainForWindow(const TextureBuilder* const builder) noexcept {
@@ -798,7 +798,7 @@ void queue_flush(Queue* const queue) noexcept {
 
 void window_set_crop(Window* const window, const int x, const int y, const int width, const int height) noexcept {
     framegen::on_crop(window, framegen::CropRect{x, y, width, height});
-    // While Mako upscales, the runtime's full crop stays.
+    // While the upscaler is on, the runtime's crop stays.
     if (!framegen::owns_crop(window)) {
         chained<WindowSetCrop>(Fn::window_set_crop)(window, x, y, width, height);
     }

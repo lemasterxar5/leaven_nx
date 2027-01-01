@@ -1112,7 +1112,8 @@ primero de **Image**, con su ejemplo. En el perfil, `antialiasing = off | fxaa |
   generador parten todos de él. También suaviza menús y letras, porque el plugin solo ve la imagen acabada.
 - SMAA 1x con los ajustes HIGH del original. FXAA, con la fórmula de renut.
 - Con él encendido no se usa «Smooth edges»: ya los ha suavizado.
-- No necesita Frame Generation: funciona con él apagado (ver «Sin Frame Generation»). El escalador sí lo necesita.
+- No necesita Frame Generation: funciona con él apagado (ver «Sin Frame Generation»). El escalador, desde el 2026-12-31,
+  tampoco (ver «El escalador sin Frame Generation»).
 
 ## Dónde trabaja: en la textura del propio juego
 
@@ -1135,7 +1136,7 @@ Frame Generation o sin él. Sin él, lo que pide, además de las partes fijas de
   enciende a mitad de partida en un juego que las tenía comprimidas, el overlay pide reiniciar.
 - **Recortes:** si el juego dibuja en una parte de su textura, la última columna se repite 8 veces a la derecha, que es más de
   lo que lee ningún filtro.
-- **Con la copia, como antes:** con el escalador, en las ventanas de texturas propias del plugin y en los juegos cuya memoria
+- **Con la copia, como antes:** con el escalador y Frame Generation, en las ventanas de texturas propias del plugin y en los juegos cuya memoria
   no se puede mapear.
 
 ## Sin Frame Generation
@@ -1150,8 +1151,8 @@ shaders de LSFG ni se crea nada del generador.
   tarde con las siguientes órdenes del juego, así que nunca se tienen dos a la vez. Si la ventana diera otra, se pierde ese
   cuadro y no se vuelve a adelantar ninguna.
 - **Al vuelo:** si el juego arrancó con alguno de los dos, el antialiasing se enciende y se apaga sin reiniciar. Si arrancó
-  con los dos apagados, hay que reiniciarlo (`status_antialiasing_off_at_start`). Frame Generation y el escalador, si el juego
-  arrancó sin Frame Generation, también desde el próximo inicio.
+  con los dos apagados, hay que reiniciarlo (`status_antialiasing_off_at_start`). Frame Generation, si el juego arrancó sin él,
+  también desde el próximo inicio.
 
 Simulador del PC (no es la consola), pantalla a 60 Hz y 1,8 ms de SMAA; fps y retraso hasta la pantalla:
 
@@ -1213,3 +1214,65 @@ cabe se escribe en el momento.
   GPU colgada, memoria que no se puede mapear y texturas comprimidas. Con la opción apagada, las mismas llamadas a NVN que
   antes. Quedan los avisos de recorte que el plugin anterior da en las mismas partidas, alguno tras colgarse la GPU, y el
   cuadro que se pierde si la ventana no da las texturas por turno.
+
+# El escalador sin Frame Generation (`framegen/within.cpp`)
+
+Hasta el 2026-12-31 el escalador solo trabajaba con Frame Generation encendido. Ahora también solo, o con el antialiasing.
+Sigue apagado de fábrica y se enciende en el mismo sitio («Upscaler» → «Mode»). **Comprobado en PC; en la consola, ni visto ni
+medido.**
+
+## Cuándo hace algo, y cuándo no
+
+- Solo cuando el juego dibuja en una parte de su ventana y deja que la consola estire ese recorte. Lo agranda hasta donde
+  llegue la ventana, sin pasar de la pantalla: 1920x1080 en dock, 1280x720 en portátil.
+- No hace nada si el juego estira él mismo su imagen, o si su ventana entera es más pequeña que la pantalla (la estira la
+  consola después, fuera del alcance del plugin). El panel dice entonces «Nothing to upscale».
+- Un recorte que no toque ni el borde de arriba ni el de abajo de la textura se deja como está.
+- El juego tiene que arrancar con él encendido (o con el antialiasing o Frame Generation). Si no, el overlay pide reiniciar
+  (`status_upscale_off_at_start`).
+
+## Dónde trabaja: dentro de la textura del juego, sin copia
+
+La imagen grande se escribe encima de la pequeña, en la misma textura (`WindowImages`, como el antialiasing). Una fila del
+resultado sale de filas que están a su altura o más arriba, así que se va de abajo arriba, por tandas de filas que no pisan lo
+que otra tanda aún tiene que leer (`within_plan.hpp`). Cerca de arriba, donde las dos imágenes casi coinciden, las filas de
+origen se guardan antes en una franja aparte de 128. Con el recorte abajo, todo igual pero al revés.
+
+| De → a | Tandas |
+|---|---|
+| 720 → 1080 | 7 |
+| 900 → 1080 | 14 |
+| 540 → 720 | 7 a 9 |
+| 1008 → 1080 | 16 a 19 |
+
+Memoria que pide de más: 1,3 MB a 1080 líneas, 1,1 a 900 y 0,9 a 720, menos que el SMAA. Con las partes fijas y el margen,
+3,5 MB en total a 1080. Donde la textura no se puede mapear se trabaja sobre una copia: 11,3 MB en total a 1080.
+
+Con el antialiasing, primero se suaviza y luego se agranda. Si no caben los dos, se queda el antialiasing.
+
+## El ritmo
+
+Es el del juego, y su cuadro siguiente no espera al escalador (`Ahead`, como en el antialiasing). La ventana recibe con cada
+cuadro el recorte que le toca (`show_part`), porque el juego puede cambiarlo mientras el anterior aún se agranda.
+
+Simulador del PC (no es la consola), 60 Hz, de 720 a 1080 líneas con 2 ms de escalador, el juego con tres texturas:
+
+| GPU / CPU | Sin plugin | Con el escalador |
+|---|---|---|
+| 12 / 8 ms | 60,0 | 60,0 |
+| 15,5 / 6 ms | 60,0 | 55,2 |
+| 20 / 8 ms | 50,1 | 44,2 |
+| 9 / 14 ms | 60,0 | 60,0 |
+
+Lo que cuesta sale de la GPU del juego: si va al límite, pierde fps. Con dos texturas y la GPU al límite (15,5 ms) baja de 41
+a 30, o de 60 a 30 si el juego la pide al final.
+
+## Cómo se comprobó
+
+- `lsfg_mako_tests`: los filtros de verdad, compilados para el PC, paso a paso sobre la misma imagen y estropeando antes todo
+  lo que cada paso va a escribir. Mako, Mako con saltos de zonas lisas y «Smooth edges», y FSR 1, con el recorte arriba y
+  abajo y de 90 a 1080 líneas: la misma imagen que el escalador de siempre.
+- El presentador entero en el simulador. Con la opción apagada, las mismas llamadas a NVN que antes en 60 partidas al azar. Con
+  ella encendida o cambiando en marcha, unas 220: cada cuadro se agranda una vez y sale con su recorte. Queda el cuadro que se
+  pierde si la ventana no da las texturas por turno, igual que con el antialiasing.
+- Los filtros con Frame Generation no cambian: la fila de inicio que ahora reciben es cero.

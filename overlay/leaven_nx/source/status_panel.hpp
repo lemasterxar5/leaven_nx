@@ -61,9 +61,28 @@ inline void put(std::array<char, N>& out, const char* const format, const Args..
     std::snprintf(out.data(), out.size(), format, args...);
 }
 
-// notice: what the user has to do, null for nothing.
+// What the upscaler makes of the game's picture: the whole window with
+// generation, and by itself no more than the screen has.
+struct Size {
+    std::uint32_t width{};
+    std::uint32_t height{};
+};
+inline Size upscaled(const protocol::StatusBlock& status) {
+    if (status.active_mode != protocol::GenerationMode::off) {
+        return {status.swapchain_width, status.swapchain_height};
+    }
+    const bool docked = (status.flags & protocol::status_docked) != 0;
+    const auto along = [](const std::uint32_t drawn, const std::uint32_t window, const std::uint32_t screen) {
+        return std::max(drawn, std::min(window, screen));
+    };
+    return {along(status.render_width, status.swapchain_width, docked ? 1920U : 1280U),
+        along(status.render_height, status.swapchain_height, docked ? 1080U : 720U)};
+}
+
+// notice: what the user has to do, null for nothing. idle: the upscaler's row
+// while it does not run.
 inline void describe(Panel& out, const protocol::StatusBlock& status, const protocol::DiagBlock& diag,
-    const bool enabled, const char* const notice) {
+    const bool enabled, const char* const notice, const char* const idle) {
     out = Panel{};
     const auto counter = [&diag](const protocol::DiagCounter index) { return diag.counters[index]; };
     const auto u = [](const auto value) { return static_cast<unsigned>(value); };
@@ -86,11 +105,13 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
         }
     } else {
         const bool on = generating && status.generated_fps_millis != 0;
-        out.tone = on || (smoothing && !enabled) ? Tone::good : Tone::quiet;
-        put(out.state, "%s", on ? tr("Generating")
-                : enabled       ? tr("Starting")
-                : smoothing     ? tr("Only antialiasing")
-                                : tr("Generation is off"));
+        out.tone = on || ((smoothing || upscaling) && !enabled) ? Tone::good : Tone::quiet;
+        put(out.state, "%s", on          ? tr("Generating")
+                : enabled                ? tr("Starting")
+                : smoothing && upscaling ? tr("Upscaler and antialiasing")
+                : upscaling              ? tr("Only the upscaler")
+                : smoothing              ? tr("Only antialiasing")
+                                         : tr("Generation is off"));
         put(out.place, tr("%s, %u Hz"), (status.flags & protocol::status_docked) != 0 ? tr("Docked") : tr("Handheld"),
             u(status.output_refresh_hz));
     }
@@ -108,10 +129,10 @@ inline void describe(Panel& out, const protocol::StatusBlock& status, const prot
     }
     if (upscaling) {
         const std::string filter = said(protocol::filter_name(status.upscale_filter));
-        put(out.rows[upscaler].value, tr("%s to %ux%u"), filter.c_str(), u(status.swapchain_width),
-            u(status.swapchain_height));
+        const Size to = upscaled(status);
+        put(out.rows[upscaler].value, tr("%s to %ux%u"), filter.c_str(), u(to.width), u(to.height));
     } else {
-        put(out.rows[upscaler].value, "%s", tr("Off"));
+        put(out.rows[upscaler].value, "%s", idle);
     }
 
     // All the plugin gives the GPU for a real frame: the generation, the

@@ -15,7 +15,7 @@ layout(std140, binding = 0) uniform MakoParams {
     vec2 tex_inv;
     vec2 out_inv;
     ivec2 out_size;
-    ivec2 out_origin;
+    ivec2 out_origin;   // this dispatch's first pixel
     float sharpness;
     float flat_threshold;
     vec2 tap_lo;        // src_origin + 0.5
@@ -47,11 +47,11 @@ void put(ivec2 at, vec4 v)
 
 void main()
 {
-    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy) + p.out_origin;
     if (o.x >= p.out_size.x || o.y >= p.out_size.y) {
         return;
     }
     vec2 pos = (vec2(o) + 0.5) * p.out_inv * p.src_size + p.src_origin;
     vec2 c = clamp(pos, p.src_origin + 0.5, p.src_origin + p.src_size - 0.5);
-    put(o + p.out_origin, textureLod(src, c * p.tex_inv, 0.0));
+    put(o, textureLod(src, c * p.tex_inv, 0.0));
 }

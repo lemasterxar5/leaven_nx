@@ -216,6 +216,14 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "Ligada a partir do próximo início do jogo, que demora de 5 a 8 segundos a mais."
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler and the antialiasing run."
+msgstr "Desligada: só o upscaler e o antialiasing funcionam."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler runs."
+msgstr "Desligada: só o upscaler funciona."
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: only the antialiasing runs."
 msgstr "Desligada: só o antialiasing funciona."
 
@@ -277,8 +285,8 @@ msgid "Mode"
 msgstr "Modo"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "Para jogos que desenham menos pixels do que a tela tem. Em vez de esticar a imagem, ele reconstrói as bordas. Funciona com a geração ligada. Auto só o usa quando a imagem do jogo é menor que a tela."
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. In a game that stretches its own picture there is nothing for it to do."
+msgstr "Para jogos que desenham menos pixels do que a tela tem. Em vez de esticar a imagem, ele reconstrói as bordas. Funciona com a geração ligada ou desligada. Em um jogo que estica a própria imagem não há nada para ele fazer."
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -292,6 +300,11 @@ msgstr "Sempre"
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what it would do."
 msgstr "Desligado neste jogo: o exemplo mostra o que ele faria."
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "Funciona também com a geração de quadros desligada. Ligado a partir do próximo início do jogo."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Filter"
@@ -378,10 +391,6 @@ msgstr "Suaviza o serrilhado nas bordas de tudo o que o jogo desenha, também me
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "Desligado neste jogo: o exemplo mostra o que o SMAA faria."
-
-#: apps/prepare/source/app/options.cpp
-msgid "Works with Frame Generation off too. On from the game's next start."
-msgstr "Funciona também com a geração de quadros desligada. Ligado a partir do próximo início do jogo."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"

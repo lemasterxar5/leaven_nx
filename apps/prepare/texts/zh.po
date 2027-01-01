@@ -216,6 +216,14 @@ msgid "On from the game's next start, which takes 5 to 8 seconds longer."
 msgstr "从游戏下次启动起生效，启动会多花 5 到 8 秒。"
 
 #: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler and the antialiasing run."
+msgstr "关闭：仅超分和抗锯齿运行。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Off: only the upscaler runs."
+msgstr "关闭：仅超分运行。"
+
+#: apps/prepare/source/app/options.cpp
 msgid "Off: only the antialiasing runs."
 msgstr "关闭：仅抗锯齿运行。"
 
@@ -277,8 +285,8 @@ msgid "Mode"
 msgstr "模式"
 
 #: apps/prepare/source/app/options.cpp
-msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works while Frame Generation is on. Auto runs it only when the game's picture is smaller than the screen."
-msgstr "适合绘制像素少于屏幕的游戏。它不是拉伸画面，而是重建边缘。在帧生成开启时工作。“自动”只在游戏画面小于屏幕时使用。"
+msgid "For games that draw fewer pixels than the screen has. Instead of stretching their picture, it rebuilds the edges. It works with Frame Generation on or off. In a game that stretches its own picture there is nothing for it to do."
+msgstr "适合绘制像素少于屏幕的游戏。它不是拉伸画面，而是重建边缘。帧生成开启或关闭时都能工作。如果游戏自己拉伸画面，它就没有可做的事。"
 
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
@@ -292,6 +300,11 @@ msgstr "始终"
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what it would do."
 msgstr "此游戏中已关闭：示例显示打开后的效果。"
+
+#: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
+msgid "Works with Frame Generation off too. On from the game's next start."
+msgstr "关闭帧生成时也能使用。从游戏下次启动起生效。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Filter"
@@ -378,10 +391,6 @@ msgstr "平滑游戏所绘制一切内容边缘的锯齿，菜单和文字也包
 #: apps/prepare/source/app/options.cpp
 msgid "Off in this game: the example shows what SMAA would do."
 msgstr "此游戏中已关闭：示例显示 SMAA 的效果。"
-
-#: apps/prepare/source/app/options.cpp
-msgid "Works with Frame Generation off too. On from the game's next start."
-msgstr "关闭帧生成时也能使用。从游戏下次启动起生效。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Light form"
