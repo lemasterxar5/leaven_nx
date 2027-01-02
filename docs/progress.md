@@ -428,3 +428,8 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Interruptor en el overlay y en la app, en los diez idiomas.
   - 18 pruebas en PC bien; consola compilada sin avisos; el puente real probado sobre píxeles y el presentador en el simulador.
   - **Sin ver ni medir en la consola.**
+- 2027-01-01: Slime Rancher (0100B9C0148D0000), volcado de las 19:59 con `d27c209`, en dock a 1080p con SMAA y el generador subido a 1080 líneas: 28 reales, 4 o 5 pares tarde por segundo y la GPU al 93 %. El plugin gasta 12,8 ms por cuadro real (SMAA 4,7 y cadena 7,1) y el juego unos 20:
+  - Con el generador a 720, en la misma partida, 30 + 30 estables.
+  - Perfil hecho en la consola a petición del usuario: 720 en dock, 512 en portátil (sin medir), SMAA, `opt_scale_once` y `opt_start_at_once` encendidas. En el simulador, con los tiempos del volcado, 30 reales y la imagen 20 ms antes en pantalla con `opt_start_at_once`. **Sin ver aún en la consola.**
+  - `opt_few_copies` no actuó: SMAA puesto y generador tan grande como la ventana.
+  - Pendiente: `profile::merge_settings` añade una línea vacía cada vez que se guarda.
