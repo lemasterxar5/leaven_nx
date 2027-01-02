@@ -1,17 +1,19 @@
 {
  "format": 1,
+ "old_before": "0.1.1",
  "profiles": [
   {
    "number": 0,
    "game": "01007EF00011E000",
    "name": "The Legend of Zelda: Breath of the Wild",
-   "title": "Takes its memory once the game runs",
-   "by": "lemasterxar5",
    "date": "2026-12-31",
    "version": "0.1.4",
+   "verified": "0.1.4",
    "docked": true,
-   "handheld": false,
-   "notes": "30 + 30 on the TV. Keep Take it from the running game on: with memory set aside before its start, this game closes.",
+   "real": 300,
+   "made": 300,
+   "cost_us": 0,
+   "gpu_mhz": 0,
    "settings": "enabled=true memory_mb=32 reserve_mb=28 reserve_when=running ask_game=true"
   }
  ]
