@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "old_before": "0.1.2",
+ "profiles": [
+  {
+   "number": 5,
+   "game": "010040E0116B8000",
+   "name": "Sonic Colors: Ultimate",
+   "date": "2027-01-02",
+   "version": "0.1.6",
+   "verified": "",
+   "docked": true,
+   "real": 300,
+   "made": 300,
+   "cost_us": 2598,
+   "gpu_mhz": 768,
+   "settings": "enabled=true steady_pace=false height_docked=900 height_handheld=540 opt_early_start=true edges_docked=true edges_handheld=true"
+  }
+ ]
+}
