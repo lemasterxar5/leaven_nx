@@ -369,6 +369,7 @@ msgstr "Там, где почти нет деталей, например на �
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "Меньше GPU"
 
@@ -408,6 +409,7 @@ msgstr "Более короткий способ создавать кадр: п
 msgid "Half the GPU time"
 msgstr "Вдвое меньше времени GPU"
 
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
@@ -460,6 +462,14 @@ msgstr "Масштабировать один раз"
 #: apps/prepare/source/app/options.cpp
 msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
 msgstr "Растягивает созданный кадр на экран за один шаг вместо двух. Бережёт GPU и память, когда высота меньше экрана. Фильтр другой, поэтому кадр не совпадает до последнего пикселя."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer copies"
+msgstr "Меньше копий"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a pixel here and there."
+msgstr "Берёт каждый кадр оттуда, где его рисует игра, не копируя его сначала целиком. Нужна опция выше; с апскейлером или сглаживанием не действует. Кадры самой игры не меняются; в сгенерированном кое-где может отличаться пиксель."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Pacing"

@@ -369,6 +369,7 @@ msgstr "맑은 하늘처럼 세부가 거의 없는 곳에 단순한 필터를 �
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "GPU 감소"
 
@@ -408,6 +409,7 @@ msgstr "생성 프레임을 더 짧은 과정으로 만듭니다. GPU 시간이 
 msgid "Half the GPU time"
 msgstr "GPU 시간 절반"
 
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
@@ -460,6 +462,14 @@ msgstr "한 번만 확대"
 #: apps/prepare/source/app/options.cpp
 msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
 msgstr "생성 프레임을 두 단계가 아니라 한 단계로 화면에 맞춥니다. 높이가 화면보다 낮을 때 GPU 시간과 메모리를 아낍니다. 필터가 달라 픽셀 하나까지 같지는 않습니다."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer copies"
+msgstr "복사 줄이기"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a pixel here and there."
+msgstr "게임이 그린 곳에서 각 프레임을 바로 가져와, 먼저 통째로 복사하지 않습니다. 위 옵션이 필요하며, 업스케일러나 안티앨리어싱이 켜져 있으면 작동하지 않습니다. 게임 자체의 프레임은 바뀌지 않지만, 생성된 프레임은 일부 픽셀이 달라질 수 있습니다."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Pacing"

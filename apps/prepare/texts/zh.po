@@ -369,6 +369,7 @@ msgstr "在几乎没有细节的地方（例如晴朗的天空）使用简单滤
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "更少 GPU"
 
@@ -408,6 +409,7 @@ msgstr "用更短的步骤制作每个生成帧，GPU 时间约减半，并少�
 msgid "Half the GPU time"
 msgstr "GPU 时间减半"
 
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
@@ -460,6 +462,14 @@ msgstr "生成帧只缩放一次"
 #: apps/prepare/source/app/options.cpp
 msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
 msgstr "把生成帧一步拉伸到屏幕，而不是两步。当高度低于屏幕时，可节省 GPU 时间和内存。所用滤镜不同，所以画面不会逐像素相同。"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer copies"
+msgstr "减少复制"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a pixel here and there."
+msgstr "直接从游戏绘制的位置读取每一帧，不必先整帧复制。需要开启上面的选项；开启超分或抗锯齿时不起作用。游戏本身的帧不会改变，生成帧可能有个别像素不同。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Pacing"

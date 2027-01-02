@@ -126,13 +126,20 @@ enum Optimization : std::uint32_t {
     // The waits between waves asked of the compute engine, not of the 3D
     // one (lsfg/deko3d/compute_wait.hpp). No pixel changed.
     opt_compute_wait = 1U << 24U,
+    // In a window of the plugin's own, each frame from the texture the game
+    // drew it in, as a shared window has it: the generator's input scaled
+    // from there by NVN and the real frame copied from there, with no image of
+    // the window's size in between (docs/optimizaciones-gpu.md). The game's
+    // frames keep every byte; the generator's input is scaled by NVN's filter
+    // and not deko3d's.
+    opt_few_copies = 1U << 25U,
 };
 
 inline constexpr std::uint32_t default_optimizations = opt_waves | opt_direct_out
     | opt_real_from_history | opt_scale_at_present | opt_draw_into_history
     | opt_draw_into_slot | opt_blit_copies | opt_mako_direct | opt_mako_direct_bgr | opt_scale_once
-    | opt_light | opt_recorded | opt_agree | opt_compute_wait;
-inline constexpr std::uint32_t known_optimizations = (opt_compute_wait << 1U) - 1U;
+    | opt_light | opt_recorded | opt_agree | opt_compute_wait | opt_few_copies;
+inline constexpr std::uint32_t known_optimizations = (opt_few_copies << 1U) - 1U;
 
 // Which upscaler runs when the game renders below the output.
 enum class UpscaleMode : std::uint8_t {

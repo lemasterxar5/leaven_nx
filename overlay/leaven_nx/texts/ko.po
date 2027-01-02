@@ -181,6 +181,10 @@ msgid "Scale generated frame once"
 msgstr "한 번만 확대"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Fewer copies"
+msgstr "복사 줄이기"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Pacing and latency"
 msgstr "간격과 지연"

@@ -181,6 +181,10 @@ msgid "Scale generated frame once"
 msgstr "Escalar una sola vez"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Fewer copies"
+msgstr "Menos copias"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Pacing and latency"
 msgstr "Ritmo y latencia"

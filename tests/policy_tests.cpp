@@ -627,6 +627,7 @@ void test_protocol_v3() {
     require((control.optimizations & lsfg::protocol::opt_skip_unshown) == 0, "643-648 off until measured");
     require((control.optimizations & lsfg::protocol::opt_one_frame) == 0, "one frame at a time is off by default");
     require((control.optimizations & lsfg::protocol::opt_scale_once) != 0, "the frame scaled once is on by default");
+    require((control.optimizations & lsfg::protocol::opt_few_copies) != 0, "fewer copies are on by default");
     require((control.optimizations & lsfg::protocol::opt_two_frames) == 0, "room for two frames is off by default");
     require((control.optimizations & lsfg::protocol::opt_early_start) == 0, "the next frame early is off by default");
     require((control.optimizations & lsfg::protocol::opt_start_at_once) == 0, "generate at once is off by default");

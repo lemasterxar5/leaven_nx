@@ -369,6 +369,7 @@ msgstr "Utilise un filtre simple là où il n'y a presque aucun détail, comme u
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "Moins de GPU"
 
@@ -408,6 +409,7 @@ msgstr "Une façon plus courte de faire chaque image générée, avec environ la
 msgid "Half the GPU time"
 msgstr "Moitié moins de temps GPU"
 
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
@@ -460,6 +462,14 @@ msgstr "Mettre à l'échelle une fois"
 #: apps/prepare/source/app/options.cpp
 msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
 msgstr "Étire l'image générée à l'écran en une étape au lieu de deux. Économise GPU et mémoire quand la hauteur est inférieure à l'écran. Le filtre est différent, l'image n'est donc pas identique au pixel près."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer copies"
+msgstr "Moins de copies"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a pixel here and there."
+msgstr "Prend chaque image là où le jeu la dessine, sans la copier entière d'abord. L'option ci-dessus doit être activée, et elle ne fait rien avec l'upscaler ou l'anticrénelage. Les images du jeu ne changent pas ; une image générée peut changer d'un pixel par endroits."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Pacing"

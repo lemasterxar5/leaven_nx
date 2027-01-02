@@ -104,6 +104,8 @@ public:
     // only when the pool can spare it.
     static constexpr std::uint32_t max_slots = 2;
     static constexpr std::uint32_t max_window_textures = 10;
+    // The game's own textures that it draws into in turn (several).
+    static constexpr std::uint32_t max_sources = 3;
     static constexpr std::uint32_t nvn_format_rgba8 = 37;
     static constexpr std::uint32_t nvn_format_rgba8_srgb = 56;
     static constexpr std::uint32_t nvn_format_bgrx8 = 154;
@@ -122,7 +124,8 @@ public:
     // frame's pair is out (virtual_window's shared one): then no image of
     // the window's size is made (from_drawn). in_place: the antialiasing works
     // on that texture, or on any of the window's when the game draws into
-    // those (drawn as many as there are textures).
+    // those (drawn as many as there are textures). More than one texture from
+    // drawn on: the game draws into those in turn (several).
     [[nodiscard]] bool create(const NvnProcs& procs, DkDevice dk, std::uint32_t width, std::uint32_t height,
         const nvn::Texture* const* window_textures, std::uint32_t texture_count, CropRect crop, const char*& why, std::uint32_t format = 0,
         std::uint32_t outputs = max_outputs, std::uint32_t slots = 1, std::uint32_t scaled_width = 0,
@@ -144,10 +147,12 @@ public:
     [[nodiscard]] std::size_t storage_bytes() const noexcept {
         return (storage_ != nullptr ? storage_size_ : 0U) + (control_ != nullptr ? control_bytes_ : 0U);
     }
-    // What one slot takes, for a window of width x height and outputs.
+    // What one slot takes, for a window of width x height and outputs. several:
+    // the slots of a bridge that takes the frames from several textures, 0 for
+    // any other.
     [[nodiscard]] static std::size_t slot_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t outputs,
         std::uint32_t scaled_width = 0, std::uint32_t scaled_height = 0, bool from_drawn = false,
-        bool in_place = false) noexcept;
+        bool in_place = false, std::uint32_t several = 0) noexcept;
     // Without a capture: the real frame goes to the window straight from the
     // texture the game drew it in, and the generator's input is that texture
     // scaled by NVN's filtered copy, straight into the generator's own
@@ -156,6 +161,31 @@ public:
     // 1080p) not made; nor a copy of deko3d's from one to the other.
     [[nodiscard]] bool from_drawn() const noexcept {
         return drawn_ != no_texture;
+    }
+    // from_drawn in a window of the runtime's own (opt_few_copies), where the
+    // game draws into its textures in turn. A frame's stays as it was until its
+    // pair is out as long as there are more of them than slots. Each frame
+    // takes the copies recorded for its slot and its texture (take).
+    [[nodiscard]] bool several() const noexcept {
+        return sources_ > 1U;
+    }
+    // The generator's history is here (input). With two slots a frame would
+    // come over the one before the last while the last one's generation reads
+    // it: NVN scales it into its slot's own image then, free until the
+    // generated frame is drawn there, and the list takes it from that.
+    [[nodiscard]] bool has_inputs() const noexcept {
+        return from_drawn() && slots_ == 1U;
+    }
+    // several: the slot's next frame is in this texture, and the window shows
+    // crop of it. at_crop: a generated frame that fits in the scaled image at
+    // the crop's own size is drawn at that size (scaled_part_width, _height)
+    // and copied as it is. The game's thread, with the slot's last frame out.
+    [[nodiscard]] bool take(std::uint32_t slot, std::uint32_t texture, CropRect crop, bool at_crop) noexcept;
+    [[nodiscard]] std::uint32_t scaled_part_width(const std::uint32_t slot) const noexcept {
+        return several() ? taken(slot).part_width : scaled_width_;
+    }
+    [[nodiscard]] std::uint32_t scaled_part_height(const std::uint32_t slot) const noexcept {
+        return several() ? taken(slot).part_height : scaled_height_;
     }
     // And it is smoothed where the game drew it (window_images.hpp), the
     // generator's input taken from there after. Alone, without a generator,
@@ -340,11 +370,14 @@ public:
     // input: from_drawn, which of the inputs the copy goes into.
     [[nodiscard]] std::uint64_t capture_from(
         std::uint32_t texture, std::uint32_t slot, std::uint32_t input) const noexcept {
+        if (several()) {
+            return taken(slot).inputs[input % input_count];
+        }
         return from_drawn() ? input_commands_[input % input_count] : capture_commands_[slot][texture];
     }
     [[nodiscard]] std::uint64_t present_from(std::uint32_t slot, std::uint32_t output, std::uint32_t texture) const noexcept {
         if (output == 0 && scaled_shown_[slot]) {
-            return scaled_commands_[slot][texture];
+            return several() ? taken(slot).scaled[texture] : scaled_commands_[slot][texture];
         }
         return present_commands_[slot][output][texture];
     }
@@ -352,7 +385,7 @@ public:
     // as NVN copied it out, with no deko3d step in between. from_drawn: from
     // the game's own texture.
     [[nodiscard]] std::uint64_t restore_from(std::uint32_t slot, std::uint32_t texture) const noexcept {
-        return restore_commands_[slot][texture];
+        return several() ? taken(slot).restore[texture] : restore_commands_[slot][texture];
     }
 
     // Fenced after the slot's capture.
@@ -371,6 +404,27 @@ private:
         std::uint32_t offset{};
         bool nvn_ready{};
     };
+
+    // several: the copies of a slot's frames drawn in one of the textures, for
+    // a crop. In two halves by turns, as record() has them: when one is
+    // recorded again what it was last used for is done, as the capture of a
+    // later frame of the same slot was.
+    struct Copies {
+        std::array<NvnObject, 2> commands;
+        std::array<bool, 2> ready{};
+        std::uint32_t turn{};
+        CropRect crop{};
+        bool at_crop{};
+        std::uint32_t part_width{};
+        std::uint32_t part_height{};
+        std::array<std::uint64_t, 2> inputs{};
+        std::array<std::uint64_t, max_window_textures> restore{};
+        std::array<std::uint64_t, max_window_textures> scaled{};
+    };
+    [[nodiscard]] const Copies& taken(const std::uint32_t slot) const noexcept {
+        return copies_[slot][taken_[slot]];
+    }
+    [[nodiscard]] bool record_copies(std::uint32_t slot, std::uint32_t source) noexcept;
 
     [[nodiscard]] bool record() noexcept;
     void record_scaled(void* commands, std::uint32_t slot, std::uint32_t texture, CropRect to) noexcept;
@@ -437,6 +491,9 @@ private:
     bool scaled_refused_{};
     std::uint32_t first_output_{};
     std::uint32_t drawn_{no_texture};
+    std::uint32_t sources_{};
+    std::array<std::array<Copies, max_sources>, max_slots> copies_{};
+    std::array<std::uint32_t, max_slots> taken_{};
     bool in_place_{};
     // in_place: both strips, NVN's first, and the commands of its copy, made
     // again each time.

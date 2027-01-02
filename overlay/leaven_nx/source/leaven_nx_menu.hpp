@@ -711,6 +711,9 @@ public:
         // memory. The filter is NVN's, not the draw's: not the same bit for
         // bit.
         list->addItem(optimization_item(tr("Scale generated frame once"), protocol::opt_scale_once));
+        // With it: no copy of the game's frame at the window's size, as what
+        // it is for is taken from the texture the game drew it in.
+        list->addItem(optimization_item(tr("Fewer copies"), protocol::opt_few_copies));
         frame->setContent(list);
         return frame;
     }
@@ -1629,6 +1632,12 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             (status.flags & protocol::status_scaled_output) != 0 ? "in use"
             : (status.flags & protocol::status_scaled_refused) != 0 ? "refused: NVN's layout is another"
                                                                     : "not in use");
+        std::fprintf(file, "fewer copies (Optimizations): %s, %s\n",
+            (control.optimizations & protocol::opt_few_copies) != 0 ? "on" : "off",
+            (status.active_optimizations & protocol::opt_few_copies) != 0
+                ? "in use: no full-size capture"
+                : "not in use (only a window of the plugin's own, with no upscaler nor antialiasing and a generator "
+                  "smaller than it)");
     }
     // The console's, with or without a game.
     gpu_services::write(file);

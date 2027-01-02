@@ -265,6 +265,11 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the "
         "height is lower than the screen. The filter is another, so the frame is not the same to the last pixel.",
         {{"Less GPU", true}, {"Less memory", true}}, Example::generated, Focus::street));
+    image.options.push_back(optimization<protocol::opt_few_copies>("Fewer copies",
+        "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does "
+        "nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a "
+        "pixel here and there.",
+        {{"Less GPU", true}, {"Less memory", true}}));
     out.push_back(std::move(image));
 
     // ---- Pacing -------------------------------------------------------------

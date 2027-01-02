@@ -369,6 +369,7 @@ msgstr "Nutzt einen einfachen Filter, wo es kaum Details gibt, etwa am klaren Hi
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
+#: apps/prepare/source/app/options.cpp
 msgid "Less GPU"
 msgstr "Weniger GPU"
 
@@ -408,6 +409,7 @@ msgstr "Ein kürzerer Weg für jedes erzeugte Bild, mit etwa halber GPU-Zeit und
 msgid "Half the GPU time"
 msgstr "Halbe GPU-Zeit"
 
+#: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 #: apps/prepare/source/app/options.cpp
 msgid "Less memory"
@@ -460,6 +462,14 @@ msgstr "Nur einmal skalieren"
 #: apps/prepare/source/app/options.cpp
 msgid "Stretches the generated frame to the screen in one step instead of two. It saves GPU time and memory when the height is lower than the screen. The filter is another, so the frame is not the same to the last pixel."
 msgstr "Streckt das erzeugte Bild in einem Schritt statt in zwei auf den Bildschirm. Das spart GPU und Speicher, wenn die Höhe kleiner als der Bildschirm ist. Der Filter ist ein anderer, das Bild also nicht bis aufs letzte Pixel gleich."
+
+#: apps/prepare/source/app/options.cpp
+msgid "Fewer copies"
+msgstr "Weniger Kopien"
+
+#: apps/prepare/source/app/options.cpp
+msgid "Takes each frame from where the game draws it, without copying it whole first. It needs the option above, and does nothing with the upscaler or the antialiasing on. The game's own frames do not change; a generated one may, in a pixel here and there."
+msgstr "Nimmt jedes Bild dort, wo das Spiel es zeichnet, ohne es vorher ganz zu kopieren. Braucht die Option darüber und tut nichts, wenn Upscaler oder Kantenglättung an sind. Die Bilder des Spiels ändern sich nicht; ein erzeugtes kann hier und da in einem Pixel abweichen."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Pacing"

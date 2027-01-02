@@ -181,6 +181,10 @@ msgid "Scale generated frame once"
 msgstr "生成帧只缩放一次"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Fewer copies"
+msgstr "减少复制"
+
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Pacing and latency"
 msgstr "节奏与延迟"

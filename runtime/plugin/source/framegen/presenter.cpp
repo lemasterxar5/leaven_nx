@@ -100,6 +100,9 @@ struct Build {
     // they are (WindowImages): no capture is made when that is all it was for
     // (in_place).
     bool mapped{};
+    // A window of the runtime's own may go without images of its size
+    // (opt_few_copies, straight_from_drawn).
+    bool few_copies{};
     friend bool operator==(const Build&, const Build&) = default;
 };
 
@@ -277,6 +280,8 @@ bool g_acquire_ready{};
 std::array<NvnObject, virtual_window::max_game_textures> g_texture_free{};
 std::array<std::atomic<bool>, virtual_window::max_game_textures> g_texture_fenced{};
 bool g_texture_free_ready{};
+// The game sends commands to a queue other than the one it presents on.
+std::atomic<bool> g_queue_apart{};
 // The sync the game's acquire got while the runtime presents and the game
 // texture it was for, from that acquire to the game's present.
 std::atomic<nvn::Sync*> g_game_sync{nullptr};
@@ -701,13 +706,35 @@ bool g_scaled_refused{};
     return policy::Extent{wanted.width, wanted.height};
 }
 
+// opt_few_copies: whether a window of the runtime's own, with so many
+// textures for the game to draw into in turn, may go without images of its
+// size. A frame's texture stays as the game left it until its pair is out
+// only when there are more of them than the bridge has slots. renut_lsfg_check
+// wants the output the whole chain's frame is drawn into. With Mako chosen it
+// is never so: it comes and goes as the game draws less than its window or
+// not, and the generator would be made again each time.
+[[nodiscard]] bool few_copies_for(const bool one_frame, const std::uint32_t game_textures,
+    const protocol::UpscaleSettings& upscaler) noexcept {
+    return has(g_control.optimizations, protocol::opt_few_copies) && g_control.check_period_s == 0
+        && upscaler.mode == protocol::UpscaleMode::off && game_textures > (one_frame ? 1U : NvnBridge::max_slots);
+}
+
+// Whether a build takes each frame from the texture the game drew it in, in a
+// window of the runtime's own: NvnBridge::several. Mako wants the real frame
+// at the window's size, and the antialiasing a picture to work on.
+[[nodiscard]] bool straight_from_drawn(const Build& wanted) noexcept {
+    return wanted.few_copies && !g_shared_window && wanted.generate && !wanted.upscale
+        && wanted.antialiasing == protocol::Antialiasing::off;
+}
+
 // Whether the bridge does without images of the window's size: in a shared
 // window the real frame is copied there from the texture the game drew it
 // in, still whole, as the game gets it back only once the pair is out; and
 // that texture, scaled by NVN into the image of opt_scale_once, is the
 // generator's input before the generated frame takes the image. What they
 // took pays for the texture the shared window adds (Splatoon 2 docked, 22 MB
-// set aside in all: neither fitted with the other).
+// set aside in all: neither fitted with the other). In a window of its own too
+// (straight_from_drawn): two copies of the window's size and its image fewer.
 [[nodiscard]] bool from_drawn(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
     // The antialiasing works in that texture too, if the GPU can; else on the
@@ -717,7 +744,7 @@ bool g_scaled_refused{};
         return wanted.mapped;
     }
     const bool smooths = wanted.antialiasing != protocol::Antialiasing::off;
-    return g_shared_window && !wanted.upscale && (!smooths || wanted.mapped)
+    return (straight_from_drawn(wanted) || (g_shared_window && !wanted.upscale && (!smooths || wanted.mapped)))
         && scaled_extent(wanted, window_width, window_height, window_format).width != 0;
 }
 
@@ -736,6 +763,23 @@ bool g_scaled_refused{};
     return wanted.upscale ? 2U : wanted.generate ? 1U : 0U;
 }
 
+// One of a bridge's slots in a build, when it has that many.
+[[nodiscard]] std::size_t bridge_slot_bytes(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format, const std::uint32_t slots) noexcept {
+    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
+    const bool drawn = from_drawn(wanted, window_width, window_height, window_format);
+    return NvnBridge::slot_bytes(window_width, window_height, outputs_for(wanted), scaled.width, scaled.height, drawn,
+        in_place(wanted, window_width, window_height, window_format), drawn && straight_from_drawn(wanted) ? slots : 0U);
+}
+
+// Whether the generator's history is the bridge's (NvnBridge::has_inputs): with
+// two slots it is not. Those a bridge there is has are those it will have.
+[[nodiscard]] bool history_outside(const Build& wanted, const std::uint32_t window_width,
+    const std::uint32_t window_height, const std::uint32_t window_format, const bool two_slots = false) noexcept {
+    return from_drawn(wanted, window_width, window_height, window_format)
+        && !(straight_from_drawn(wanted) && (two_slots || (g_bridge.valid() && g_bridge.slots() > 1U)));
+}
+
 // What the bridge takes of the pool in a build: one slot when it is made for
 // the first time (the second only from what is left), the difference when it
 // is made again for the image scaled once, nothing when it is kept.
@@ -745,8 +789,8 @@ bool g_scaled_refused{};
     const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
     const bool drawn = from_drawn(wanted, window_width, window_height, window_format);
     const bool inside = in_place(wanted, window_width, window_height, window_format);
-    const std::size_t slot = NvnBridge::slot_bytes(
-        window_width, window_height, outputs, scaled.width, scaled.height, drawn, inside);
+    const std::size_t slot = bridge_slot_bytes(
+        wanted, window_width, window_height, window_format, g_bridge.valid() ? g_bridge.slots() : 1U);
     if (!g_bridge.valid() || g_bridge.output_count() != outputs) {
         // Pitch-linear, no row lost; 64 KiB to align the block.
         return slot + (64U << 10U);
@@ -819,7 +863,7 @@ void generator_pieces(const Build& wanted, const bool outside, Piece&& piece) no
 template <typename Piece>
 void each_piece(const Build& wanted, const std::uint32_t window_width, const std::uint32_t window_height,
     const std::uint32_t window_format, Piece&& piece, const bool two_slots = false) noexcept {
-    const bool drawn = from_drawn(wanted, window_width, window_height, window_format);
+    const bool outside = history_outside(wanted, window_width, window_height, window_format, two_slots);
     if (!g_gpu.valid()) {
         for (const std::uint32_t part : Gpu::pieces) {
             piece(std::size_t{part});
@@ -827,10 +871,7 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
     }
     // One slot: the second is made only from what is left (build).
     if (two_slots) {
-        const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
-        piece(2U
-            * NvnBridge::slot_bytes(
-                window_width, window_height, outputs_for(wanted), scaled.width, scaled.height));
+        piece(2U * bridge_slot_bytes(wanted, window_width, window_height, window_format, 2U));
     } else {
         piece(bridge_bytes(wanted, window_width, window_height, window_format));
     }
@@ -838,12 +879,12 @@ void each_piece(const Build& wanted, const std::uint32_t window_width, const std
         && !mako_alone_direct(wanted, window_format)) {
         piece(OwnImage::bytes(window_width, window_height));
     }
-    if (wanted.generate && !generator_serves(wanted, drawn)) {
+    if (wanted.generate && !generator_serves(wanted, outside)) {
         // The shader cache read: its copies until loaded (150 KiB in 25
         // files), its code block, tables and descriptors.
         piece(std::size_t{6U << 16U});
         piece(std::size_t{4U << 16U});
-        generator_pieces(wanted, drawn, piece);
+        generator_pieces(wanted, outside, piece);
     }
     if (wanted.antialiasing != protocol::Antialiasing::off) {
         const std::size_t own = antialias_own_bytes(wanted, window_width, window_height, window_format);
@@ -986,28 +1027,29 @@ void note_sizes(const Build& asked, const policy::Extent window, const std::uint
 // without its one-slot bridge, then the two-slot bridge whole.
 [[nodiscard]] std::size_t two_slot_bytes(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format, std::size_t* const bridge = nullptr) noexcept {
-    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
     const std::size_t rest = build_bytes(wanted, window_width, window_height, window_format);
     const std::size_t counted = bridge_bytes(wanted, window_width, window_height, window_format);
-    const std::size_t two = 2U
-        * NvnBridge::slot_bytes(window_width, window_height, outputs_for(wanted), scaled.width, scaled.height);
+    const std::size_t two = 2U * bridge_slot_bytes(wanted, window_width, window_height, window_format, 2U);
     if (bridge != nullptr) {
         *bridge = two;
     }
-    return rest - std::min(rest, counted) + two + (4U << 20U);
+    // Counted with one slot, the generator had its history there.
+    const std::size_t history = wanted.generate && history_outside(wanted, window_width, window_height, window_format)
+            && !history_outside(wanted, window_width, window_height, window_format, true)
+        ? graph::history_image_count * OwnImage::bytes(wanted.width, wanted.height)
+        : 0U;
+    return rest - std::min(rest, counted) + two + history + (4U << 20U);
 }
 
-// What opt_scale_once, opt_light and the default height (720 lines before it)
-// spare of a build with two slots. It is not spent on the second one: with two
-// frames in flight the game gets further ahead of its own drawing (Sonic
-// Colors: its scenery in shards) and what it shows is a refresh or two older,
-// which only opt_two_frames asks for.
+// What opt_scale_once, opt_few_copies, opt_light and the default height (720
+// lines before it) spare of a build with two slots. It is not spent on the
+// second one: with two frames in flight the game gets further ahead of its own
+// drawing (Sonic Colors: its scenery in shards) and what it shows is a refresh
+// or two older, which only opt_two_frames asks for.
 [[nodiscard]] std::size_t spared_bytes(const Build& wanted, const std::uint32_t window_width,
     const std::uint32_t window_height, const std::uint32_t window_format) noexcept {
-    const std::uint32_t outputs = outputs_for(wanted);
-    const policy::Extent scaled = scaled_extent(wanted, window_width, window_height, window_format);
-    const std::size_t slot = NvnBridge::slot_bytes(window_width, window_height, outputs, scaled.width, scaled.height);
-    const std::size_t whole_slot = NvnBridge::slot_bytes(window_width, window_height, outputs, 0, 0);
+    const std::size_t slot = bridge_slot_bytes(wanted, window_width, window_height, window_format, 2U);
+    const std::size_t whole_slot = NvnBridge::slot_bytes(window_width, window_height, outputs_for(wanted), 0, 0);
     const auto generator = [](const Build& build) noexcept {
         std::size_t bytes = 0;
         generator_pieces(build, false, [&bytes](const std::size_t piece) noexcept { bytes += piece; });
@@ -1108,6 +1150,12 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
         && (to.width > static_cast<std::uint32_t>(crop.width) || to.height > static_cast<std::uint32_t>(crop.height));
 }
 
+// The textures the game gave for its window.
+[[nodiscard]] std::uint32_t given_textures() noexcept {
+    return static_cast<std::uint32_t>(std::count_if(g_game_records.begin(), g_game_records.end(),
+        [](const instrument::TextureRecord& record) { return record.width != 0; }));
+}
+
 // The build a window of this size will want, as plan() makes it, for the
 // memory to leave it when the window's textures are made (the antialiasing
 // aside, but by itself: no window is made another way for it). The new window's
@@ -1139,8 +1187,10 @@ void make_room_for_two(const Build& wanted, const std::uint32_t window_width, co
         wanted.compute_wait = has(g_control.optimizations, protocol::opt_compute_wait);
         wanted.one_frame = one_frame_wanted(!g_shared_window);
         wanted.two_frames = !wanted.one_frame && has(g_control.optimizations, protocol::opt_two_frames);
+        wanted.few_copies = !g_shared_window && g_control.antialiasing == protocol::Antialiasing::off
+            && few_copies_for(wanted.one_frame, given_textures(), upscale);
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
-            && (wanted.upscale || g_shared_window || !game_cropped());
+            && (wanted.upscale || g_shared_window || straight_from_drawn(wanted) || !game_cropped());
     }
     return wanted;
 }
@@ -1260,7 +1310,8 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         // The pool's spare memory was not one block: one slot, as before.
         if (!made && slots > 1U && !g_bridge.scaled_refused()) {
             made = g_bridge.create(g_procs, g_gpu.device(), map.textures[0].width, map.textures[0].height,
-                textures.data(), count, reach, why, map.textures[0].format, outputs, 1U, scaled.width, scaled.height);
+                textures.data(), count, drawn ? all : reach, why, map.textures[0].format, outputs, 1U, scaled.width,
+                scaled.height, drawn ? map.texture_count : NvnBridge::no_texture, inside);
         }
         // Its layout is not the one deko3d would write: the draw, as before.
         if (!made && g_bridge.scaled_refused()) {
@@ -1318,7 +1369,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     }
     // The bridge there is says it, not what was asked: its layout may have
     // been refused.
-    if (wanted.generate && !generator_serves(wanted, g_bridge.from_drawn())) {
+    if (wanted.generate && !generator_serves(wanted, g_bridge.has_inputs())) {
         g_gen.reset();
         auto gen = std::make_unique<FrameGen>();
         GenConfig config;
@@ -1331,7 +1382,7 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
         config.light = wanted.light;
         config.agree = wanted.agree;
         config.compute_wait = wanted.compute_wait;
-        config.outside_history = g_bridge.from_drawn();
+        config.outside_history = g_bridge.has_inputs();
         if (!succeeded(gen->create(g_gpu.device(), config))) {
             static std::array<char, 96> message{};
             std::strncpy(message.data(), gen->failure().c_str(), message.size() - 1);
@@ -1343,10 +1394,11 @@ void build(const Build& wanted, const std::uint64_t map_generation, const instru
     if (!wanted.generate) {
         g_gen.reset();
     }
-    // From the drawn texture NVN's copy writes the generator's own history:
+    // From the drawn texture NVN's copy writes the generator's own history
+    // (but with two slots: generate_frame copies it there):
     // the images of the bridge there is now, made again or not.
     g_draw_into_history = 0;
-    if (g_gen && g_bridge.from_drawn()) {
+    if (g_gen && g_bridge.has_inputs()) {
         if (!g_gen->set_history(&g_bridge.input(0), &g_bridge.input(1))) {
             g_gen.reset();
             g_failure = "the generator does not take the bridge's images";
@@ -1611,6 +1663,19 @@ void submit_nvn(nvn::Queue* const queue, const std::span<const std::uint64_t> ha
     unlock_queue();
 }
 
+// A bridge that takes the frames from several textures (NvnBridge::several)
+// reads a frame's once more after its capture, for the real frame. What the
+// game draws there next is behind that copy on the same queue; from another
+// queue it is not, and the game waits for this copy too then (acquire_wait).
+void free_behind_copy(nvn::Queue* const queue, const int game) noexcept {
+    if (!g_bridge.several() || !g_queue_apart.load(std::memory_order_relaxed) || !g_texture_free_ready || game < 0
+        || static_cast<std::uint32_t>(game) >= g_texture_free.size()) {
+        return;
+    }
+    submit_nvn(queue, {}, g_texture_free[static_cast<std::uint32_t>(game)].as<nvn::Sync>());
+    g_texture_fenced[static_cast<std::uint32_t>(game)].store(true, std::memory_order_release);
+}
+
 // renut_lsfg_check: an image's texels into the check block.
 void read_back(DkCmdBuf commands, const DkImage& image, const std::uint32_t width, const std::uint32_t height,
     const std::uint32_t offset) noexcept {
@@ -1768,6 +1833,7 @@ void present_captured(const Frame& frame, const std::uint32_t slot, const Shown 
         }
         present_copy(frame.queue, frame.window, g_bridge.restore_from(slot, static_cast<std::uint32_t>(target)), target,
             shown);
+        free_behind_copy(frame.queue, frame.game);
         return;
     }
     present_texture(frame.queue, frame.window, frame.texture, shown);
@@ -2032,10 +2098,13 @@ void run_frame(Frame frame) noexcept {
     DkCmdBuf commands = g_gpu.begin();
     // The list's first command: nothing is in flight before it to wait for.
     g_gpu.timestamp(commands, timestamp_list_start);
-    const DkImage* real = &g_bridge.capture(capture);
-    Rect real_rect = real_crop;
-    const std::uint32_t real_width = width;
-    const std::uint32_t real_height = height;
+    // From the drawn texture with two slots: that crop at the generator's size,
+    // in the slot's scaled image until the generated frame is drawn there.
+    const bool small = g_bridge.several() && !g_bridge.has_inputs();
+    const DkImage* real = small ? &g_bridge.scaled(capture) : &g_bridge.capture(capture);
+    Rect real_rect = small ? Rect{0, 0, g_bridge.scaled_width(), g_bridge.scaled_height()} : real_crop;
+    const std::uint32_t real_width = small ? g_bridge.scaled_width() : width;
+    const std::uint32_t real_height = small ? g_bridge.scaled_height() : height;
     const DkImage* mako = nullptr;
     // What the chain's begin() follows in this list.
     Before before = Before::nothing;
@@ -2297,7 +2366,8 @@ void run_frame(Frame frame) noexcept {
                 // straight into the output (or the image NVN scales).
                 const LightDraw light = gen->light_draw(phase, timestamp);
                 if (scaled) {
-                    g_gpu.draw_light(commands, light, g_bridge.scaled(capture), config.width, config.height);
+                    g_gpu.draw_light(commands, light, g_bridge.scaled(capture), g_bridge.scaled_part_width(capture),
+                        g_bridge.scaled_part_height(capture));
                 } else {
                     g_gpu.draw_light(commands, light, g_bridge.output(capture, 0), out_width, out_height);
                 }
@@ -2959,6 +3029,9 @@ void finish_frame_body() noexcept {
                 g_present_content_ns = frame.submitted_ns;
             }
             present_copy(frame.queue, frame.window, copy, target, index < count ? Shown::generated : Shown::real_after);
+            if (index == count) {
+                free_behind_copy(frame.queue, frame.game);
+            }
             if (index < count) {
                 g_generated_presents.fetch_add(1, std::memory_order_relaxed);
                 link::count(protocol::diag_generated_presents);
@@ -3477,6 +3550,9 @@ void publish(const GenerationMode mode, const Build& build, const bool upscale) 
     if (!scaled_output) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_scale_once);
     }
+    if (!g_bridge.valid() || !g_bridge.several()) {
+        status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_few_copies);
+    }
     if (g_draw_into_history == 0) {
         status.active_optimizations &= ~static_cast<std::uint32_t>(protocol::opt_draw_into_history);
     }
@@ -3803,7 +3879,7 @@ bool extend_window(const nvn::WindowBuilder* const builder, nvn::Texture* const*
     }
     const bool resized = g_bridge.valid() && (g_bridge.width() != layout.width || g_bridge.height() != layout.height);
     const bool regenerate = g_gen != nullptr
-        && !generator_serves(expected, from_drawn(expected, layout.width, layout.height, layout.format));
+        && !generator_serves(expected, history_outside(expected, layout.width, layout.height, layout.format));
     if (resized || regenerate) {
         drain();
         g_gpu.idle();
@@ -4048,9 +4124,10 @@ void note_refused(const Build& wanted) noexcept {
     const bool smooth = asked.antialiasing != protocol::Antialiasing::off;
     // The antialiasing alone changed: the build there is stays, and what it
     // adds, a little or nothing, goes beside it. A shared window's bridge is
-    // another with it.
+    // another with it, and so is one without a capture.
     if (g_fit.valid && g_fit.generation == g_map_generation && g_fit.memory_mb == mb && g_fit.lines != 0
-        && !g_shared_window && g_build_ok && g_fit.asked != asked && without_antialiasing(g_fit.asked) == plain) {
+        && !g_shared_window && !straight_from_drawn(plain) && g_build_ok && g_fit.asked != asked
+        && without_antialiasing(g_fit.asked) == plain) {
         mutexLock(&g_state_lock);
         const bool building = g_build_pending;
         mutexUnlock(&g_state_lock);
@@ -4284,6 +4361,7 @@ bool planned(const nvn::Window* const window) noexcept {
     wanted.generate = mode != GenerationMode::off;
     wanted.upscale = upscale;
     wanted.mako_direct = wanted.upscale && !wanted.generate && has(g_control.optimizations, protocol::opt_mako_direct);
+    bool straight = false;  // straight_from_drawn, with the antialiasing asked for
     if (wanted.generate) {
         const std::uint32_t max_height = policy::generator_max_height(
             docked, g_control.height_docked, g_control.height_handheld, g_control.max_height);
@@ -4313,17 +4391,25 @@ bool planned(const nvn::Window* const window) noexcept {
         if (!wanted.upscale && game_cropped()) {
             cropped_generation = g_map_generation;
         }
+        // Nor does a window whose frames come straight from the game's
+        // textures: each one's copies are its own.
+        wanted.few_copies = !g_shared_window
+            && virtual_window::owns(reinterpret_cast<const nvn::Window*>(g_map.window))
+            && few_copies_for(wanted.one_frame, virtual_window::game_texture_count(), upscale_settings);
+        straight = straight_from_drawn(wanted) && smoothing == protocol::Antialiasing::off;
         wanted.scale_once = has(g_control.optimizations, protocol::opt_scale_once)
-            && (wanted.upscale || g_shared_window || cropped_generation != g_map_generation);
+            && (wanted.upscale || g_shared_window || straight || cropped_generation != g_map_generation);
     }
     // A smaller crop needs no build: it is drawn from what the copies bring
     // (games with a dynamic resolution change it often). One past their
     // reach does, or its far edges would never be copied again.
-    // A shared window's are not the build's.
-    wanted.copy_width = g_shared_window ? g_map.textures[0].width
-                                        : copy_extent(g_game_crop.x, g_game_crop.width, g_map.textures[0].width);
-    wanted.copy_height = g_shared_window ? g_map.textures[0].height
-                                         : copy_extent(g_game_crop.y, g_game_crop.height, g_map.textures[0].height);
+    // Those that follow the crop frame by frame are not the build's.
+    const bool follow = g_shared_window
+        || (straight && from_drawn(wanted, g_map.textures[0].width, g_map.textures[0].height, g_map.textures[0].format));
+    wanted.copy_width = follow ? g_map.textures[0].width
+                               : copy_extent(g_game_crop.x, g_game_crop.width, g_map.textures[0].width);
+    wanted.copy_height = follow ? g_map.textures[0].height
+                                : copy_extent(g_game_crop.y, g_game_crop.height, g_map.textures[0].height);
     if (g_bridge_generation == g_map_generation) {
         wanted.copy_width = std::max(wanted.copy_width, g_built.copy_width);
         wanted.copy_height = std::max(wanted.copy_height, g_built.copy_height);
@@ -4438,8 +4524,8 @@ bool planned(const nvn::Window* const window) noexcept {
             // with no memory to spare would stop generating on going to the
             // dock for want of what the old one still held.
             if (g_gen
-                && !generator_serves(wanted, from_drawn(wanted, g_map.textures[0].width, g_map.textures[0].height,
-                                                 g_map.textures[0].format))
+                && !generator_serves(wanted, history_outside(wanted, g_map.textures[0].width,
+                                                 g_map.textures[0].height, g_map.textures[0].format))
                 && game_heap::usable_bytes() < build_bytes(wanted, g_map.textures[0].width, g_map.textures[0].height,
                        g_map.textures[0].format)) {
                 finish_frame();
@@ -5010,9 +5096,13 @@ void submit_frame_body(nvn::Queue* const queue, nvn::Window* const window, const
     // From the game's own texture the copies take what the window shows: with
     // another crop (the dock, a dynamic resolution) they are recorded again
     // first, nothing in flight but the last pair's copies.
-    if (g_bridge.from_drawn()
-        && !g_bridge.set_crop(
-            frame.crop, frame.scale ? frame.shown_width : 0U, frame.scale ? frame.shown_height : 0U)) {
+    // Of several, those of this frame's slot and texture.
+    const bool recorded = g_bridge.several()
+        ? g_bridge.take(g_next_slot % g_bridge.slots(), frame.source, frame.crop, g_gen != nullptr && g_gen->light())
+        : !g_bridge.from_drawn()
+            || g_bridge.set_crop(
+                frame.crop, frame.scale ? frame.shown_width : 0U, frame.scale ? frame.shown_height : 0U);
+    if (!recorded) {
         g_failure = "the bridge's copies could not be recorded";
         g_bridge_generation = ~std::uint64_t{0};
         g_owns_window = false;
@@ -5219,6 +5309,15 @@ void start_smoothed_frame() noexcept {
 
 } // namespace
 
+namespace {
+
+// Whether a frame in flight was drawn in this texture of the game's.
+[[nodiscard]] bool shown_from(const int game) noexcept {
+    return (g_pending_valid && g_pending.frame.game == game) || (g_queued_valid && g_queued.frame.game == game);
+}
+
+} // namespace
+
 int acquire_for_game(nvn::Sync* const sync) noexcept {
     if (!virtual_window::owns(g_active_window)) {
         return acquire_ahead(sync);
@@ -5230,6 +5329,11 @@ int acquire_for_game(nvn::Sync* const sync) noexcept {
     } else {
         poll();
         start_smoothed_frame();
+        // A game that asks for more than one at a time would draw over a frame
+        // still to be shown from there.
+        if (g_bridge.several() && shown_from(virtual_window::next_game())) {
+            finish_frame();
+        }
     }
     const int game = virtual_window::acquire_virtual(taken);
     if (game < 0) {
@@ -5395,6 +5499,13 @@ void poll() noexcept {
 void settle(const nvn::Queue* const queue) noexcept {
     // Another queue's commands wait for nothing on the one the copies are on.
     const bool apart = queue != nullptr && queue != g_game_queue;
+    if (apart && g_game_queue != nullptr && !g_queue_apart.load(std::memory_order_relaxed)) {
+        // Until each texture's next copy, the wait the game asked for.
+        for (std::atomic<bool>& fenced : g_texture_fenced) {
+            fenced.store(false, std::memory_order_release);
+        }
+        g_queue_apart.store(true, std::memory_order_relaxed);
+    }
     const Pair pair = g_pair.load(std::memory_order_acquire);
     if (pair == Pair::none || (pair == Pair::queued && !apart)) {
         return;

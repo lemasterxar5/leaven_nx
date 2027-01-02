@@ -421,3 +421,10 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Textos de la app en los diez idiomas y `packaging/README.txt` al día. `README.md` lo lleva el usuario: aún dice que la 3.3 no vale.
   - El arranque, medido en la consola: de 6,7 s a 0,4-0,6 s (`docs/arranque.md`).
   - 18 pruebas en PC bien; consola compilada sin avisos.
+- 2027-01-01: Menos copias por cuadro en las ventanas propias (`opt_few_copies`, «Fewer copies», encendida de fábrica; `docs/optimizaciones-gpu.md`). El generador y el cuadro real salen directamente de la textura del juego:
+  - Medido en PC, lo que cuesta un cuadro aparte de la cadena baja entre un 12 y un 39 %; 7,8 MB menos por hueco a 1080 (calculado), 14 si el juego dibuja menos que su ventana.
+  - El cuadro del juego no cambia ni un byte; uno generado puede cambiar en algún píxel.
+  - No actúa con el escalador o el antialiasing, ni en ventana compartida (que ya iba así).
+  - Interruptor en el overlay y en la app, en los diez idiomas.
+  - 18 pruebas en PC bien; consola compilada sin avisos; el puente real probado sobre píxeles y el presentador en el simulador.
+  - **Sin ver ni medir en la consola.**

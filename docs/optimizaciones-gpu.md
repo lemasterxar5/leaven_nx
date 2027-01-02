@@ -1276,3 +1276,71 @@ a 30, o de 60 a 30 si el juego la pide al final.
   ella encendida o cambiando en marcha, unas 220: cada cuadro se agranda una vez y sale con su recorte. Queda el cuadro que se
   pierde si la ventana no da las texturas por turno, igual que con el antialiasing.
 - Los filtros con Frame Generation no cambian: la fila de inicio que ahora reciben es cero.
+
+# Sin copiar antes el cuadro entero (`opt_few_copies`)
+
+«Fewer copies», en la app y en «Optimizations» del overlay; encendida de fábrica. Lo que ya hacía la ventana compartida, ahora
+en las ventanas propias del plugin, donde el juego dibuja por turno en dos o tres texturas suyas.
+
+## Cuándo no hace nada
+
+- Con el escalador elegido o con el antialiasing puesto: necesitan el cuadro entero en una imagen. Con el escalador elegido no
+  actúa ni cuando el juego dibuja la ventana entera, porque Mako va y viene con el recorte y habría que rehacer el generador cada
+  vez.
+- En ventana compartida, que ya iba así, ni en la ventana del propio juego.
+- Con el generador tan grande como la ventana, con «Scale generated frame once» apagada o si la ventana no es RGBA8.
+- Si el juego no da más texturas que huecos tiene el puente: una textura no se puede volver a dibujar hasta que su par ha salido.
+
+## Qué cambia por cuadro
+
+| | Antes | Ahora |
+|---|---|---|
+| Captura del cuadro | copia entera | ninguna |
+| Entrada del generador | deko3d la escala desde la captura | NVN la escala desde la textura del juego |
+| Generado, el juego dibujando menos que su ventana | dibujo a ese tamaño y copia entera | dibujo al tamaño del generador y una copia que escala |
+| Generado, la ventana entera | dibujo al tamaño del generador y una copia que escala | igual |
+| Cuadro real | copia desde la captura | copia desde la textura del juego |
+
+Con un hueco, NVN escribe directamente en la historia del generador. Con dos, en la imagen pequeña del hueco, libre hasta que se
+dibuja allí el generado, y de ella se copia a la historia.
+
+Las copias se graban por hueco y textura, cada vez que cambia el recorte, en dos mitades que se turnan: nunca se regraba una que
+la GPU aún tenga pendiente.
+
+## La imagen
+
+- El cuadro del juego es idéntico byte a byte.
+- El generado puede cambiar en algún píxel: lo escalan los filtros de NVN. Es lo mismo que hace «Scale generated frame once»
+  desde el 2026-12-29, que ahora alcanza también a los juegos que dibujan menos que su ventana.
+
+## Medido en PC (Quadro M3000M, Maxwell como la consola; mediana de 360 cuadros)
+
+Lo que cuesta un cuadro aparte de la cadena: copias, escalado y el último dibujo de la forma ligera, con el generador a 512
+líneas (360 en la ventana de 720).
+
+| Ventana | El juego dibuja | Antes | Ahora | |
+|---|---|---|---|---|
+| 1080 | entera | 549 us | 424 us | -23 % |
+| 1080 | 1600x900 | 576 us | 351 us | -39 % |
+| 1080 | 900x506 | 242 us | 213 us | -12 % |
+| 900 | entera | 436 us | 349 us | -20 % |
+| 720 | entera | 289 us | 232 us | -20 % |
+| 720 | 1000x562 | 244 us | 185 us | -24 % |
+
+**Sin medir en la consola.** Allí las copias que se quitan no salen en el tiempo de generación del overlay, así que la mejora se
+verá en la carga de la GPU y en los fps, no solo en esa cifra.
+
+## Un juego con otra cola de la GPU
+
+Lo que el juego dibuja en una textura espera a la copia del cuadro anterior porque van en la misma cola. Si manda comandos a otra,
+la señal de «textura libre» se pone detrás de esa copia (`free_behind_copy`). Salió en el simulador.
+
+## Cómo se comprobó
+
+- El puente de verdad (`nvn_bridge.cpp`) con un NVN que ejecuta las copias sobre píxeles: 960 cuadros con ventanas, recortes,
+  huecos y texturas al azar, con detector de errores de memoria. El cuadro real idéntico, nada escrito fuera de su sitio, y la
+  memoria no pasa de la que se cuenta.
+- El presentador entero en el simulador. Con la opción apagada y en ventana compartida, las mismas llamadas a NVN que
+  antes en 30 partidas al azar. Con ella encendida o cambiando en marcha, 80: dos y tres texturas, uno y dos huecos, recortes en
+  cada cuadro, otra cola, dos texturas pedidas a la vez, memoria justa. Cada cuadro sale entero y en su orden. Queda un caso: si
+  la GPU se cuelga más de un cuarto de segundo, el cuadro generado de ese momento puede salir mal, como en ventana compartida.

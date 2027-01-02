@@ -168,6 +168,7 @@ opt_waves = false
 opt_sampler_base_level = true
 opt_one_frame = true
 opt_scale_once = true
+opt_few_copies = false
 opt_two_frames = true
 opt_early_start = true
 opt_start_at_once = true
@@ -212,6 +213,7 @@ handheld = off
     require((settings.optimizations & lsfg::protocol::opt_sampler_base_level) != 0, "an optimisation on");
     require((settings.optimizations & lsfg::protocol::opt_one_frame) != 0, "one frame at a time on");
     require((settings.optimizations & lsfg::protocol::opt_scale_once) != 0, "the frame scaled once on");
+    require((settings.optimizations & lsfg::protocol::opt_few_copies) == 0, "fewer copies off");
     require((settings.optimizations & lsfg::protocol::opt_two_frames) != 0, "room for two frames on");
     require((settings.optimizations & lsfg::protocol::opt_early_start) != 0, "the next frame early on");
     require((settings.optimizations & lsfg::protocol::opt_start_at_once) != 0, "generate at once on");

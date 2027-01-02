@@ -206,3 +206,16 @@ Generador y puente, en KiB, con ventana de 1080 líneas y flujo 1/4:
 640 líneas entra en la lista que se prueba, de mayor a menor, cuando la altura pedida no cabe (nunca sube de la pedida): son bloques enteros de NVN y cuesta 1,8 MB menos que 648. En Breath
 of the Wild quedan unos 11.377 KiB para el generador y el puente, según el volcado del 2026-12-31: caben 640 líneas donde ahora
 usa 540, un 40 % más de píxeles.
+
+## Sin imágenes del tamaño de la ventana (`opt_few_copies`, 2027-01-01)
+
+En las ventanas propias, el puente ya no guarda el cuadro entero del juego. Calculado, **sin medir en la consola**:
+
+| Ventana | Generador | Menos por hueco, el juego la dibuja entera | Menos por hueco, dibuja menos |
+|---|---|---|---|
+| 1080 | 910x512 | 7,8 MB | 14,0 MB |
+| 900 | 910x512 | 5,4 MB | 9,1 MB |
+| 720 | 640x360 | 3,5 MB | 6,1 MB |
+
+Ya descontado lo que ocupan de más las copias grabadas por textura (0,1 MB por hueco). Lo que se ahorra no se gasta en un segundo
+hueco (`spared_bytes`). Cuándo no actúa: `docs/optimizaciones-gpu.md`.
