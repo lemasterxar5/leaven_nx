@@ -114,10 +114,13 @@ app::Health Library::look_at_health() const {
     app::Health out;
     out.saltynx = app::file_exists(root_ + app::places::saltynx);
     Handle port = INVALID_HANDLE;
-    if (R_SUCCEEDED(svcConnectToNamedPort(&port, "InjectServ"))) {
+    // It takes one connection at a time: refused because another is there, it
+    // runs too. Only a port that does not exist says that it does not.
+    const Result connected = svcConnectToNamedPort(&port, "InjectServ");
+    if (R_SUCCEEDED(connected)) {
         svcCloseHandle(port);
-        out.saltynx_running = true;
     }
+    out.saltynx_running = connected != KERNELRESULT(NotFound);
     out.plugin_on = app::file_exists(root_ + app::places::plugin);
     out.plugin = out.plugin_on || app::file_exists(root_ + app::places::plugin_off);
     out.overlay = app::file_exists(root_ + app::places::overlay);

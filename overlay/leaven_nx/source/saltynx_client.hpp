@@ -38,14 +38,15 @@ using RefreshMask = std::uint32_t;  // bit i: refresh_values[i] allowed
 // SaltyNX's own default for a display it has no settings for.
 inline constexpr RefreshMask default_mask = (1U << 2U) | (1U << 4U);  // 50 and 60
 
-// SaltyNX is there when its injection port answers.
+// SaltyNX is there when its injection port is. It takes one connection at a
+// time: refused because another is there, it runs too.
 [[nodiscard]] inline bool available() noexcept {
     Handle port = INVALID_HANDLE;
-    if (R_FAILED(svcConnectToNamedPort(&port, "InjectServ"))) {
-        return false;
+    const Result connected = svcConnectToNamedPort(&port, "InjectServ");
+    if (R_SUCCEEDED(connected)) {
+        svcCloseHandle(port);
     }
-    svcCloseHandle(port);
-    return true;
+    return connected != KERNELRESULT(NotFound);
 }
 
 namespace detail {
