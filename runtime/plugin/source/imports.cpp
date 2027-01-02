@@ -17,7 +17,7 @@
 
 extern "C" {
 
-__attribute__((weak)) void SaltySDCore_getDataForUpdate(
+__attribute__((weak, noplt)) void SaltySDCore_getDataForUpdate(
     std::uint32_t* module_count,
     std::int32_t* replaced_count,
     void** replaced_symbols,

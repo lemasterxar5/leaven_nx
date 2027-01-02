@@ -136,10 +136,13 @@ REPORTING A PROBLEM
     /switch/leaven_nx/           last-game-dump.txt after a crash (open the
                                  overlay with no game to write it), or the file
                                  of Advanced > Troubleshooting > Save a dump now
-    /SaltySD/leaven_nx.log
 
-  SaltyNX's logs are on, to help with this, and keep growing. To stop them all,
-  delete /SaltySD/flags/log.flag
+  SaltyNX's log tells more, but every game takes longer to start while it is on.
+  Turn it on in the app (Help > Report a problem), open the game, and attach
+  /SaltySD/leaven_nx.log and /SaltySD/saltynx_core.log. Then turn it off.
+
+  Up to 0.1.5 this package turned that log on. If yours is still on, the app's
+  first page says so.
 
 LICENSE
   GPL-3.0-or-later: see LICENSE.txt and THIRD_PARTY_NOTICES.md. Source code:

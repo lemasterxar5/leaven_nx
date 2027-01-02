@@ -106,9 +106,13 @@ public:
     void frame() {
         if (std::optional<app::Health> seen = library_.health()) {
             health_ = std::move(*seen);
-            note("saltynx %d running %d plugin %d on %d overlay %d dll %d (%s) shaders %u full memory %d", health_.saltynx,
-                health_.saltynx_running, health_.plugin, health_.plugin_on, health_.overlay, health_.dll,
-                health_.dll_version.c_str(), health_.prepared, health_.full_memory);
+            note("saltynx %d running %d log %d plugin %d on %d overlay %d dll %d (%s) shaders %u full memory %d",
+                health_.saltynx, health_.saltynx_running, health_.log, health_.plugin, health_.plugin_on, health_.overlay,
+                health_.dll, health_.dll_version.c_str(), health_.prepared, health_.full_memory);
+            if (!packed_ && health_.prepared != 0) {
+                packed_ = true;
+                shaders_.pack();
+            }
         }
         bool more = true;
         for (int index = 0; index < 2 && more; ++index) {
@@ -144,6 +148,7 @@ public:
                     note("shaders: %u on the card %s", made.prepared, made.problem.c_str());
                     preview_.read_again();
                 }
+                note("one file for the games: %s", shaders_.packed());
                 const app::UpdateWork update = updater_.work();
                 if (update.state != app::UpdateWork::State::idle) {
                     note("update: state %d %s", static_cast<int>(update.state), update.problem.c_str());
@@ -186,6 +191,17 @@ public:
         }
         health_.plugin_on = app::file_exists(std::string(root) + app::places::plugin);
         return health_.plugin_on == on;
+    }
+    [[nodiscard]] bool turn_log(const bool on) override {
+        const std::string flag = std::string(root) + app::places::log_flag;
+        if (on) {
+            app::make_folders(root, app::places::log_flag);
+            static_cast<void>(app::write_file(flag, {}));
+        } else {
+            static_cast<void>(std::remove(flag.c_str()));
+        }
+        health_.log = app::file_exists(flag);
+        return health_.log == on;
     }
 
     [[nodiscard]] const std::vector<app::Game>& games() const override {
@@ -276,6 +292,7 @@ private:
     bool loading_{true};
     bool look_{};
     bool busy_{};
+    bool packed_{};  // the single file looked at, once
     bool restart_{};
 };
 

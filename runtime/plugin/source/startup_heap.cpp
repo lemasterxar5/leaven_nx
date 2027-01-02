@@ -5,6 +5,7 @@
 
 #include "imports.hpp"
 #include "runtime_log.hpp"
+#include "start_log.hpp"
 
 #include <switch.h>
 
@@ -133,7 +134,7 @@ std::size_t on_heap_size() {
 [[nodiscard]] bool hook(const char* const symbol, void* const original, void* const replacement) noexcept {
     const imports::Sites sites = imports::find(symbol);
     const bool done = original != nullptr && imports::replace(sites, original, replacement);
-    SaltySDCore_printf("leaven_nx: %s: %u import sites, %s\n", symbol, static_cast<unsigned>(sites.count),
+    start_log::line("leaven_nx: %s: %u import sites, %s\n", symbol, static_cast<unsigned>(sites.count),
         done ? "watched" : "not watched");
     return done;
 }

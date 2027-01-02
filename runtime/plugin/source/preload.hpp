@@ -7,11 +7,13 @@
 // runs the plugin cannot reach the SD card: a game such as Batman holds
 // every session its process may have, so no session to SaltySD can be
 // opened (OutOfResource, 0x10801). In main SaltyNX's core still holds its
-// own, and reads every cache directory with it into memory set aside from
-// the heap (SaltySDCore_ReserveMemory). A Scope then serves them as an
+// own, and reads every cache with it into memory set aside from the heap
+// (SaltySDCore_ReserveMemory), from the one file they are all kept in when
+// it is good (lsfg/common/cache_pack.hpp). A Scope then serves them as an
 // "sdmc:" device, read-only, so the cache store reads them unchanged.
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -41,6 +43,9 @@ void reserve_extra() noexcept;
 
 [[nodiscard]] bool loaded() noexcept;
 [[nodiscard]] std::size_t bytes() noexcept;
+// How load() read them, and how long the game waited for it.
+[[nodiscard]] bool from_pack() noexcept;
+[[nodiscard]] std::uint32_t milliseconds() noexcept;
 
 // The directories read under root ("sdmc:/..."), by name.
 [[nodiscard]] std::vector<std::string> directories(const char* root);

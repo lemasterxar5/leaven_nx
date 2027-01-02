@@ -57,6 +57,10 @@ target_link_libraries(
 )
 add_test(NAME lsfg_cache_tests COMMAND lsfg_cache_tests)
 
+add_executable(lsfg_pack_tests pack_tests.cpp)
+target_link_libraries(lsfg_pack_tests PRIVATE lsfg::cache_pack lsfg::policy lsfg_project_options)
+add_test(NAME lsfg_pack_tests COMMAND lsfg_pack_tests)
+
 add_executable(lsfg_image_tests image_tests.cpp)
 target_link_libraries(
     lsfg_image_tests

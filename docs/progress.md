@@ -404,3 +404,10 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - El cristal esmerilado de la libultrahand nueva queda apagado en este overlay: lee los cuadros del juego y a veces se engancha a él como depurador. El overlay pasa de 950.328 a 1.146.936 bytes y ocupa unos 220 KB más abierto.
   - No se toca SPIRV-Cross: otra revisión obligaría a todos a preparar los shaders de nuevo. FPSLocker tiene tres cambios nuevos, pero de él ya no se incluye código.
   - 16 pruebas en PC bien; consola compilada sin errores. Falta ver el overlay en la consola.
+- 2027-01-01 19:00: menos espera al arrancar los juegos, a petición del usuario. Detalle y cifras en `docs/arranque.md`.
+  - Medido en `saltynx.log` de la consola: con generación un juego esperaba 12-15 s antes de empezar, de ellos 7-9 s leyendo los 208 archivos de shaders uno a uno. El registro de SaltyNX, que iba encendido en nuestro paquete, sumaba unos 6,5 ms a cada llamada.
+  - Los shaders se leen de un solo archivo, `start.pack`, que hacen la app o el primer arranque y que se rehace si falta, está dañado o es viejo. Las líneas del plugin salen juntas y se piden menos cosas a SaltyNX.
+  - Llamadas a la tarjeta contadas con el `.elf` de verdad en un emulador en el PC: 1418 con la 0.1.5; ahora 134 con el registro encendido y 53 apagado. Sin generación, de 331 a 109 o 28.
+  - El registro de SaltyNX ya no va encendido en el paquete: se enciende en la app (Help > Report a problem), que avisa en la portada si lo está. Con él apagado no hay `leaven_nx.log`. Quien actualiza lo conserva como lo tenga.
+  - El volcado del overlay dice cuánto esperó el juego (línea `start:`).
+  - 17 pruebas en PC bien; consola compilada sin errores. Falta medirlo en la consola: el tiempo que se gana no está comprobado. Fuera queda lo que tarda el propio SaltyNX.

@@ -123,11 +123,15 @@ msgstr "Segnalare un problema"
 msgid ""
 "Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you had changed.\n"
 "\n"
-"Attach the newest file in /atmosphere/crash_reports/ after a crash, the file made by the overlay's Save a dump now, and /SaltySD/leaven_nx.log."
+"Attach the newest file in /atmosphere/crash_reports/ after a crash and the file made by the overlay's Save a dump now.\n"
+"\n"
+"SaltyNX's log tells more, but every game takes longer to start while it is on. Turn it on here, open the game, and attach /SaltySD/leaven_nx.log and /SaltySD/saltynx_core.log. Then turn it off."
 msgstr ""
 "Apri una issue su github.com/lemasterxar5/leaven_nx con il gioco e la sua versione, se nel dock o in portatile, e che cosa avevi cambiato.\n"
 "\n"
-"Allega il file più recente di /atmosphere/crash_reports/ dopo una chiusura, quello creato da Salva un dump nell'overlay, e /SaltySD/leaven_nx.log."
+"Allega il file più recente di /atmosphere/crash_reports/ dopo una chiusura, e quello creato da Salva un dump nell'overlay.\n"
+"\n"
+"Il registro di SaltyNX dice di più, ma finché è attivo ogni gioco ci mette di più ad avviarsi. Attivalo qui, apri il gioco e allega /SaltySD/leaven_nx.log e /SaltySD/saltynx_core.log. Poi disattivalo."
 
 #: apps/prepare/source/app/help.cpp
 msgid "Credits"
@@ -718,6 +722,10 @@ msgid "SaltyNX is not running: restart the console"
 msgstr "SaltyNX non è in funzione: riavvia la console"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX's log slows every game's start: turn it off in Help"
+msgstr "Il registro di SaltyNX rallenta l'avvio dei giochi: disattivalo in Aiuto"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Smoother and sharper games on your Switch"
 msgstr "Giochi più fluidi e nitidi sulla tua Switch"
 
@@ -881,6 +889,7 @@ msgstr "Il profilo di questo gioco non si può leggere"
 msgid "Choose"
 msgstr "Scegli"
 
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -1351,6 +1360,34 @@ msgstr ""
 #: apps/prepare/source/app/ui.cpp
 msgid "The same steps are in the package's README.txt"
 msgstr "Gli stessi passi sono nel README.txt del pacchetto"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX's log is on: games take longer to start"
+msgstr "Il registro di SaltyNX è attivo: i giochi ci mettono di più ad avviarsi"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX's log is off"
+msgstr "Il registro di SaltyNX è disattivato"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX's log is off from each game's next start"
+msgstr "Registro di SaltyNX disattivato dal prossimo avvio di ogni gioco"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "SaltyNX's log is on from each game's next start"
+msgstr "Registro di SaltyNX attivo dal prossimo avvio di ogni gioco"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "The log's file could not be changed"
+msgstr "Non si è potuto modificare il file del registro"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn the log off"
+msgstr "Disattiva il registro"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn the log on"
+msgstr "Attiva il registro"
 
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"

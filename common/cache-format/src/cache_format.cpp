@@ -3,21 +3,32 @@
 
 #include <lsfg/common/cache_format.hpp>
 
+#include <array>
+
 namespace lsfg::cache {
 namespace {
 
 constexpr std::uint32_t crc32_polynomial = 0xEDB8'8320U;
+
+// What each byte does to it: a game waits while the caches are checked.
+constexpr std::array<std::uint32_t, 256> crc32_steps = [] {
+    std::array<std::uint32_t, 256> steps{};
+    for (std::uint32_t byte = 0; byte < steps.size(); ++byte) {
+        std::uint32_t remainder = byte;
+        for (int bit = 0; bit < 8; ++bit) {
+            remainder = (remainder >> 1U) ^ ((remainder & 1U) != 0 ? crc32_polynomial : 0U);
+        }
+        steps[byte] = remainder;
+    }
+    return steps;
+}();
 
 } // namespace
 
 std::uint32_t crc32(const std::span<const std::uint8_t> data, const std::uint32_t seed) noexcept {
     std::uint32_t remainder = ~seed;
     for (const std::uint8_t byte : data) {
-        remainder ^= byte;
-        for (int bit = 0; bit < 8; ++bit) {
-            const std::uint32_t mask = static_cast<std::uint32_t>(-static_cast<std::int32_t>(remainder & 1U));
-            remainder = (remainder >> 1U) ^ (crc32_polynomial & mask);
-        }
+        remainder = (remainder >> 8U) ^ crc32_steps[(remainder ^ byte) & 0xFFU];
     }
     return ~remainder;
 }

@@ -456,7 +456,9 @@ enum DiagCounter : std::uint32_t {
     // The spare session to sm: (1 held, 2 refused) and its last result.
     diag_spare_state,
     diag_spare_result,
-    // Shader cache files read into memory at game start, and their KiB.
+    // Shader cache files read into memory at game start, and their KiB. Above
+    // them (start_time_shift), the ms the game waited for the plugin's start
+    // and for those files alone (start_time_mask), and start_from_pack.
     diag_preload_files,
     diag_preload_kib,
     // Waits on the GPU or the worker that ran out of time (generation then
@@ -609,6 +611,9 @@ enum DiagCounter : std::uint32_t {
     diag_count_ = diag_history + 60 + (diag_history & 1U),  // even: the blocks are 8 bytes aligned
 };
 inline constexpr std::uint32_t history_length = 60;
+inline constexpr std::uint32_t start_time_shift = 16;
+inline constexpr std::uint32_t start_time_mask = 0x7FFF;
+inline constexpr std::uint32_t start_from_pack = 1U << 31U;  // all read from one file
 static_assert(diag_history + history_length <= diag_count_);
 
 // diag_mapped_refused, below any nn::Result.

@@ -13,6 +13,9 @@ namespace lsfg::plugin::link {
 
 [[nodiscard]] bool ready() noexcept;
 
+// SaltyNX's whole shared memory, as prepare() mapped it; null without it.
+[[nodiscard]] void* shared_memory() noexcept;
+
 // The overlay's latest stable control block. Returns false and leaves out as
 // it was when the overlay is mid-write or has written something invalid.
 [[nodiscard]] bool read_control(protocol::ControlBlock& out) noexcept;

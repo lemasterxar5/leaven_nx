@@ -145,6 +145,7 @@ add_executable(
     source/imports.cpp
     source/limiter.cpp
     source/sd_card.cpp
+    source/start_log.cpp
     source/startup_heap.cpp
     source/runtime_log.cpp
     source/sync.cpp
@@ -153,6 +154,7 @@ add_executable(
     source/preload.cpp
     source/link.cpp
     source/main.cpp
+    source/no_syscalls.s
     source/nv_service.c
     source/nv_channel.cpp
     source/nv_fence.cpp
@@ -177,6 +179,7 @@ target_link_libraries(
     lsfg_plugin
     PRIVATE
         lsfg::backend
+        lsfg::cache_pack
         lsfg::dksh_format
         lsfg::instrument
         lsfg::logging

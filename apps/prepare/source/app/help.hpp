@@ -12,6 +12,7 @@ namespace leaven::app {
 struct Topic {
     const char* title;
     const char* text;
+    bool log{};  // SaltyNX's log is turned on and off here
 };
 
 [[nodiscard]] std::span<const Topic> topics() noexcept;

@@ -543,6 +543,8 @@ void App::home() {
         next = tr("Next: prepare the shaders, just once");
     } else if (!health.saltynx_running) {
         next = tr("SaltyNX is not running: restart the console");
+    } else if (health.log) {
+        next = tr("SaltyNX's log slows every game's start: turn it off in Help");
     }
     if (next.empty()) {
         canvas_->text_in(edge, 78.0F, 17.0F, 560.0F, tr("Smoother and sharper games on your Switch"), soft);
@@ -670,7 +672,13 @@ void App::home() {
         }
         break;
     case 4: open(Page::languages); break;
-    case 5: open(Page::help); break;
+    case 5:
+        open(Page::help);
+        if (health.log) {
+            const auto all = topics();
+            help_cursor_ = static_cast<int>(std::find_if(all.begin(), all.end(), [](const Topic& t) { return t.log; }) - all.begin());
+        }
+        break;
     default: break;
     }
 }
@@ -1650,8 +1658,25 @@ void App::help() {
     const Topic& topic = topics()[static_cast<std::size_t>(help_cursor_)];
     constexpr float right = 560.0F;
     canvas_->text_in(right, 116.0F, 26.0F, screen_width - edge - right, tr(topic.title), ink, true);
-    canvas_->paragraph(right, 166.0F, 19.0F, screen_width - edge - right, tr(topic.text), soft, 1.45F);
-    hints({{"B", tr("Back")}}, std::string("leaven_nx ") + host_.version());
+    const float end = canvas_->paragraph(right, 166.0F, 19.0F, screen_width - edge - right, tr(topic.text), soft, 1.45F);
+    const std::string version = std::string("leaven_nx ") + host_.version();
+    if (topic.log) {
+        const bool on = host_.health().log;
+        const Rect box{right, end + 14.0F, screen_width - edge - right, 44.0F};
+        check_mark(right, end + 26.0F, !on, on);
+        canvas_->text_in(right + 30.0F, end + 24.0F, 19.0F, box.w - 30.0F,
+            on ? tr("SaltyNX's log is on: games take longer to start") : tr("SaltyNX's log is off"), on ? warn : ink);
+        if (pressed(box) || in_.a) {
+            if (host_.turn_log(!on)) {
+                say(on ? tr("SaltyNX's log is off from each game's next start") : tr("SaltyNX's log is on from each game's next start"));
+            } else {
+                say(tr("The log's file could not be changed"), false);
+            }
+        }
+        hints({{"A", on ? tr("Turn the log off") : tr("Turn the log on")}, {"B", tr("Back")}}, version);
+    } else {
+        hints({{"B", tr("Back")}}, version);
+    }
     if (in_.b) {
         go(Page::home);
     }

@@ -126,6 +126,11 @@ add_library(lsfg::cache_store ALIAS lsfg_cache_store)
 target_include_directories(lsfg_cache_store PUBLIC cache-store/include)
 target_link_libraries(lsfg_cache_store PUBLIC lsfg::cache_format lsfg_project_options)
 
+add_library(lsfg_cache_pack STATIC cache-pack/src/cache_pack.cpp)
+add_library(lsfg::cache_pack ALIAS lsfg_cache_pack)
+target_include_directories(lsfg_cache_pack PUBLIC cache-pack/include)
+target_link_libraries(lsfg_cache_pack PUBLIC lsfg::cache_format lsfg_project_options)
+
 configure_file(
     version/version.hpp.in
     "${CMAKE_CURRENT_BINARY_DIR}/version/include/lsfg/common/version.hpp"

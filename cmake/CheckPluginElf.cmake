@@ -60,13 +60,19 @@ if(NOT readelf_result EQUAL 0)
     message(FATAL_ERROR "could not inspect ${PLUGIN_ELF}")
 endif()
 
-if(NOT elf_info MATCHES "SaltySDCore_printf")
+if(NOT elf_info MATCHES "SaltySDCore_fopen")
     message(
         FATAL_ERROR
-        "plugin has no dynamic relocation for SaltySDCore_printf. "
+        "plugin has no dynamic relocation for SaltySDCore_fopen. "
         "The loader cannot patch imports it cannot see, and every SaltySD call "
         "would jump to zero."
     )
+endif()
+
+# A null that is relative to where the plugin is loaded is not null: what
+# newlib takes for a function that is there, and calls (no_syscalls.s).
+if(elf_info MATCHES "R_AARCH64_RELATIV[E]? +0[\r\n]")
+    message(FATAL_ERROR "plugin has a null address that would be relocated")
 endif()
 
 # The loader patches SaltySD imports and nothing else.
@@ -81,7 +87,7 @@ string(REGEX MATCHALL "UND ([A-Za-z_][A-Za-z0-9_]*)" undefined_syms "${dyn_syms}
 set(foreign_imports "")
 foreach(entry IN LISTS undefined_syms)
     string(REGEX REPLACE "^UND " "" name "${entry}")
-    if(NOT name MATCHES "^(SaltySD|__syscall_)")
+    if(NOT name MATCHES "^SaltySD")
         list(APPEND foreign_imports "${name}")
     endif()
 endforeach()

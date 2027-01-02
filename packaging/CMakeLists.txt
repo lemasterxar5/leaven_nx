@@ -38,7 +38,9 @@ endif()
 
 if(TARGET lsfg_saltynx)
     list(APPEND package_commands
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${LSFG_SALTYNX_SDCARD}" "${sd_package_root}")
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${LSFG_SALTYNX_SDCARD}" "${sd_package_root}"
+        # SaltyNX's log: every game's start waits for it. The app turns it on.
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${sd_package_root}/SaltySD/flags/log.flag")
     list(APPEND package_dependencies lsfg_saltynx)
 endif()
 

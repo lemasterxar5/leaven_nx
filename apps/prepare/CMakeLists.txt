@@ -42,6 +42,7 @@ target_link_libraries(
     lsfg_prepare
     PRIVATE
         lsfg::backend
+        lsfg::cache_pack
         lsfg::cache_store
         lsfg::dksh_format
         lsfg::hash

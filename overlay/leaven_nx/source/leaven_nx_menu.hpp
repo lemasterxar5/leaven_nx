@@ -1415,9 +1415,16 @@ inline bool write_dump(const bool game_running, const std::uint64_t title_id, co
             static_cast<unsigned>(counters[protocol::diag_sd_last_open_result]),
             static_cast<unsigned>(counters[protocol::diag_spare_state]),
             static_cast<unsigned>(counters[protocol::diag_spare_result]));
-        std::fprintf(file, "preload: %u files, %u KiB\n",
-            static_cast<unsigned>(counters[protocol::diag_preload_files]),
-            static_cast<unsigned>(counters[protocol::diag_preload_kib]));
+        {
+            const std::uint32_t files = counters[protocol::diag_preload_files];
+            const std::uint32_t caches = counters[protocol::diag_preload_kib];
+            constexpr std::uint32_t low = (1U << protocol::start_time_shift) - 1U;
+            std::fprintf(file, "start: the game waited %u ms; %u shader files, %u KiB, in %u ms, %s\n",
+                static_cast<unsigned>((files >> protocol::start_time_shift) & protocol::start_time_mask),
+                static_cast<unsigned>(files & low), static_cast<unsigned>(caches & low),
+                static_cast<unsigned>((caches >> protocol::start_time_shift) & protocol::start_time_mask),
+                (caches & protocol::start_from_pack) != 0 ? "from one file" : "one by one");
+        }
         {
             // Bits 0-7 waits given up, 8-15 returns, 16-19 the last one's
             // wait (1 GPU, 2 capture sync, 3 frame, 4 black screen), 20 docked.

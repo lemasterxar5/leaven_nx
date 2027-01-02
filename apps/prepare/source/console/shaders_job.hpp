@@ -25,6 +25,13 @@ class ShadersJob {
 public:
     // again: also the ones that are there already.
     void start(bool again);
+    // What games read when they start, every configuration in one file
+    // (lsfg/common/cache_pack.hpp): made again if it is not what the card has.
+    // A game would make it too, but it would wait for it.
+    void pack();
+    [[nodiscard]] const char* packed() const noexcept {
+        return packed_;
+    }
     // After the configuration it is on.
     void stop() noexcept {
         stop_ = true;
@@ -50,6 +57,7 @@ private:
     std::atomic<bool> stop_{};
     std::mutex mutex_;
     app::ShaderWork work_;
+    std::atomic<const char*> packed_{"not looked at"};
 };
 
 } // namespace leaven::console

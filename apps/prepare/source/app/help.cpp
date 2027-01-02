@@ -41,8 +41,11 @@ constexpr std::array<Topic, 8> all{{
     {"Report a problem",
         "Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you "
         "had changed.\n\n"
-        "Attach the newest file in /atmosphere/crash_reports/ after a crash, the file made by the overlay's Save a dump now, "
-        "and /SaltySD/leaven_nx.log."},
+        "Attach the newest file in /atmosphere/crash_reports/ after a crash and the file made by the overlay's Save a dump "
+        "now.\n\n"
+        "SaltyNX's log tells more, but every game takes longer to start while it is on. Turn it on here, open the game, and "
+        "attach /SaltySD/leaven_nx.log and /SaltySD/saltynx_core.log. Then turn it off.",
+        true},
     {"Credits",
         "leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by "
         "ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and "

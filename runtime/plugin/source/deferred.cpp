@@ -4,12 +4,12 @@
 #include "deferred.hpp"
 
 #include "imports.hpp"
+#include "start_log.hpp"
 
 #include <switch.h>
 
 #include <saltysd_core.h>
 #include <saltysd_dynamic.h>
-#include <useful.h>
 
 #include <array>
 #include "link.hpp"
@@ -82,11 +82,11 @@ bool arm(const Callback callback) noexcept {
             trigger.sites = calls;
         }
         if (trigger.sites.empty()) {
-            SaltySDCore_printf("lsfg-nx: %s is not imported here\n", trigger.symbol);
+            start_log::line("lsfg-nx: %s is not imported here\n", trigger.symbol);
             continue;
         }
         if (trigger.sites.overflow != 0) {
-            SaltySDCore_printf(
+            start_log::line(
                 "lsfg-nx: %s has too many import sites, not arming\n",
                 trigger.symbol);
             trigger.sites = imports::Sites{};
@@ -98,7 +98,7 @@ bool arm(const Callback callback) noexcept {
         trigger.original
             = reinterpret_cast<void*>(SaltySDCore_FindSymbolBuiltin(trigger.symbol));
         if (trigger.original == nullptr) {
-            SaltySDCore_printf("lsfg-nx: %s has no address to chain to\n", trigger.symbol);
+            start_log::line("lsfg-nx: %s has no address to chain to\n", trigger.symbol);
             trigger.sites = imports::Sites{};
             continue;
         }
@@ -107,12 +107,12 @@ bool arm(const Callback callback) noexcept {
                 trigger.sites,
                 trigger.original,
                 reinterpret_cast<void*>(trigger.thunk))) {
-            SaltySDCore_printf("lsfg-nx: %s relocation rewrite failed\n", trigger.symbol);
+            start_log::line("lsfg-nx: %s relocation rewrite failed\n", trigger.symbol);
             trigger.sites = imports::Sites{};
             continue;
         }
 
-        SaltySDCore_printf(
+        start_log::line(
             "lsfg-nx: armed on %s across %u import sites (%u glob_dat, %u jump_slot), "
             "%u other references ignored, "
             "slot 0x%lx, chaining to 0x%lx\n",

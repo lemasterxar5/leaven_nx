@@ -20,6 +20,9 @@ inline constexpr const char* plugin = "SaltySD/plugins/leaven_nx.elf";
 inline constexpr const char* plugin_off = "SaltySD/plugins/leaven_nx.off";
 inline constexpr const char* overlay = "switch/.overlays/leaven_nx.ovl";
 inline constexpr const char* app = "switch/leaven_nx/prepare.nro";
+// SaltyNX writes down all it does while this is there, and every game waits
+// for it when it starts.
+inline constexpr const char* log_flag = "SaltySD/flags/log.flag";
 inline constexpr const char* saltynx = "atmosphere/contents/0000000000534C56/exefs.nsp";
 } // namespace places
 

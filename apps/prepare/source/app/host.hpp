@@ -52,6 +52,7 @@ struct Health {
     bool plugin{};
     bool plugin_on{};  // SaltyNX loads it
     bool overlay{};
+    bool log{};        // SaltyNX's, which every game's start waits for
     bool dll{};
     std::string dll_version;  // "3.2.2"; empty when it does not say
     unsigned prepared{};      // shader configurations on the card
@@ -126,6 +127,7 @@ public:
     virtual void look_again() = 0;  // health and games
     // The plugin in every game.
     [[nodiscard]] virtual bool turn_plugin(bool on) = 0;
+    [[nodiscard]] virtual bool turn_log(bool on) = 0;
 
     [[nodiscard]] virtual const std::vector<Game>& games() const = 0;
     [[nodiscard]] virtual bool games_loading() const = 0;

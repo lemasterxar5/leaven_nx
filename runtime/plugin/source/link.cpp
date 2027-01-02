@@ -64,6 +64,10 @@ bool ready() noexcept {
     return g_link != nullptr;
 }
 
+void* shared_memory() noexcept {
+    return g_link != nullptr ? shmemGetAddr(&g_memory) : nullptr;
+}
+
 bool read_control(protocol::ControlBlock& out) noexcept {
     if (g_link == nullptr) {
         return false;

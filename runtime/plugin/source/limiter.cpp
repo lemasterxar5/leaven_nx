@@ -4,6 +4,7 @@
 
 #include "limiter.hpp"
 
+#include "link.hpp"
 #include "salty_session.hpp"
 
 #include <saltysd_ipc.h>
@@ -102,22 +103,27 @@ void write(const std::size_t offset, const std::uint8_t value) noexcept {
 
 } // namespace
 
-static SharedMemory g_memory{};
+static std::uint8_t* g_shared{};
 static std::uint32_t g_scans{};
 
 bool map() noexcept {
-    if (g_memory.map_addr != nullptr) {
+    if (g_shared == nullptr) {
+        g_shared = static_cast<std::uint8_t*>(link::shared_memory());
+    }
+    if (g_shared != nullptr) {
         return true;
     }
+    // The overlay's block had no room in it: NX-FPS's may be there all the same.
     Handle handle = INVALID_HANDLE;
     if (R_FAILED(SaltySD_GetSharedMemoryHandle(&handle))) {
         return false;
     }
-    shmemLoadRemote(&g_memory, handle, shared_memory_size, Perm_Rw);
-    if (R_FAILED(shmemMap(&g_memory))) {
-        g_memory = SharedMemory{};
+    static SharedMemory memory{};
+    shmemLoadRemote(&memory, handle, shared_memory_size, Perm_Rw);
+    if (R_FAILED(shmemMap(&memory))) {
         return false;
     }
+    g_shared = static_cast<std::uint8_t*>(shmemGetAddr(&memory));
     return true;
 }
 
@@ -125,14 +131,14 @@ bool attach() noexcept {
     if (g_block != nullptr) {
         return true;
     }
-    if (g_memory.map_addr == nullptr) {
+    if (g_shared == nullptr) {
         return false;
     }
     // NX-FPS writes its magic once it runs; until then a scan now and then.
     if ((g_scans++ % 60U) != 0U) {
         return false;
     }
-    auto* const base = static_cast<std::uint8_t*>(shmemGetAddr(&g_memory));
+    auto* const base = g_shared;
     for (std::size_t offset = 0; offset + nxfps_size <= shared_memory_size; offset += 4) {
         std::uint32_t magic = 0;
         std::memcpy(&magic, base + offset, sizeof(magic));

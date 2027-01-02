@@ -7,6 +7,7 @@
 #include "../../../../runtime/plugin/source/sd_card.hpp"
 #include "../app/install.hpp"
 
+#include <lsfg/common/cache_pack.hpp>
 #include <lsfg/common/cache_store.hpp>
 #include <lsfg/common/image_graph.hpp>
 #include <lsfg/common/language.hpp>
@@ -16,7 +17,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <exception>
+#include <memory>
 #include <new>
 #include <string>
 #include <vector>
@@ -74,6 +77,21 @@ constexpr std::array<Configuration, app::Health::configurations> configurations{
     }
 }
 
+// In words for app.log.
+[[nodiscard]] const char* keep_in_one_file() {
+    try {
+        // As much as the plugin sets aside for them.
+        constexpr std::size_t room = 4U << 20U;
+        const auto index = std::make_unique<lsfg::cache_pack::Index>();
+        std::vector<std::uint8_t> data(room);
+        const lsfg::cache_pack::Loaded loaded
+            = lsfg::cache_pack::load(lsfg::cache_pack::plain_card(), lsfg::cache_pack::console_places(), *index, data);
+        return loaded.from_pack ? "up to date" : loaded.written ? "made" : "not made";
+    } catch (const std::bad_alloc&) {
+        return "not made, no memory";
+    }
+}
+
 } // namespace
 
 unsigned prepared_configurations() {
@@ -83,11 +101,18 @@ unsigned prepared_configurations() {
     }));
 }
 
+void ShadersJob::pack() {
+    if (!busy()) {
+        worker_.wait();
+        static_cast<void>(worker_.start([this] { packed_ = keep_in_one_file(); }));
+    }
+}
+
 void ShadersJob::start(const bool again) {
-    if (busy()) {
+    if (busy() && work().state == app::ShaderWork::State::running) {
         return;
     }
-    worker_.wait();
+    worker_.wait();  // for pack(), a second or two at most
     stop_ = false;
     change([](app::ShaderWork& work) {
         work = app::ShaderWork{};
@@ -110,6 +135,8 @@ void ShadersJob::run(const bool again) {
         if (dll.empty()) {
             problem = english("Lossless.dll is not in /switch/leaven_nx/ or cannot be read.");
         } else {
+            // Made again at the end, from what there is then.
+            static_cast<void>(std::remove(lsfg::cache_pack::console_places().pack));
             const lsfg::Digest hash = lsfg::sha256(dll);
             const std::vector<lsfg::cache::ManifestHeader> before = on_the_card();
             for (const Configuration& each : configurations) {
@@ -168,6 +195,7 @@ void ShadersJob::run(const bool again) {
         problem = format(english("The shader compiler stopped: %s"), error.what());
     }
     const unsigned on_card = prepared_configurations();
+    packed_ = keep_in_one_file();
     change([&](app::ShaderWork& work) {
         work.prepared = on_card;
         work.problem = problem;
