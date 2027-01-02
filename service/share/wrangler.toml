@@ -26,6 +26,15 @@ namespace_id = "1001"
   limit = 3
   period = 60
 
+# What was shared in the last minutes.
+[[durable_objects.bindings]]
+name = "RECENT"
+class_name = "Recent"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Recent"]
+
 # And how many times it can look at the lists.
 [[ratelimits]]
 name = "LOOKS"

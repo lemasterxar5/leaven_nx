@@ -12,9 +12,10 @@
 // when there have been too many, and 502 when GitHub does not take it.
 //
 // GET /index.json and /games/<title id>.json are the branch's lists of now,
-// with the profiles of the issues still open: each one is there from the
-// moment it is shared. The branch's own files can be five minutes old where
-// GitHub gives them to anyone.
+// with the profiles on their way to them: each one is there from the moment it
+// is shared. Those are the issues still open, and what was shared in the last
+// minutes, which GitHub takes some seconds to list. The branch's own files can
+// be five minutes old where GitHub gives them to anyone.
 
 const MOST_BYTES = 4096;
 const MOST_A_DAY_EACH = 10; // from one connection
@@ -24,6 +25,7 @@ const answer = (status, text) =>
     new Response(JSON.stringify({ message: text }) + "\n", { status, headers: { "content-type": "application/json" } });
 
 const LIST = "community"; // the branch
+const KEPT_FOR = 3 * 60 * 1000; // what was just shared: the workflow takes half a minute
 
 const whole = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
 
@@ -149,13 +151,39 @@ export function entryOf(issue) {
     return { number: issue.number, date: issue.created_at.slice(0, 10), verified: "", ...sent };
 }
 
-/** The list with the profiles that are on their way to it. */
-export function withNew(text, issues, game) {
+/** What was shared in the last minutes: one for everyone, and always of now. */
+export class Recent {
+    constructor(state) {
+        this.storage = state.storage;
+    }
+
+    async fetch(request) {
+        const now = Date.now();
+        const kept = ((await this.storage.get("shared")) || []).filter((one) => one.until > now);
+        if (request.method === "POST") {
+            kept.push({ until: now + KEPT_FOR, entry: await request.json() });
+            await this.storage.put("shared", kept);
+        }
+        return Response.json(kept.map((one) => one.entry));
+    }
+}
+
+// Without it GitHub's own is enough, some seconds later.
+async function recent(env, entry) {
+    try {
+        const options = entry ? { method: "POST", body: JSON.stringify(entry) } : {};
+        return await (await env.RECENT.get(env.RECENT.idFromName("all")).fetch("https://recent/", options)).json();
+    } catch {
+        return [];
+    }
+}
+
+/** The list with the profiles that are on their way to it, the oldest first. */
+export function withNew(text, entries, game) {
     const list = text === null ? { format: 1, old_before: "", profiles: [] } : JSON.parse(text);
     const like = (a, b) => a.number === b.number || (a.game === b.game && a.docked === b.docked && a.settings === b.settings);
-    for (const issue of [...issues].reverse()) {
-        const entry = entryOf(issue);
-        if (entry && (!game || entry.game === game) && !list.profiles.some((other) => like(other, entry))) {
+    for (const entry of entries.toSorted((a, b) => a.number - b.number)) {
+        if ((!game || entry.game === game) && !list.profiles.some((other) => like(other, entry))) {
             list.profiles.push(entry);
         }
     }
@@ -166,9 +194,13 @@ async function listed(env, file, game) {
     // The issues first: the workflow closes one after its profile is in the
     // list, and the other way around it could be in neither.
     const owner = env.REPOSITORY.split("/")[0];
-    const issues = JSON.parse((await latest(env, `issues?labels=profile&state=open&creator=${owner}&sort=created&per_page=30`)) || "[]");
+    const [open, shared] = await Promise.all([
+        latest(env, `issues?labels=profile&state=open&creator=${owner}&sort=created&per_page=30`),
+        recent(env),
+    ]);
+    const entries = [...JSON.parse(open || "[]").map(entryOf).filter(Boolean), ...shared];
     const text = await latest(env, `contents/${file}?ref=${LIST}`, "application/vnd.github.raw+json");
-    return issues.length || text === null ? JSON.stringify(withNew(text, issues, game)) : text;
+    return entries.length || text === null ? JSON.stringify(withNew(text, entries, game)) : text;
 }
 
 export default {
@@ -212,21 +244,23 @@ export default {
             return answer(429, "Too many today. Try again tomorrow.");
         }
         const since = new Date(Date.now() - 24 * 3600 * 1000);
-        const recent = await github(env, `issues?labels=profile&state=all&sort=created&per_page=${MOST_A_DAY}`);
-        if (!recent.ok) {
+        const last = await github(env, `issues?labels=profile&state=all&sort=created&per_page=${MOST_A_DAY}`);
+        if (!last.ok) {
             return answer(502, "GitHub does not answer.");
         }
-        const today = (await recent.json()).filter((issue) => new Date(issue.created_at) > since);
+        const today = (await last.json()).filter((issue) => new Date(issue.created_at) > since);
         if (today.length >= MOST_A_DAY) {
             return answer(429, "Too many today. Try again tomorrow.");
         }
 
-        const made = await github(env, "issues", { method: "POST", body: JSON.stringify(issueOf(profile)) });
+        const issue = issueOf(profile);
+        const made = await github(env, "issues", { method: "POST", body: JSON.stringify(issue) });
         if (made.status !== 201) {
             return answer(502, "GitHub did not take it.");
         }
         await env.COUNTS.put(connection, String(sent + 1), { expirationTtl: 26 * 3600 });
-        const { number } = await made.json();
+        const { number, created_at } = await made.json();
+        await recent(env, entryOf({ number, created_at, body: issue.body }));
         return new Response(JSON.stringify({ message: "Sent.", number }) + "\n", { status: 201, headers: { "content-type": "application/json" } });
     },
 };

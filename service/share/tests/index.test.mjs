@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import worker, { entryOf, issueOf, profileOf, withNew } from "../src/index.js";
+import worker, { Recent, entryOf, issueOf, profileOf, withNew } from "../src/index.js";
 
 const good = {
     format: 1, game: "01007EF00011E000", name: "Breath of the Wild™", version: "0.1.5", settings: "enabled=true flow=2",
@@ -15,14 +15,17 @@ const good = {
 };
 const text = JSON.stringify(good);
 
-let store, recent, opened, burst, down, env, open, files, asked, etag = 0;
+let store, recent, opened, burst, down, env, open, slow, files, asked, etag = 0;
 
 beforeEach(() => {
     store = new Map();
     recent = [];
     opened = [];
     open = [];
+    slow = false;
     files = {};
+    const kept = new Map();
+    const shared = new Recent({ storage: { get: async (key) => kept.get(key), put: async (key, value) => kept.set(key, structuredClone(value)) } });
     asked = [];
     ++etag;
     burst = 1000;
@@ -32,6 +35,7 @@ beforeEach(() => {
         REPOSITORY: "o/r",
         COUNTS: { get: async (key) => store.get(key) ?? null, put: async (key, value) => store.set(key, value) },
         BURST: { limit: async () => ({ success: burst-- > 0 }) },
+        RECENT: { idFromName: (name) => name, get: () => ({ fetch: (url, options) => shared.fetch(new Request(url, options)) }) },
         LOOKS: { limit: async () => ({ success: burst-- > 0 }) },
     };
     globalThis.fetch = async (url, options) => {
@@ -54,7 +58,9 @@ beforeEach(() => {
         assert.equal(url, "https://api.github.com/repos/o/r/issues");
         opened.push(JSON.parse(options.body));
         const issue = { ...opened.at(-1), number: 7, created_at: "2027-01-02T03:04:05Z", labels: [{ name: "profile" }] };
-        open.unshift(issue);
+        if (!slow) {
+            open.unshift(issue);
+        }
         return new Response(JSON.stringify(issue), { status: 201 });
     };
 });
@@ -143,6 +149,24 @@ test("a profile is in the lists from the moment it is shared", async () => {
     assert.equal((await look(`/games/${good.game}.json`)).body.profiles.length, 2);
 });
 
+test("also while GitHub does not list it yet, and no longer than that", async (context) => {
+    files[`games/${good.game}.json`] = listOf(entry);
+    slow = true;
+    assert.equal(await send(text), 201);
+    const numbers = async (path) => (await look(path)).body.profiles.map((one) => one.number);
+    assert.deepEqual(await numbers(`/games/${good.game}.json`), [3, 7]);
+    assert.deepEqual(await numbers("/index.json"), [7]);
+    assert.deepEqual(await numbers("/games/0100000000001000.json"), []);
+    // In the list, or taken out of it, some minutes later.
+    context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 4 * 60 * 1000 });
+    assert.deepEqual(await numbers(`/games/${good.game}.json`), [3]);
+    context.mock.timers.reset();
+
+    env.RECENT = undefined;
+    assert.equal(await send(text), 201);
+    assert.deepEqual(await numbers(`/games/${good.game}.json`), [3], "without the memory of it, GitHub's");
+});
+
 test("the first one of a game, and a game with none", async () => {
     assert.deepEqual(await look(`/games/${good.game}.json`), { status: 200, body: { format: 1, old_before: "", profiles: [] } });
     assert.equal(await send(text), 201);
@@ -158,9 +182,10 @@ test("what is not one, is out, or is there already does not go in", () => {
     for (const body of [null, "", "no", "```json\n{\n```", "```json\nnull\n```", "```json\n[]\n```", "```json\n{\"game\":1}\n```"]) {
         assert.equal(entryOf({ ...issue, body }), null, body);
     }
-    assert.equal(withNew(listOf({ ...entry, settings: good.settings }), [issue]).profiles.length, 1, "the same settings");
-    assert.equal(withNew(listOf({ ...entry, settings: good.settings, docked: false }), [issue]).profiles.length, 2, "in the other mode");
-    assert.equal(withNew(listOf(), [{ ...issue, number: 10 }, issue]).profiles[0].number, 9, "the first of two equal ones");
+    const sent = entryOf(issue);
+    assert.equal(withNew(listOf({ ...entry, settings: good.settings }), [sent]).profiles.length, 1, "the same settings");
+    assert.equal(withNew(listOf({ ...entry, settings: good.settings, docked: false }), [sent]).profiles.length, 2, "in the other mode");
+    assert.deepEqual(withNew(listOf(), [{ ...sent, number: 10 }, sent, sent]).profiles, [sent], "the first of equal ones");
 });
 
 test("GitHub is asked only whether it changed, and its failures are told", async () => {
