@@ -476,3 +476,6 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - Servicio subido a la cuenta de Cloudflare del usuario, que dio el permiso en el navegador. Medido de verdad con un perfil de prueba: compartido, la consulta siguiente (0,4 s) ya lo trae, en su juego y en la lista entera. Las pruebas son los issues 3 y 4, que el flujo descartó solo: la lista sigue con sus dos perfiles.
   - Instalado en la consola por FTP poco después de las 22:00 (1effaab), leído de vuelta e igual. Sin ver aún en ella.
   - La compilación de GitHub del último cambio falló dos veces al bajar las herramientas: `pkg.devkitpro.org` responde 403. La de 1effaab, con el mismo código de consola, pasó.
+- 2027-01-01 22:30: preparada la versión preliminar 0.1.61 (`v0.1.61`), a petición del usuario: «funciona, actualiza meta datos 0.1.61 y subela a github con disculpas y decir que es opcional pero recomendado si quieres la nueva opcion de comunidad funcionando».
+  - Trae solo lo de «un perfil compartido está disponible en el acto». El usuario lo ha visto funcionar en la consola: compartió también el de Sonic Colors (issue 5) y verificó ese y el de Slime Rancher con `profile-ok`.
+  - **La siguiente no puede ser 0.1.7**: los números se comparan uno a uno y 7 es menor que 61, así que la app no la ofrecería. Tiene que ser 0.1.62 o más, o 0.2.0.

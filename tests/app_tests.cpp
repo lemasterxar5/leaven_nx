@@ -173,6 +173,10 @@ void test_versions() {
     require(app::compare_versions("0.1.1", "0.1.1") == 0, "the same version");
     require(app::compare_versions("v0.1.2", "0.1.1") > 0, "a newer one, with its v");
     require(app::compare_versions("0.1.10", "0.1.9") > 0, "numbers, not letters");
+    // After 0.1.61 comes 0.1.62 or 0.2.0: 0.1.7 is an older one.
+    require(app::compare_versions("v0.1.61", "0.1.6") > 0 && app::compare_versions("0.1.7", "0.1.61") < 0
+            && app::compare_versions("0.2.0", "0.1.61") > 0,
+        "nor tenths");
     require(app::compare_versions("0.2", "0.1.9") > 0 && app::compare_versions("0.2", "0.2.0") == 0, "missing numbers are zeros");
     require(app::compare_versions("0.1.1", "1.0.0") < 0, "an older one");
 }
