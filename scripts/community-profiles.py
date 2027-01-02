@@ -159,11 +159,13 @@ def sync(profiles, event, versions):
     same = next((other for other in others if all(other[key] == entry[key] for key in ("game", "settings", "docked"))), None)
     if same:
         return others, "same", f"The list has these settings for this game already: number {same['number']}."
+    answer = ""
     if VERIFIED in labels:
         # Put again, it is verified again with the version of now.
         again = event.get("action") == "labeled" and event.get("label", {}).get("name") == VERIFIED
         newest = ".".join(map(str, max(map(version_key, versions + [entry["version"]]))))
         entry["verified"] = before["verified"] if before and before["verified"] and not again else newest
+        answer = f"Verified with leaven_nx {newest}: the list says so now." if again else ""
     # A game has the name it came with first.
     entry["name"] = next((other["name"] for other in others if other["game"] == entry["game"]), entry["name"])
     of_game = sorted((other for other in others if other["game"] == entry["game"] and not other["verified"]), key=lambda one: one["number"])
@@ -172,7 +174,7 @@ def sync(profiles, event, versions):
     others = [other for other in others if other["number"] not in gone]
     if len(others) >= MOST_PROFILES:
         return others, "wrong", "The list is full."
-    return others + [entry], "verified" if entry["verified"] else "added", ""
+    return others + [entry], "verified" if entry["verified"] else "added", answer
 
 
 def read_list(folder):

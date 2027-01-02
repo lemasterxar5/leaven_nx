@@ -161,7 +161,7 @@ public:
             list->addItem(generation);
             list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>(tr("Upscaler"), g_title_id));
             if (leaven_nx::community::looks_alone()) {
-                leaven_nx::community::look(g_title_id);
+                leaven_nx::community::look(g_title_id, 120);
             }
             community_ = leaven_nx::page_item<leaven_nx::community::CommunityGui>(tr("Community"), g_title_id);
             changes_ = leaven_nx::community::g_changes;

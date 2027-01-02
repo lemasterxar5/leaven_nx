@@ -10,9 +10,11 @@
 // The list is in the branch "community" of the repository: index.json has
 // them all and games/<title id>.json those of a game. What a player shares
 // goes to service/share, which opens an issue, and the workflow community.yml
-// puts it in the list. Nothing in it is written by a player: the settings and
-// what was measured with them.
+// puts it in the list. The service gives the lists too, with each profile from
+// the moment it is shared. Nothing in them is written by a player: the
+// settings and what was measured with them.
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -21,8 +23,12 @@
 
 namespace lsfg::community {
 
-inline constexpr const char* list_address = "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/index.json";
-[[nodiscard]] std::string game_address(std::uint64_t id);
+// Where the lists are. The branch's own files come up to five minutes late:
+// they are for when the service does not answer.
+enum class Source : std::uint8_t { service, branch };
+inline constexpr std::array sources{Source::service, Source::branch};
+[[nodiscard]] std::string list_address(Source source);
+[[nodiscard]] std::string game_address(Source source, std::uint64_t id);
 // {"share": "https://..."}: where to send one. Not there while it is closed.
 inline constexpr const char* service_address = "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/share.json";
 
@@ -64,6 +70,10 @@ struct List {
     std::vector<Shared> profiles;  // the most trusted first, and of those the newest
 };
 [[nodiscard]] List read_list(std::string_view json);
+// A source's answer, known when it was one. The service always has a list,
+// and in the branch a file that is not there is one with none.
+[[nodiscard]] List read_answer(Source source, long status, std::string_view json);
+[[nodiscard]] bool same_list(const List& a, const List& b) noexcept;
 [[nodiscard]] Trust trust_of(const Shared& shared, std::string_view old_before) noexcept;
 
 // In English: tr() when they are shown.
@@ -78,6 +88,9 @@ struct List {
 [[nodiscard]] std::string read_service(std::string_view json);
 enum class Sent : std::uint8_t { done, again_later, refused };
 [[nodiscard]] Sent read_sent(long status) noexcept;
+// After sending it, what the service answered: the list with it, when it did
+// not come with it yet.
+void add_sent(List& list, Shared shared, std::string_view json);
 
 // In a game's folder, which has to be there. The player's own profile is kept
 // next to it, and a second one of the community does not take its place.

@@ -54,6 +54,7 @@ inline std::mutex g_mutex;
 inline Found g_found;
 inline std::atomic<Send> g_send{Send::none};
 inline std::atomic<std::uint32_t> g_version{};  // another when g_found changes
+inline std::atomic<std::uint64_t> g_looked{};   // when, in the system's ticks
 inline std::atomic<bool> g_stop{};
 inline std::atomic<bool> g_busy{};
 inline std::atomic<std::uint32_t> g_name_lookup{};  // the name server's, to cancel it
@@ -71,6 +72,12 @@ inline void tell(const std::uint64_t game, const Look look, std::shared_ptr<cons
         const std::scoped_lock lock(g_mutex);
         if (g_found.game != game) {
             g_found = Found{};
+        }
+        g_looked = armGetSystemTick();
+        // Looked at again, with a list in sight: only another one changes it.
+        if (g_found.look == Look::ready && g_found.list != nullptr && name.empty()
+            && (list == nullptr || (look == Look::ready && shared::same_list(*list, *g_found.list)))) {
+            return;
         }
         g_found.game = game;
         g_found.look = look;
@@ -151,20 +158,30 @@ inline lsfg::network::Answer fetch(const std::string& url, std::string& out, con
     return lsfg::network::fetch(url, out, 256U << 10U, g_stop, {}, body);
 }
 
-// With the sockets open. body: what to share, nothing to look.
-inline void ask(const std::uint64_t game, const std::string* const body) {
-    std::string text;
-    if (body == nullptr) {
-        const lsfg::network::Answer answer = fetch(shared::game_address(game), text);
-        // Nobody has shared one for this game: a list with none.
-        shared::List list;
-        if (answer.problem.empty()) {
-            list = shared::read_list(text);
+// The list of now, known when there was an answer.
+inline shared::List ask_list(const std::uint64_t game) {
+    shared::List list;
+    for (const shared::Source source : shared::sources) {
+        std::string text;
+        const long status = fetch(shared::game_address(source, game), text).status;
+        list = shared::read_answer(source, status, text);
+        if (list.known || g_stop) {
+            break;
         }
-        const bool read = answer.status == 404 || list.known;
+    }
+    return list;
+}
+
+// With the sockets open. own: what to share, nothing to look.
+inline void ask(const std::uint64_t game, const Shared* const own) {
+    if (own == nullptr) {
+        shared::List list = ask_list(game);
+        const bool read = list.known;
         tell(game, read ? Look::ready : Look::failed, read ? std::make_shared<const shared::List>(std::move(list)) : nullptr);
         return;
     }
+    std::string text;
+    const std::string body = shared::share_text(*own);
     const lsfg::network::Answer where = fetch(shared::service_address, text);
     const std::string service = where.problem.empty() ? shared::read_service(text) : std::string{};
     if (service.empty()) {
@@ -172,14 +189,24 @@ inline void ask(const std::uint64_t game, const std::string* const body) {
         return;
     }
     text.clear();
-    const shared::Sent sent = shared::read_sent(fetch(service, text, body).status);
+    const shared::Sent sent = shared::read_sent(fetch(service, text, &body).status);
+    if (sent == shared::Sent::done) {
+        // It is there from now on, for everyone: and in this list, whatever
+        // the answer.
+        shared::List list = ask_list(game);
+        if (const Found before = found(); !list.known && before.game == game && before.list != nullptr) {
+            list = *before.list;
+        }
+        shared::add_sent(list, *own, text);
+        tell(game, Look::ready, std::make_shared<const shared::List>(std::move(list)));
+    }
     g_send = sent == shared::Sent::done ? Send::sent : sent == shared::Sent::refused ? Send::refused : Send::later;
 }
 
 struct Job {
     std::uint64_t game{};
     bool send{};
-    std::string body;
+    Shared own;
 };
 inline Job g_job;
 
@@ -203,7 +230,7 @@ inline void work(void*) {
     if (!lsfg::network::connected() || R_FAILED(socketInitialize(&sockets))) {
         offline();
     } else {
-        ask(game, g_job.send ? &g_job.body : nullptr);
+        ask(game, g_job.send ? &g_job.own : nullptr);
         curl_global_cleanup();
         socketExit();
     }
@@ -315,10 +342,12 @@ inline bool take_out(const std::uint64_t game) {
     return back_to_saved(game);
 }
 
-// Only when it was not looked at for this game yet: once while the overlay lives.
-inline void look(const std::uint64_t game, const bool again = false) {
+// When it was not looked at for this game yet, or not in the last seconds: the
+// list in sight stays until another one comes.
+inline void look(const std::uint64_t game, const std::uint32_t seconds = 0xFFFFFFFFU) {
     const Found now = found();
-    if (game == 0 || g_busy || (now.game == game && now.look != Look::none && !again)) {
+    if (game == 0 || g_busy
+        || (now.game == game && now.look != Look::none && armTicksToNs(armGetSystemTick() - g_looked) / 1'000'000'000U < seconds)) {
         return;
     }
     tell(game, Look::looking, nullptr);
@@ -483,12 +512,14 @@ private:
     const Shared* one_;
 };
 
+inline bool g_thanks = false;  // just shared, and not said yet
+
 class CommunityGui : public SettingsGui {
 public:
     explicit CommunityGui(const std::uint64_t title_id) : SettingsGui(title_id) {}
 
     tsl::elm::Element* createUI() override {
-        look(title_id_);
+        look(title_id_, 20);
         version_ = g_version;
         changes_ = g_changes;
         auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", tr("Community"));
@@ -498,6 +529,10 @@ public:
 
         list->addItem(new tsl::elm::CategoryHeader(tr("Yours")));
         share_ = new tsl::elm::ListItem(tr("Share my settings"), "\uE0E0");
+        // The page is made again with the list it is in.
+        if (std::exchange(g_thanks, false)) {
+            say(tr("Shared, thanks"), tsl::healthyRamTextColor);
+        }
         share_->setClickListener([this](const u64 keys) {
             if ((keys & HidNpadButton_A) == 0) {
                 return false;
@@ -555,7 +590,7 @@ private:
                 if ((keys & HidNpadButton_A) == 0 || !again) {
                     return false;
                 }
-                look(title_id_, true);
+                look(title_id_, 0);
                 return true;
             });
             list->addItem(item);
@@ -684,7 +719,7 @@ private:
                 return;
             }
             g_send = Send::sending;
-            sent_ = start({title_id_, true, shared::share_text(own_)});
+            sent_ = start({title_id_, true, own_});
             if (!sent_) {
                 g_send = Send::later;
                 sent_ = true;
@@ -695,8 +730,10 @@ private:
             return;
         }
         sending_ = false;
-        version_ = g_version;  // the answer stays in sight
-        if (now == Send::sent) {
+        if (now != Send::sent) {
+            version_ = g_version;  // the answer stays in sight
+        } else {
+            g_thanks = g_version != version_;
             const std::string text = as_sent(own_);
             static_cast<void>(write_file((folder(title_id_) + "/shared.txt").c_str(), text.data(), text.size()));
         }

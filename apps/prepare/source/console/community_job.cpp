@@ -29,22 +29,18 @@ void CommunityJob::look() {
     const app::CommunityWork before = work();
     end({State::looking, before.list, {}});
     const bool started = worker_.start([this, before] {
-        std::string text;
-        const network::Answer answer = network::fetch(lsfg::community::list_address, text, most_text, stop_);
-        // No list yet is an empty one.
-        if (!answer.problem.empty() && answer.status != 404) {
-            end({State::failed, before.list, answer.problem});
-            return;
-        }
-        auto list = std::make_shared<lsfg::community::List>();
-        if (answer.status != 404) {
-            *list = lsfg::community::read_list(text);
-            if (!list->known) {
-                end({State::failed, before.list, english("GitHub's answer could not be read.")});
+        std::string problem;
+        for (const lsfg::community::Source source : lsfg::community::sources) {
+            std::string text;
+            const network::Answer answer = network::fetch(lsfg::community::list_address(source), text, most_text, stop_);
+            auto list = std::make_shared<lsfg::community::List>(lsfg::community::read_answer(source, answer.status, text));
+            if (list->known) {
+                end({State::ready, std::move(list), {}});
                 return;
             }
+            problem = answer.problem.empty() ? english("GitHub's answer could not be read.") : answer.problem;
         }
-        end({State::ready, std::move(list), {}});
+        end({State::failed, before.list, problem});
     });
     if (!started) {
         end({State::failed, before.list, english("There is not enough memory to look.")});

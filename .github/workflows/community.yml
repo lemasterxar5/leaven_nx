@@ -3,9 +3,11 @@
 
 # The community's profiles. The overlay's "Share my settings" reaches
 # service/share, which opens an issue with the repository owner's key. Each one
-# that can be read goes into the list the overlay and the app download (the
-# branch community), unverified. The label profile-ok verifies it, and
-# profile-remove takes it out. Only who can put labels here does either.
+# that can be read goes into the list (the branch community), unverified, with
+# nobody accepting it: while this has not run, or if it fails, the service adds
+# the open issues' to what the overlay and the app read. The label profile-ok
+# verifies it, and profile-remove takes it out. Only who can put labels here
+# does either.
 
 name: Community profiles
 

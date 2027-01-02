@@ -181,6 +181,19 @@ constexpr const char* aside_file = "/profile.before.ini";
     return std::rename(fresh.c_str(), path.c_str()) == 0;
 }
 
+[[nodiscard]] constexpr const char* root_of(const Source source) noexcept {
+    return source == Source::service ? "https://leaven-nx-share.lemasterxar5.workers.dev/"
+                                     : "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/";
+}
+
+void sort(List& list) {
+    std::stable_sort(list.profiles.begin(), list.profiles.end(), [&list](const Shared& a, const Shared& b) {
+        const Trust left = trust_of(a, list.old_before);
+        const Trust right = trust_of(b, list.old_before);
+        return left != right ? left < right : std::tie(b.date, b.number) < std::tie(a.date, a.number);
+    });
+}
+
 } // namespace
 
 std::string pack_profile(const std::string_view text) {
@@ -263,10 +276,14 @@ std::string unpack_profile(const std::string_view packed, const std::uint64_t id
     return parsed(out) != nullptr ? out : std::string{};
 }
 
-std::string game_address(const std::uint64_t id) {
-    std::array<char, 128> out{};
-    std::snprintf(out.data(), out.size(), "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/games/%016" PRIX64 ".json", id);
-    return out.data();
+std::string list_address(const Source source) {
+    return std::string(root_of(source)) + "index.json";
+}
+
+std::string game_address(const Source source, const std::uint64_t id) {
+    std::array<char, 32> name{};
+    std::snprintf(name.data(), name.size(), "games/%016" PRIX64 ".json", id);
+    return std::string(root_of(source)) + name.data();
 }
 
 int compare_versions(const std::string_view a, const std::string_view b) noexcept {
@@ -338,12 +355,25 @@ List read_list(const std::string_view text) {
         }
         out.profiles.push_back(std::move(one));
     }
-    std::stable_sort(out.profiles.begin(), out.profiles.end(), [&out](const Shared& a, const Shared& b) {
-        const Trust left = trust_of(a, out.old_before);
-        const Trust right = trust_of(b, out.old_before);
-        return left != right ? left < right : std::tie(b.date, b.number) < std::tie(a.date, a.number);
-    });
+    sort(out);
     return out;
+}
+
+List read_answer(const Source source, const long status, const std::string_view text) {
+    if (status == 404 && source == Source::branch) {
+        List none;
+        none.known = true;
+        return none;
+    }
+    return status == 200 ? read_list(text) : List{};
+}
+
+bool same_list(const List& a, const List& b) noexcept {
+    return a.known == b.known && a.old_before == b.old_before
+        && std::equal(a.profiles.begin(), a.profiles.end(), b.profiles.begin(), b.profiles.end(), [](const Shared& left, const Shared& right) {
+               return left.number == right.number && left.verified == right.verified && left.docked == right.docked
+                   && left.settings == right.settings;
+           });
 }
 
 std::string share_text(const Shared& shared) {
@@ -369,6 +399,21 @@ std::string read_service(const std::string_view text) {
 
 Sent read_sent(const long status) noexcept {
     return status >= 200 && status < 300 ? Sent::done : status >= 400 && status < 500 && status != 429 ? Sent::refused : Sent::again_later;
+}
+
+void add_sent(List& list, Shared shared, const std::string_view text) {
+    const bool there = std::any_of(list.profiles.begin(), list.profiles.end(), [&shared](const Shared& one) {
+        return one.game == shared.game && one.docked == shared.docked && one.settings == shared.settings;
+    });
+    if (there) {
+        return;
+    }
+    const std::optional<json::Value> root = json::parse(text);
+    shared.number = root ? number_of((*root)["number"], 1e9) : 0;
+    shared.verified.clear();
+    list.known = true;
+    list.profiles.push_back(std::move(shared));
+    sort(list);
 }
 
 std::optional<std::uint32_t> in_use(const std::string_view text) noexcept {

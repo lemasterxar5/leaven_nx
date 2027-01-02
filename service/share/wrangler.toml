@@ -25,3 +25,12 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 3
   period = 60
+
+# And how many times it can look at the lists.
+[[ratelimits]]
+name = "LOOKS"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 40
+  period = 60

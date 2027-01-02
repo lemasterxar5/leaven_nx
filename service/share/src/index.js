@@ -1,14 +1,20 @@
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Where the overlay's "Share my settings" sends a profile. A console has no
-// GitHub account, and a key inside the overlay would be anyone's: this keeps
-// the key (the secret GITHUB_TOKEN, which can only write issues in this one
-// repository) and opens an issue with what arrives. The workflow community.yml
-// does the rest.
+// Where the overlay's "Share my settings" sends a profile, and where the
+// overlay and the app read those there are. A console has no GitHub account,
+// and a key inside the overlay would be anyone's: this keeps the key (the
+// secret GITHUB_TOKEN, which can only write issues in this one repository) and
+// opens an issue with what arrives. The workflow community.yml puts it in the
+// list, in the branch "community", and closes the issue.
 //
-// It answers 201 when it was sent, 400 for what is not a profile, 429 when
-// there have been too many, and 502 when GitHub does not take it.
+// POST /share answers 201 when it was sent, 400 for what is not a profile, 429
+// when there have been too many, and 502 when GitHub does not take it.
+//
+// GET /index.json and /games/<title id>.json are the branch's lists of now,
+// with the profiles of the issues still open: each one is there from the
+// moment it is shared. The branch's own files can be five minutes old where
+// GitHub gives them to anyone.
 
 const MOST_BYTES = 4096;
 const MOST_A_DAY_EACH = 10; // from one connection
@@ -16,6 +22,8 @@ const MOST_A_DAY = 100; // from everyone
 
 const answer = (status, text) =>
     new Response(JSON.stringify({ message: text }) + "\n", { status, headers: { "content-type": "application/json" } });
+
+const LIST = "community"; // the branch
 
 const whole = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
 
@@ -60,7 +68,9 @@ export function issueOf(profile) {
         title: `Profile: ${profile.name}`,
         labels: ["profile"],
         body: [
-            "Shared from the overlay. `profile-ok` verifies it and `profile-remove` takes it out of the list.",
+            "**This profile is in the list already, as Unverified.** Nobody has to accept it.",
+            "",
+            "To verify it, put the label `profile-ok` on it. To take it out of the list, `profile-remove`. That works with the issue closed too.",
             "",
             "| | |",
             "|---|---|",
@@ -87,23 +97,101 @@ async function connectionOf(request, env, day) {
 function github(env, path, options = {}) {
     return fetch(`https://api.github.com/repos/${env.REPOSITORY}/${path}`, {
         ...options,
+        cache: "no-store",
         headers: {
             accept: "application/vnd.github+json",
             authorization: `Bearer ${env.GITHUB_TOKEN}`,
             "content-type": "application/json",
             "user-agent": "leaven_nx-share",
             "x-github-api-version": "2022-11-28",
+            ...options.headers,
         },
     });
 }
 
+// What GitHub said last of each thing. Asking whether it is still so does not
+// count among the questions a key can make in an hour.
+const said = new Map();
+
+/** The text of now, or null when there is no such thing. */
+async function latest(env, path, accept = "application/vnd.github+json") {
+    const before = said.get(path);
+    const now = await github(env, path, { headers: before ? { accept, "if-none-match": before.etag } : { accept } });
+    if (now.status === 304 && before) {
+        return before.text;
+    }
+    if (now.status === 404) {
+        return null;
+    }
+    if (!now.ok) {
+        throw new Error(`GitHub answers ${now.status}`);
+    }
+    const text = await now.text();
+    if (said.size >= 200) {
+        said.clear();
+    }
+    said.set(path, { etag: now.headers.get("etag") || "", text });
+    return text;
+}
+
+/** The list's entry of an issue this service opened, as scripts/community-profiles.py writes it, or null. */
+export function entryOf(issue) {
+    const block = /^```json\n(.*)\n```$/m.exec((issue.body || "").replaceAll("\r\n", "\n"));
+    let sent = null;
+    try {
+        sent = block && profileOf(JSON.stringify({ format: 1, ...JSON.parse(block[1]) }));
+    } catch {
+        return null;
+    }
+    if (!sent || (issue.labels || []).some((label) => label.name === "profile-remove")) {
+        return null;
+    }
+    return { number: issue.number, date: issue.created_at.slice(0, 10), verified: "", ...sent };
+}
+
+/** The list with the profiles that are on their way to it. */
+export function withNew(text, issues, game) {
+    const list = text === null ? { format: 1, old_before: "", profiles: [] } : JSON.parse(text);
+    const like = (a, b) => a.number === b.number || (a.game === b.game && a.docked === b.docked && a.settings === b.settings);
+    for (const issue of [...issues].reverse()) {
+        const entry = entryOf(issue);
+        if (entry && (!game || entry.game === game) && !list.profiles.some((other) => like(other, entry))) {
+            list.profiles.push(entry);
+        }
+    }
+    return list;
+}
+
+async function listed(env, file, game) {
+    // The issues first: the workflow closes one after its profile is in the
+    // list, and the other way around it could be in neither.
+    const owner = env.REPOSITORY.split("/")[0];
+    const issues = JSON.parse((await latest(env, `issues?labels=profile&state=open&creator=${owner}&sort=created&per_page=30`)) || "[]");
+    const text = await latest(env, `contents/${file}?ref=${LIST}`, "application/vnd.github.raw+json");
+    return issues.length || text === null ? JSON.stringify(withNew(text, issues, game)) : text;
+}
+
 export default {
     async fetch(request, env) {
-        if (new URL(request.url).pathname !== "/share" || request.method !== "POST") {
+        const path = new URL(request.url).pathname;
+        const file = request.method === "GET" && /^\/(index|games\/(01[0-9A-F]{14}))\.json$/.exec(path);
+        if (!file && (path !== "/share" || request.method !== "POST")) {
             return answer(404, "There is nothing here. Profiles are shared from leaven_nx's overlay.");
         }
         if (!env.GITHUB_TOKEN) {
             return answer(502, "The service has no key yet.");
+        }
+        if (file) {
+            if (!(await env.LOOKS.limit({ key: await connectionOf(request, env, "looks") })).success) {
+                return answer(429, "Too many at once. Try again in a minute.");
+            }
+            try {
+                return new Response(await listed(env, path.slice(1), file[2]), {
+                    headers: { "content-type": "application/json", "cache-control": "no-store" },
+                });
+            } catch {
+                return answer(502, "GitHub does not answer.");
+            }
         }
         if (Number(request.headers.get("content-length") || MOST_BYTES + 1) > MOST_BYTES) {
             return answer(400, "This is not a profile.");
@@ -138,6 +226,7 @@ export default {
             return answer(502, "GitHub did not take it.");
         }
         await env.COUNTS.put(connection, String(sent + 1), { expirationTtl: 26 * 3600 });
-        return answer(201, "Sent.");
+        const { number } = await made.json();
+        return new Response(JSON.stringify({ message: "Sent.", number }) + "\n", { status: 201, headers: { "content-type": "application/json" } });
     },
 };

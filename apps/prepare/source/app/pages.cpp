@@ -51,8 +51,9 @@ void App::open_community(const std::uint64_t id) {
     community_scroll_ = 0.0F;
     community_fresh_ = true;
     community_aside_ = id != 0 && host_.kept_aside(id);
-    const State state = host_.community_work().state;
-    if (state == State::idle || state == State::failed) {
+    // Each time: another can have been shared since. The list of before stays
+    // in sight meanwhile.
+    if (host_.community_work().state != State::looking) {
         host_.look_community();
     }
     go(Page::community);

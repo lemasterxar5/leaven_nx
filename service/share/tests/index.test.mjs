@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import worker, { issueOf, profileOf } from "../src/index.js";
+import worker, { entryOf, issueOf, profileOf, withNew } from "../src/index.js";
 
 const good = {
     format: 1, game: "01007EF00011E000", name: "Breath of the Wild™", version: "0.1.5", settings: "enabled=true flow=2",
@@ -15,12 +15,16 @@ const good = {
 };
 const text = JSON.stringify(good);
 
-let store, recent, opened, burst, down, env;
+let store, recent, opened, burst, down, env, open, files, asked, etag = 0;
 
 beforeEach(() => {
     store = new Map();
     recent = [];
     opened = [];
+    open = [];
+    files = {};
+    asked = [];
+    ++etag;
     burst = 1000;
     down = false;
     env = {
@@ -28,6 +32,7 @@ beforeEach(() => {
         REPOSITORY: "o/r",
         COUNTS: { get: async (key) => store.get(key) ?? null, put: async (key, value) => store.set(key, value) },
         BURST: { limit: async () => ({ success: burst-- > 0 }) },
+        LOOKS: { limit: async () => ({ success: burst-- > 0 }) },
     };
     globalThis.fetch = async (url, options) => {
         assert.equal(options.headers.authorization, "Bearer key");
@@ -35,11 +40,22 @@ beforeEach(() => {
             return new Response("", { status: 503 });
         }
         if (options.method !== "POST") {
-            return new Response(JSON.stringify(recent));
+            const path = url.slice("https://api.github.com/repos/o/r/".length);
+            const file = /^contents\/(.*)\?ref=community$/.exec(path);
+            const text = file ? files[file[1]] : JSON.stringify(/state=open&creator=o&/.test(path) ? open : recent);
+            if (text === undefined) {
+                return new Response("{}", { status: 404 });
+            }
+            const tag = `"${etag} ${text.length}"`;
+            const same = options.headers["if-none-match"] === tag;
+            asked.push(`${file ? file[1] : path.split("?")[0]} ${same ? 304 : 200}`);
+            return new Response(same ? null : text, { status: same ? 304 : 200, headers: { etag: tag } });
         }
         assert.equal(url, "https://api.github.com/repos/o/r/issues");
         opened.push(JSON.parse(options.body));
-        return new Response("{}", { status: 201 });
+        const issue = { ...opened.at(-1), number: 7, created_at: "2027-01-02T03:04:05Z", labels: [{ name: "profile" }] };
+        open.unshift(issue);
+        return new Response(JSON.stringify(issue), { status: 201 });
     };
 });
 
@@ -98,4 +114,65 @@ test("without GitHub, or without its key", async () => {
     env.GITHUB_TOKEN = "";
     assert.equal(await send(text), 502);
     assert.equal(opened.length, 0);
+});
+
+const entry = { number: 3, game: good.game, name: "Breath of the Wild", date: "2027-01-01", version: "0.1.5", verified: "0.1.5", docked: true,
+    real: 300, made: 300, cost_us: 7512, gpu_mhz: 768, settings: "enabled=true" };
+const listOf = (...profiles) => JSON.stringify({ format: 1, old_before: "0.1.2", profiles });
+
+async function look(path, from = "192.0.2.1") {
+    const got = await worker.fetch(new Request(`https://share.example${path}`, { headers: { "cf-connecting-ip": from } }), env);
+    return { status: got.status, body: await got.json() };
+}
+
+test("a profile is in the lists from the moment it is shared", async () => {
+    files["index.json"] = listOf(entry, { ...entry, number: 4, game: "0100000000001000" });
+    files[`games/${good.game}.json`] = listOf(entry);
+    const before = await look(`/games/${good.game}.json`);
+    assert.deepEqual([before.status, before.body.profiles.map((one) => one.number)], [200, [3]]);
+    assert.equal(await send(text), 201);
+    const after = await look(`/games/${good.game}.json`);
+    const { format, ...kept } = good;
+    assert.deepEqual(after.body, { format: 1, old_before: "0.1.2", profiles: [entry, { number: 7, date: "2027-01-02", verified: "", ...kept }] });
+    assert.deepEqual((await look("/index.json")).body.profiles.map((one) => one.number), [3, 4, 7]);
+
+    // The workflow puts it in, and then closes its issue: once, all the time.
+    files[`games/${good.game}.json`] = JSON.stringify(after.body);
+    assert.equal((await look(`/games/${good.game}.json`)).body.profiles.length, 2);
+    open = [];
+    assert.equal((await look(`/games/${good.game}.json`)).body.profiles.length, 2);
+});
+
+test("the first one of a game, and a game with none", async () => {
+    assert.deepEqual(await look(`/games/${good.game}.json`), { status: 200, body: { format: 1, old_before: "", profiles: [] } });
+    assert.equal(await send(text), 201);
+    assert.deepEqual((await look(`/games/${good.game}.json`)).body.profiles.map((one) => one.number), [7]);
+    assert.deepEqual((await look("/games/0100000000001000.json")).body.profiles, []);
+});
+
+test("what is not one, is out, or is there already does not go in", () => {
+    const issue = { number: 9, created_at: "2027-01-02T00:00:00Z", labels: [{ name: "profile" }], body: issueOf(profileOf(text)).body };
+    assert.equal(entryOf(issue).number, 9);
+    assert.equal(entryOf({ ...issue, body: issue.body.replaceAll("\n", "\r\n") }).number, 9);
+    assert.equal(entryOf({ ...issue, labels: [{ name: "profile" }, { name: "profile-remove" }] }), null);
+    for (const body of [null, "", "no", "```json\n{\n```", "```json\nnull\n```", "```json\n[]\n```", "```json\n{\"game\":1}\n```"]) {
+        assert.equal(entryOf({ ...issue, body }), null, body);
+    }
+    assert.equal(withNew(listOf({ ...entry, settings: good.settings }), [issue]).profiles.length, 1, "the same settings");
+    assert.equal(withNew(listOf({ ...entry, settings: good.settings, docked: false }), [issue]).profiles.length, 2, "in the other mode");
+    assert.equal(withNew(listOf(), [{ ...issue, number: 10 }, issue]).profiles[0].number, 9, "the first of two equal ones");
+});
+
+test("GitHub is asked only whether it changed, and its failures are told", async () => {
+    files["index.json"] = listOf(entry);
+    assert.equal((await look("/index.json")).status, 200);
+    assert.equal((await look("/index.json")).body.profiles[0].number, 3);
+    assert.deepEqual(asked, ["issues 200", "index.json 200", "issues 304", "index.json 304"]);
+    for (const path of ["/", "/games/0100.json", "/games/01007ef00011e000.json", "/share.json", "/games/../index.js"]) {
+        assert.equal((await look(path)).status, 404, path);
+    }
+    down = true;
+    assert.equal((await look("/index.json")).status, 502);
+    burst = 0;
+    assert.equal((await look("/index.json")).status, 429);
 });

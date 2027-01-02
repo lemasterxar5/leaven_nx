@@ -491,8 +491,33 @@ void test_shared_list() {
     require(sent == "{\"format\":1,\"game\":\"01007EF00011E000\",\"name\":\"Pok\u00e9mon x\",\"version\":\"0.1.6\","
                     "\"settings\":\"enabled=true flow=2\",\"real\":300,\"made\":299,\"cost_us\":7512,\"gpu_mhz\":768,\"docked\":true}",
         "what is sent: " + sent);
-    require(shared::game_address(mine.game) == "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/games/01007EF00011E000.json",
-        "the game's own list");
+    using shared::Source;
+    require(shared::game_address(Source::branch, mine.game)
+                == "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/games/01007EF00011E000.json"
+            && shared::game_address(Source::service, 0x0100000000001000ULL)
+                == "https://leaven-nx-share.lemasterxar5.workers.dev/games/0100000000001000.json"
+            && shared::list_address(Source::service) == "https://leaven-nx-share.lemasterxar5.workers.dev/index.json",
+        "the game's own list, and all of them");
+    const char* const answer = R"({"format": 1, "profiles": [{"number": 1, "game": "01007EF00011E000", "date": "2027-01-01", "version": "0.1.5",
+ "verified": "0.1.5", "docked": true, "settings": "enabled=true"}]})";
+    shared::List sent_to = shared::read_answer(Source::service, 200, answer);
+    require(sent_to.known && sent_to.profiles.size() == 1U, "what the service answers");
+    require(!shared::read_answer(Source::service, 404, answer).known && !shared::read_answer(Source::service, 429, answer).known
+            && !shared::read_answer(Source::service, 0, "").known && !shared::read_answer(Source::service, 200, "<html>").known
+            && !shared::read_answer(Source::branch, 500, "").known,
+        "or nothing that is a list: the branch is next");
+    require(shared::read_answer(Source::branch, 404, "404: Not Found").known, "where a game with none has no file");
+    const shared::List before = sent_to;
+    shared::add_sent(sent_to, mine, R"({"message": "Sent.", "number": 7})");
+    require(sent_to.profiles.size() == 2U && sent_to.profiles[1].number == 7U && sent_to.profiles[1].settings == mine.settings
+            && sent_to.profiles[1].verified.empty() && shared::trust_of(sent_to.profiles[1], sent_to.old_before) == shared::Trust::unverified,
+        "the player's own is there as soon as it is sent, unverified");
+    require(!shared::same_list(before, sent_to) && shared::same_list(sent_to, sent_to), "which is another list");
+    shared::add_sent(sent_to, mine, R"({"message": "Sent.", "number": 7})");
+    require(sent_to.profiles.size() == 2U, "once");
+    shared::List first;
+    shared::add_sent(first, mine, "Sent.");
+    require(first.known && first.profiles.size() == 1U && first.profiles[0].number == 0U, "also with no answer to read");
     require(shared::read_service(R"({"share": "https://a.b/share"})") == "https://a.b/share" && shared::read_service(R"({"share": "http://a.b"})").empty()
             && shared::read_service("").empty(),
         "where to send it, encrypted");
