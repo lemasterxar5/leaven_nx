@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "old_before": "0.1.2",
+ "profiles": [
+  {
+   "number": 2,
+   "game": "0100B9C0148D0000",
+   "name": "Slime Rancher: Plortable Edition",
+   "date": "2027-01-02",
+   "version": "0.1.6",
+   "verified": "",
+   "docked": true,
+   "real": 300,
+   "made": 300,
+   "cost_us": 1307,
+   "gpu_mhz": 768,
+   "settings": "enabled=true height_docked=720 height_handheld=512 max_generation_time_us=16000 opt_start_at_once=true sharpness_docked=600 edges_docked=true sharpness_handheld=600 edges_handheld=true"
+  }
+ ]
+}
