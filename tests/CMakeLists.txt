@@ -169,15 +169,20 @@ set(_app_source "${PROJECT_SOURCE_DIR}/apps/prepare/source")
 add_executable(
     lsfg_app_tests
     app_tests.cpp
+    "${_app_source}/app/community.cpp"
+    "${_app_source}/app/culture.cpp"
     "${_app_source}/app/install.cpp"
     "${_app_source}/app/json.cpp"
     "${_app_source}/app/options.cpp"
     "${_app_source}/app/packed.cpp"
     "${_app_source}/app/release.cpp"
     "${_app_source}/console/profiles.cpp"
+    "${PROJECT_SOURCE_DIR}/third_party/qrcodegen/qrcodegen.cpp"
 )
 target_include_directories(lsfg_app_tests PRIVATE "${_app_source}")
-target_include_directories(lsfg_app_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/stb")
+target_include_directories(
+    lsfg_app_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/qrcodegen" "${PROJECT_SOURCE_DIR}/third_party/stb"
+)
 target_link_libraries(
     lsfg_app_tests
     PRIVATE
@@ -189,6 +194,12 @@ target_link_libraries(
         lsfg_project_options
 )
 add_test(NAME lsfg_app_tests COMMAND lsfg_app_tests)
+
+# The community's list, from GitHub's forms.
+add_test(
+    NAME lsfg_community_profiles
+    COMMAND "${LSFG_PYTHON}" -B "${PROJECT_SOURCE_DIR}/tests/community_profiles_tests.py"
+)
 
 # The translations of the app and the overlay.
 add_executable(lsfg_language_tests language_tests.cpp)

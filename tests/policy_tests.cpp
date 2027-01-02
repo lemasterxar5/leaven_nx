@@ -4,11 +4,15 @@
 #include <lsfg/common/block_linear.hpp>
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/protocol.hpp>
+#include <lsfg/common/start_guard.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -801,9 +805,98 @@ void test_sends_first() {
     require(!game.taken(), "reset");
 }
 
+// A game that closes as it opens with the plugin: its starts one after
+// another, as the plugin, the game and the console write them.
+void test_start_guard() {
+    namespace guard = lsfg::start_guard;
+    constexpr std::uint64_t title = 0x0100B9C0148D0000ULL;
+    std::string file;
+    std::uint64_t newest = 0;  // the card's crash reports
+    unsigned looked = 0;
+    // True when the game starts with the plugin. word: how far it gets.
+    const auto start = [&](const std::uint32_t profile, const std::string_view words, const std::uint64_t crash = 0) {
+        const guard::Record before = guard::parse(file);
+        std::optional<std::uint64_t> seen;
+        if (!guard::stays_out(before, profile) && guard::wants_reports(before, profile)) {
+            seen = newest;
+            ++looked;
+        }
+        const guard::Record now = guard::next(before, profile, seen);
+        if (!guard::stays_out(before, profile)) {
+            std::array<char, 128> line{};
+            file.assign(line.data(), guard::write(now, line));
+        }
+        if (now.kept == guard::Kept::no) {
+            file += words;
+            newest = crash != 0 ? crash : newest;
+        }
+        return now.kept == guard::Kept::no;
+    };
+    const std::string well = std::string(guard::picture_word) + std::string(guard::lived_word);
+    const auto left = [&] { return guard::parse(file).kept; };
+
+    newest = 500;  // from before the plugin
+    require(start(1, well), "the first start");
+    require(looked == 1, "the reports are looked at once");
+    require(start(1, well, 600), "it ran well");
+    require(looked == 1, "and not looked at after a good start");
+    // It crashed after an hour the last time, and now it is closed at once.
+    require(start(1, ""), "a good one before");
+    require(start(1, well), "the old report is not of this start");
+    require(start(1, well), "on");
+
+    // Another profile: it crashes as it opens.
+    require(start(2, "", 700), "a new profile is tried");
+    require(!start(2, well), "kept out after the crash");
+    require(left() == guard::Kept::crashed, "says why");
+    const unsigned before = looked;
+    require(!start(2, well), "and until something changes");
+    require(looked == before, "without looking at the reports again");
+    require(start(3, well), "another profile is tried");
+    file.clear();
+    require(start(3, guard::picture_word, 800), "asked for again");
+    require(!start(3, well), "a crash within the first minute");
+
+    // A game that never shows a picture and has to be closed.
+    file.clear();
+    require(start(4, ""), "first");
+    require(start(4, ""), "once can be the player");
+    require(!start(4, ""), "twice is not");
+    require(left() == guard::Kept::never_showed, "says why");
+    file.clear();
+    require(start(4, ""), "closed by the player");
+    require(start(4, guard::picture_word), "it showed one");
+    require(start(4, guard::picture_word), "closed soon");
+    require(start(4, guard::picture_word), "again");
+    require(start(4, ""), "and with no picture once");
+    require(start(4, well), "once more");
+
+    // What the console calls them, and what is not one.
+    require(guard::report_of("01798346170_0100b9c0148d0000.log", title) == 1798346170ULL, "its report");
+    require(guard::report_of("01798346170_010040e0116b8000.log", title) == 0, "another game's");
+    require(guard::report_of("dumps", title) == 0 && guard::report_of("", title) == 0
+            && guard::report_of("0179_", title) == 0 && guard::report_of("0179", title) == 0
+            && guard::report_of("0179_0100b9c0148d00001.log", title) == 0, "not reports");
+
+    // A file cut anywhere, or of something else, reads as what it has.
+    guard::Record record{true, 0xFFFF'FFFFU, ~0ULL, true, 2, guard::Kept::never_showed, false, false};
+    std::array<char, 128> line{};
+    const std::size_t size = guard::write(record, line);
+    require(size < line.size(), "the longest line fits");
+    const std::string whole = std::string(line.data(), size) + well;
+    const guard::Record read = guard::parse(whole);
+    require(read.there && read.profile == record.profile && read.report == record.report && read.sure && read.unseen == 2
+            && read.kept == record.kept && read.picture && read.lived, "reads what it wrote");
+    for (std::size_t cut = 0; cut <= whole.size(); ++cut) {
+        static_cast<void>(guard::parse(std::string_view{whole}.substr(0, cut)));
+    }
+    require(!guard::parse("").there && !guard::parse("\0\0=\xFF = profile").picture, "nonsense");
+}
+
 } // namespace
 
 int main() {
+    test_start_guard();
     test_lower_height();
     test_light_hold();
     test_start_notice();

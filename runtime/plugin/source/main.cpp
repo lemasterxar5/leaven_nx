@@ -6,6 +6,7 @@
 #include "framegen/presenter.hpp"
 #include "game_heap.hpp"
 #include "imports.hpp"
+#include "keeper.hpp"
 #include "limiter.hpp"
 #include "runtime_log.hpp"
 #include "start_log.hpp"
@@ -79,6 +80,7 @@ constexpr const char* imports_dump = "sdmc:/switch/lsfg-nx/imports.txt";
 constexpr std::uint32_t trace_report_period = 1800;
 
 std::array<char, lsfg::profile::max_text_size> g_profile_text{};
+std::size_t g_profile_size{};
 lsfg::profile::Profile g_profile{};
 // The title's profile turns generation, the antialiasing or the upscaler on: only then does
 // the plugin do more in the game than watch its window.
@@ -114,6 +116,7 @@ std::uint32_t g_cache_files{};
             = SaltySDCore_fread(g_profile_text.data(), 1, g_profile_text.size(), file);
         SaltySDCore_fclose(file);
 
+        g_profile_size = read;
         result = lsfg::profile::parse({g_profile_text.data(), read}, g_profile);
         if (lsfg::succeeded(result)) {
             return result;
@@ -214,6 +217,9 @@ void install_hooks() {
     const std::string_view why = lsfg::error_name(result);
     lsfg::plugin::runtime_log::line("leaven_nx: NVN hooks %s (%.*s)", lsfg::succeeded(result) ? "installed" : "failed",
         static_cast<int>(why.size()), why.data());
+    if (g_working) {
+        lsfg::plugin::keeper::start();
+    }
 }
 
 } // namespace
@@ -290,12 +296,19 @@ int main() {
     // around its queues' calls, nothing on its driver's session or channels.
     // The antialiasing and the upscaler work without generation as well: the
     // same plugin with no shader caches and fewer window textures.
-    const bool generating = profiled && control.enabled != 0;
-    const bool smoothing = profiled && control.antialiasing != lsfg::protocol::Antialiasing::off;
+    const bool wanted_generation = profiled && control.enabled != 0;
+    const bool wanted_smoothing = profiled && control.antialiasing != lsfg::protocol::Antialiasing::off;
     const auto upscales = [](const lsfg::protocol::UpscaleSettings& settings) noexcept {
         return settings.mode != lsfg::protocol::UpscaleMode::off;
     };
-    const bool upscaling = profiled && (upscales(control.upscale_docked) || upscales(control.upscale_handheld));
+    const bool wanted_upscaling = profiled && (upscales(control.upscale_docked) || upscales(control.upscale_handheld));
+    // One whose last start went wrong with all this starts as a game with
+    // everything off: nothing of its is touched.
+    const bool kept_out = (wanted_generation || wanted_smoothing || wanted_upscaling)
+        && lsfg::plugin::keeper::keep_out(title_id, {g_profile_text.data(), g_profile_size});
+    const bool generating = wanted_generation && !kept_out;
+    const bool smoothing = wanted_smoothing && !kept_out;
+    const bool upscaling = wanted_upscaling && !kept_out;
     const bool working = generating || smoothing || upscaling;
     g_working = working;
     lsfg::plugin::framegen::seed(control);

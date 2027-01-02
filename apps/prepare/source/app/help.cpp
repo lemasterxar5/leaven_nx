@@ -21,11 +21,14 @@ constexpr std::array<Topic, 8> all{{
         "Not enough memory: raise Memory for the generator a little at a time, here or in the overlay.\n\n"
         "Starting, and it never ends: the game probably does not draw with NVN, and it is not supported."},
     {"A game closes or does not start",
+        "With Safe start, a game that closes as it opens with leaven_nx opens without it the next time, so you can play and "
+        "change its settings. It is tried again once you do.\n\n"
         "1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n\n"
         "2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n\n"
         "3. If it goes on, choose Back to defaults in its Main page. The game starts with everything off.\n\n"
         "4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx "
-        "is not the cause."},
+        "is not the cause.",
+        Topic::Turns::safe_start},
     {"The picture looks wrong",
         "Turn off Light form, in Image, and then the Upscaler. Change one thing at a time to know which one it was.\n\n"
         "While you play, the overlay's Emergency bypass, in Advanced, Troubleshooting, turns everything off at once."},
@@ -45,7 +48,7 @@ constexpr std::array<Topic, 8> all{{
         "now.\n\n"
         "SaltyNX's log tells more, but every game takes longer to start while it is on. Turn it on here, open the game, and "
         "attach /SaltySD/leaven_nx.log and /SaltySD/saltynx_core.log. Then turn it off.",
-        true},
+        Topic::Turns::log},
     {"Credits",
         "leaven_nx is free software, GPL-3.0 or later. It stands on lsfg-nx by PalindromicBreadLoaf, renut by "
         "ChanseyIsTheBest, Cemu-nx by NaGaa95, MAKO by eugeniosegala, FidelityFX Super Resolution by AMD, SaltyNX and "

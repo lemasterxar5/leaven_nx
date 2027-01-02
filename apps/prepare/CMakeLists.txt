@@ -15,15 +15,20 @@ add_executable(
     lsfg_prepare
     source/main.cpp
     source/app/canvas.cpp
+    source/app/community.cpp
+    source/app/culture.cpp
     source/app/help.cpp
     source/app/install.cpp
     source/app/json.cpp
     source/app/options.cpp
     source/app/packed.cpp
+    source/app/pages.cpp
     source/app/release.cpp
     source/app/ui.cpp
     source/app/scene.cpp
+    source/console/community_job.cpp
     source/console/library.cpp
+    source/console/network.cpp
     source/console/preview.cpp
     source/console/profiles.cpp
     source/console/program.cpp
@@ -35,9 +40,12 @@ add_executable(
     "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/antialias.cpp"
     "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/frame_gen.cpp"
     "${PROJECT_SOURCE_DIR}/runtime/plugin/source/framegen/gpu.cpp"
+    "${PROJECT_SOURCE_DIR}/third_party/qrcodegen/qrcodegen.cpp"
 )
 target_compile_definitions(lsfg_prepare PRIVATE "LSFG_APP_VERSION=\"${PROJECT_VERSION}\"" CURL_STATICLIB)
-target_include_directories(lsfg_prepare SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/stb" "${LSFG_CURL_INCLUDE_DIR}")
+# As its author wrote it.
+set_source_files_properties("${PROJECT_SOURCE_DIR}/third_party/qrcodegen/qrcodegen.cpp" PROPERTIES COMPILE_OPTIONS "-w")
+target_include_directories(lsfg_prepare SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/qrcodegen" "${PROJECT_SOURCE_DIR}/third_party/stb" "${LSFG_CURL_INCLUDE_DIR}")
 target_link_libraries(
     lsfg_prepare
     PRIVATE

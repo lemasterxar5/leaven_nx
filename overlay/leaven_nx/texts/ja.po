@@ -46,6 +46,8 @@ msgstr "%s、ゲームを再起動"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Failed"
 msgstr "失敗"
 
@@ -453,6 +455,7 @@ msgid "This game (changes work at once)"
 msgstr "このゲーム（すぐに反映）"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Save to this game's profile"
 msgstr "このゲームの設定に保存"
 
@@ -509,6 +512,35 @@ msgstr "このゲームにプラグインがありません"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Frame Generation"
 msgstr "フレーム生成"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game closed as it opened with leaven_nx"
+msgstr "leaven_nx を使うと起動時に終了しました"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game showed no picture with leaven_nx"
+msgstr "leaven_nx を使うと画面が出ませんでした"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Try again at its next start"
+msgstr "次の起動でもう一度試す"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "再起動してください"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Changes not saved: lost when the game closes"
+msgstr "未保存：ゲームを閉じると失われます"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Go back to what was saved"
+msgstr "保存した設定に戻す"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "leaven_nx stays out of this game: see below"
+msgstr "leaven_nx は対象外です：下を参照"
 
 #: overlay/leaven_nx/source/main.cpp
 msgid "Restart the game to start generating"

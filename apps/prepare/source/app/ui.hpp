@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,10 +29,12 @@ public:
         return exit_;
     }
 
-    enum class Page : std::uint8_t { home, games, game, shaders, update, languages, help };
+    enum class Page : std::uint8_t { home, games, game, shaders, update, languages, help, community, share, culture };
     // Straight to a page, as if chosen.
     void open(Page page);
     void open_game(std::uint64_t id);
+    // The profiles shared for a game, or for all of them with 0.
+    void open_community(std::uint64_t id);
     [[nodiscard]] Page page() const noexcept {
         return page_;
     }
@@ -56,6 +59,9 @@ private:
     void update();
     void languages();
     void help();
+    void community();  // these three in pages.cpp
+    void share_page();
+    void culture();
 
     // Pieces of a page.
     void background();
@@ -79,6 +85,8 @@ private:
     void preview_pane(Rect box, const Option* option);
     void option_row(const Option& option, Rect box, int index);
     void option_text(Rect box, const Option& option);
+    void shared_text(Rect box, const SharedProfile& shared, bool installed);
+    void open_share();
 
     [[nodiscard]] bool pressed(Rect box) const noexcept;
     void move(int& cursor, int count, bool back, bool forward);
@@ -128,6 +136,22 @@ private:
     std::vector<Note> notes_;
     int language_cursor_{};
     int help_cursor_{};
+
+    std::uint64_t community_of_{};  // the game whose profiles are shown, 0 for all
+    bool community_all_{};          // those of games that are not here too
+    int community_cursor_{};
+    float community_scroll_{};
+    std::shared_ptr<const std::vector<SharedProfile>> community_list_;
+    std::vector<const SharedProfile*> community_rows_;
+    std::array<unsigned, 2> community_counts_{};
+    std::size_t community_games_{};
+    bool community_fresh_{true};
+    bool community_aside_{};  // the game's own is kept
+    const SharedProfile* community_read_{};
+    Values community_values_{};
+    Code code_;
+    std::string shared_;  // what the code has of the profile
+    int culture_cursor_{};
 
     // What is chosen, on its way from the last one.
     float focus_at_{};

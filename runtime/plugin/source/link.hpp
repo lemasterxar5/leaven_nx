@@ -30,5 +30,6 @@ void write_status(const protocol::StatusBlock& status) noexcept;
 // The overlay's diagnostic counters: no lock, any thread.
 void count(protocol::DiagCounter counter, std::uint32_t amount = 1) noexcept;
 void set(protocol::DiagCounter counter, std::uint32_t value) noexcept;
+[[nodiscard]] std::uint32_t get(protocol::DiagCounter counter) noexcept;  // 0 without the block
 
 } // namespace lsfg::plugin::link

@@ -5,7 +5,7 @@ LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
 its own overlay. This is a test version: back up your saves and your card.
 
 BEFORE YOU START
-  - Games take 5 to 8 seconds longer to start with Frame Generation on.
+  - Games take up to a second longer to start with Frame Generation on.
   - Many games have not been tried yet. Some may not generate, or may crash.
 
 WHAT YOU NEED
@@ -47,6 +47,15 @@ THE APP
   versions ("Update", with the console connected to the internet). What you
   change there starts with the game. The TV's refresh and troubleshooting are
   only in the overlay.
+
+  Community: the profiles other players shared, to use one with a button. To
+  share yours, open the game in Games, then "Community profiles" and "Share
+  your settings": your phone reads a code and opens a form on GitHub, already
+  filled in. It needs a GitHub account, and the profile shows in the app once it
+  is accepted. Yours is kept when you use another's, and you can go back to it.
+
+  The app looks for a new version when it opens, and only tells you. To stop it,
+  turn off "Look when the app opens" in "Update".
 
   The app and the overlay follow the console's language when it is English,
   Spanish, Portuguese, French, German, Italian, Russian, Simplified Chinese,
@@ -110,6 +119,12 @@ NO FRAMES ARE GENERATED
 
 A GAME CRASHES
   Its title id is in the name of the newest file in /atmosphere/crash_reports/
+
+  With Safe start, a game that closes as it opens with leaven_nx opens without
+  it the next time (a game that had been going well, after two), so you can play
+  and change its settings. It is tried again when you change one, or with "Try
+  again at its next start" in the overlay. To turn Safe start off: Help, in the
+  app.
 
   1. If it closes when it starts: with no game open, go to Advanced > Memory
      set aside per game and lower it, to nothing if needed.

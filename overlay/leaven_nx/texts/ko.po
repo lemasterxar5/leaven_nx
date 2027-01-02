@@ -46,6 +46,8 @@ msgstr "%s, 게임 다시 시작"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Failed"
 msgstr "실패"
 
@@ -453,6 +455,7 @@ msgid "This game (changes work at once)"
 msgstr "이 게임 (바로 적용)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Save to this game's profile"
 msgstr "이 게임 프로필에 저장"
 
@@ -509,6 +512,35 @@ msgstr "이 게임에 플러그인이 없음"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Frame Generation"
 msgstr "프레임 생성"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game closed as it opened with leaven_nx"
+msgstr "leaven_nx와 함께 열릴 때 닫혔습니다"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game showed no picture with leaven_nx"
+msgstr "leaven_nx와 함께 화면이 안 나왔습니다"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Try again at its next start"
+msgstr "다음 시작에서 다시 시도"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "게임을 다시 시작"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Changes not saved: lost when the game closes"
+msgstr "저장 안 됨: 게임을 닫으면 사라집니다"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Go back to what was saved"
+msgstr "저장된 설정으로 돌아가기"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "leaven_nx stays out of this game: see below"
+msgstr "leaven_nx가 이 게임에서 빠짐: 아래 참고"
 
 #: overlay/leaven_nx/source/main.cpp
 msgid "Restart the game to start generating"

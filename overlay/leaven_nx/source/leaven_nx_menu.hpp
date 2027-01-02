@@ -19,6 +19,7 @@
 #include <lsfg/common/policy.hpp>
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/protocol.hpp>
+#include <lsfg/common/start_guard.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -46,7 +47,8 @@ inline protocol::ControlBlock g_control{};
 // The process of the game g_control was read from: each start has its own.
 inline std::uint64_t g_control_process = 0;
 
-// A setting of "Advanced" changed and not saved to the game's profile yet.
+// A setting of "Advanced" changed and not saved to the game's profile yet:
+// looked at again with the profile itself each time a page reads the settings.
 inline bool g_unsaved = false;
 
 // The process of the game that is open, 0 with none.
@@ -97,9 +99,7 @@ inline bool read_status(protocol::StatusBlock& out) {
 inline void load_control() {
     protocol::LinkBlock* const block = link();
     if (block != nullptr && read_block(block->control, g_control)) {
-        const std::uint64_t process = game_process();
-        g_unsaved = g_unsaved && process == g_control_process;
-        g_control_process = process;
+        g_control_process = game_process();
     }
 }
 
@@ -208,6 +208,81 @@ inline bool change_profile(const std::uint64_t title_id, const Change change) {
     static char text[8192];
     const std::size_t size = lsfg::profile::merge_settings(existing, title_id, settings, text, sizeof(text));
     return size < sizeof(text) && write_file(path, text, size);
+}
+
+// What a game's profile gives it, as its next start would read it.
+inline bool saved_settings(const std::uint64_t title_id, protocol::ControlBlock& out) {
+    char path[160];
+    profile_path(title_id, path, false);
+    std::size_t size = 0;
+    if (!read_profile(path, size)) {
+        return false;
+    }
+    static lsfg::profile::Profile parsed;
+    parsed = lsfg::profile::Profile{};
+    if (size != 0 && !lsfg::succeeded(lsfg::profile::parse(std::string_view{g_profile_text, size}, parsed))) {
+        return false;
+    }
+    out = parsed.has_settings ? parsed.settings : protocol::ControlBlock{};
+    return true;
+}
+
+// Whether what the game runs with is not what its profile has, in what a
+// profile keeps: the two are compared as they would be written. Also true in
+// an overlay opened again after the one that changed it was closed.
+inline void look_for_unsaved(const std::uint64_t title_id) {
+    protocol::ControlBlock saved;
+    if (!saved_settings(title_id, saved)) {
+        return;
+    }
+    static char now[4096];
+    static char then[4096];
+    protocol::ControlBlock running = g_control;
+    running.mode = saved.mode = protocol::GenerationMode::x2_base60;
+    const std::size_t size = lsfg::profile::write_settings(running, now, sizeof(now));
+    g_unsaved = size != lsfg::profile::write_settings(saved, then, sizeof(then)) || size >= sizeof(now)
+        || std::memcmp(now, then, size) != 0;
+}
+
+// The open game's settings as its profile has them, from now on.
+inline bool back_to_saved(const std::uint64_t title_id) {
+    protocol::ControlBlock saved;
+    if (!saved_settings(title_id, saved)) {
+        return false;
+    }
+    // Not the profile's: what each run has of its own.
+    saved.abi_version = g_control.abi_version;
+    saved.struct_size = g_control.struct_size;
+    saved.reset_history_counter = g_control.reset_history_counter;
+    saved.mode = protocol::GenerationMode::x2_base60;
+    g_control = saved;
+    push_control();
+    g_unsaved = false;
+    return true;
+}
+
+// The game's file of its last start (lsfg/common/start_guard.hpp): why the
+// plugin stays out of it, if it does.
+inline void start_path(const std::uint64_t title_id, char (&path)[160]) {
+    std::snprintf(path, sizeof(path), "%s/%016lX/%s", profiles_root, title_id, lsfg::start_guard::file_name.data());
+}
+inline lsfg::start_guard::Kept kept_out(const std::uint64_t title_id) {
+    char path[160];
+    start_path(title_id, path);
+    FILE* const file = std::fopen(path, "rb");
+    if (file == nullptr) {
+        return lsfg::start_guard::Kept::no;
+    }
+    char text[256];
+    const std::size_t size = std::fread(text, 1, sizeof(text), file);
+    std::fclose(file);
+    return lsfg::start_guard::parse({text, size}).kept;
+}
+// From its next start the plugin is in the game again.
+inline bool let_in(const std::uint64_t title_id) {
+    char path[160];
+    start_path(title_id, path);
+    return std::remove(path) == 0;
 }
 
 // Generation on or off in the open game, now and from its next start.
@@ -1150,6 +1225,7 @@ public:
         load_control();
         // One mode: x2, every real frame and one generated after it.
         g_control.mode = protocol::GenerationMode::x2_base60;
+        look_for_unsaved(title_id);
     }
 
     tsl::elm::Element* createUI() override {

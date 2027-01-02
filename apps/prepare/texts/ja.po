@@ -61,6 +61,8 @@ msgstr "ゲームが落ちる、起動しない"
 
 #: apps/prepare/source/app/help.cpp
 msgid ""
+"With Safe start, a game that closes as it opens with leaven_nx opens without it the next time, so you can play and change its settings. It is tried again once you do.\n"
+"\n"
 "1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
 "\n"
 "2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
@@ -69,6 +71,8 @@ msgid ""
 "\n"
 "4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
 msgstr ""
+"セーフスタートでは、leaven_nx を使って起動時に終了したゲームは、次は使わずに起動します。遊んだり設定を変えたりできます。設定を変えると、もう一度試します。\n"
+"\n"
 "1. 起動時に落ちるなら、「メモリ」ページの「このゲーム用に確保」を下げます。\n"
 "\n"
 "2. プレイ中に落ちるなら、「生成用メモリ」を「自動」にし、高さを下げます。\n"
@@ -216,8 +220,8 @@ msgid "A little more delay"
 msgstr "遅延が少し増加"
 
 #: apps/prepare/source/app/options.cpp
-msgid "On from the game's next start, which takes 5 to 8 seconds longer."
-msgstr "次のゲーム起動から有効です。起動に 5～8 秒長くかかります。"
+msgid "On from the game's next start."
+msgstr "次のゲーム起動から有効です。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Off: only the upscaler and the antialiasing run."
@@ -692,10 +696,255 @@ msgstr "Mako 直接出力（BGRA）"
 msgid "The same for games whose screen is in BGRA order."
 msgstr "画面が BGRA 順のゲーム用の、同じ設定です。"
 
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV and handheld"
+msgstr "TV と携帯モードで確認済み"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV"
+msgstr "TV モードで確認済み"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried handheld"
+msgstr "携帯モードで確認済み"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "It does not say where it was tried"
+msgstr "どこで試したかは書かれていません"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Change something in this game first: it has no settings of its own"
+msgstr "先にこのゲームの設定を変えてください：独自の設定がありません"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "By %s"
+msgstr "作者：%s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This game is not on this console"
+msgstr "このゲームはこの本体にありません"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community"
+msgstr "コミュニティ"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players. To share yours, choose the game in Games"
+msgstr "ほかのプレイヤーの設定です。自分のを共有するには「ゲーム」で選びます"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players for this game"
+msgstr "このゲームのためにほかのプレイヤーが作った設定"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your games  %u"
+msgstr "自分のゲーム  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "すべて  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Share your settings"
+msgstr "自分の設定を共有"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Back to what you had"
+msgstr "前の設定に戻す"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "For everyone, with your phone"
+msgstr "スマートフォンで、みんなに"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile, kept since then"
+msgstr "あなたの設定を残してあります"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Looking for profiles..."
+msgstr "設定を探しています..."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nobody has shared one for this game yet. Yours can be the first."
+msgstr "このゲームの設定はまだ共有されていません。最初の一人になれます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are no shared profiles yet."
+msgstr "共有された設定はまだありません。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are none for your games yet. The other list has all of them."
+msgstr "自分のゲームの設定はまだありません。もう一方の一覧にすべてあります。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile"
+msgstr "この設定を使う"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"If this game goes well with your settings, others can have them too.\n"
+"\n"
+"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
+"\n"
+"It has the game, its settings and leaven_nx's version. Nothing else."
+msgstr ""
+"このゲームがあなたの設定でうまく動くなら、ほかの人にも使ってもらえます。\n"
+"\n"
+"アプリがコードを表示します。スマートフォンで読み取ると、入力済みの GitHub のフォームが開きます。動き具合を書いて、自分のアカウントで送信してください。承認されるとここに表示されます。\n"
+"\n"
+"含まれるのはゲーム、その設定、leaven_nx のバージョンだけです。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The profile you had before you used one of the community's. The one you have now is lost."
+msgstr "コミュニティの設定を使う前の、あなたの設定です。今の設定は失われます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Show the code"
+msgstr "コードを表示"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Bring it back"
+msgstr "元に戻す"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "決定"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "もう一度探す"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "もどる"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile?"
+msgstr "この設定を使いますか？"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s starts with these settings from its next start. What you have now is kept, and you can go back to it from this page."
+msgstr "%s は次の起動からこの設定になります。今の設定は残され、このページから戻せます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use it"
+msgstr "使う"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The community's profile is in place"
+msgstr "コミュニティの設定を入れました"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "This could not be saved to the card"
 msgstr "SD カードに保存できませんでした"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile is back"
+msgstr "あなたの設定に戻しました"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "These settings do not fit in a code."
+msgstr "この設定はコードに収まりません。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Point your phone's camera at the code and open its link."
+msgstr "スマートフォンのカメラをコードに向け、リンクを開きます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Sign in to GitHub. An account is free."
+msgstr "GitHub にサインインします。アカウントは無料です。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Write a name for the profile and how the game goes with it, and send it."
+msgstr "設定の名前と、ゲームの動き具合を書いて送信します。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Once it is accepted, everyone sees it here."
+msgstr "承認されると、ここで全員に表示されます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This is all it carries:"
+msgstr "含まれるのはこれだけです："
+
+#: apps/prepare/source/app/pages.cpp
+msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
+msgstr "ほかにゲームの名前と番号、leaven_nx のバージョン。GitHub にはあなたのユーザー名が表示されます。"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Your culture"
+msgstr "あなたの培養"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Every frame leaven_nx makes grows here. Each game is a colony"
+msgstr "leaven_nx が作ったフレームがここで育ちます。ゲームごとに一つのコロニー"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nothing yet"
+msgstr "まだ何もありません"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"Play a game with Frame Generation on for a few minutes and come back.\n"
+"\n"
+"It counts from this version of leaven_nx on."
+msgstr ""
+"フレーム生成をオンにして数分遊んでから、また来てください。\n"
+"\n"
+"このバージョンの leaven_nx から数えます。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "frames grown in this game"
+msgstr "このゲームで育ったフレーム"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s in all your games"
+msgstr "全ゲームで %s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Its settings"
+msgstr "ゲームの設定"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It closed as it opened with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "leaven_nx を使うと起動時に終了したため、今は使わずに起動します。このゲームの設定を変えると、もう一度試します。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It showed no picture twice in a row with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "leaven_nx を使うと 2 回続けて画面が出なかったため、今は使わずに起動します。このゲームの設定を変えると、もう一度試します。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Cancel"
@@ -734,6 +983,10 @@ msgstr "SaltyNX が動いていません：本体を再起動してください"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log slows every game's start: turn it off in Help"
 msgstr "SaltyNX のログでゲームの起動が遅れます：「ヘルプ」でオフに"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx stays out of a game that closed: see Games"
+msgstr "終了したゲームには leaven_nx が入りません：「ゲーム」を参照"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Smoother and sharper games on your Switch"
@@ -778,6 +1031,18 @@ msgid "Games"
 msgstr "ゲーム"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Profiles made by other players, and yours for them"
+msgstr "ほかのプレイヤーの設定と、あなたの設定の共有"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It grows with the frames you generate"
+msgstr "生成したフレームとともに育ちます"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s frames grown"
+msgstr "%s フレーム育ちました"
+
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "Prepare LSFG shaders"
 msgstr "LSFG シェーダーを準備"
@@ -790,6 +1055,10 @@ msgstr "更新"
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s"
 msgstr "バージョン %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s is out"
+msgstr "バージョン %s が出ました"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -868,12 +1137,12 @@ msgid "Choose one to turn Frame Generation on and adjust it"
 msgstr "ゲームを選んで、フレーム生成をオンにし、調整します"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "All  %u"
-msgstr "すべて  %u"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "On  %u"
 msgstr "オン  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stays out"
+msgstr "対象外"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Open now"
@@ -893,25 +1162,8 @@ msgid "This game's profile cannot be read"
 msgstr "このゲームの設定ファイルを読めません"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Choose"
-msgstr "決定"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Back"
-msgstr "もどる"
+msgid "Frames grown"
+msgstr "育ったフレーム"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Reading names and icons..."
@@ -954,12 +1206,20 @@ msgid "Default: %s"
 msgstr "初期値：%s"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "It stays out of this game. Change something here, or press + to try again as it is."
+msgstr "このゲームには入りません。設定を変えるか、+ でそのままもう一度試します。"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
 msgstr "このゲームは起動中です。変更は次に開いたときから有効です。オーバーレイならすぐに変わります。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "変更は自動で保存され、ゲームの起動時から有効になります"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx is in this game again from its next start"
+msgstr "次の起動から leaven_nx がこのゲームに入ります"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
@@ -991,6 +1251,11 @@ msgstr "削除"
 #: apps/prepare/source/app/ui.cpp
 msgid "The profile could not be deleted"
 msgstr "設定を削除できませんでした"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community profiles"
+msgstr "コミュニティの設定"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
@@ -1033,6 +1298,10 @@ msgstr "拡大 2x"
 #: apps/prepare/source/app/ui.cpp
 msgid "Zoom 4x"
 msgstr "拡大 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
+msgstr "ほかのプレイヤーがこのゲームで使っている設定を、ボタン一つで入れられます。自分の設定も共有できます。今の設定は残され、いつでも戻せます。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1198,10 +1467,6 @@ msgid "Prepare"
 msgstr "準備する"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Look again"
-msgstr "もう一度探す"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
 msgstr "github.com/lemasterxar5/leaven_nx から、本体のインターネット接続で"
 
@@ -1290,6 +1555,14 @@ msgid "Off: keep the one you have"
 msgstr "オフ：今のものを残す"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Look when the app opens"
+msgstr "アプリを開いたときに確認"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It only tells you: nothing is installed"
+msgstr "知らせるだけで、何もインストールしません"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Open the new version"
 msgstr "新しいバージョンを開く"
 
@@ -1372,6 +1645,22 @@ msgid "The same steps are in the package's README.txt"
 msgstr "同じ手順がパッケージの README.txt にもあります"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Safe start is on"
+msgstr "セーフスタートはオン"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Safe start is off: a game that closes keeps closing"
+msgstr "セーフスタートはオフ：終了するゲームは終了し続けます"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it off"
+msgstr "オフにする"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it on"
+msgstr "オンにする"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log is on: games take longer to start"
 msgstr "SaltyNX のログはオン：ゲームの起動に時間がかかります"
 
@@ -1399,6 +1688,46 @@ msgstr "ログをオフにする"
 msgid "Turn the log on"
 msgstr "ログをオンにする"
 
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "GitHub の応答を読めませんでした。"
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "確認するメモリが足りません。"
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "メモリが足りませんでした。R を押しながら何かゲームを開いて homebrew メニューに入り、もう一度試してください。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "ネットワークを使うメモリが足りません。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub が応答しません。本体はインターネットにつながっていますか？"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub から待つように言われました：この回線からの確認が多すぎます。1 時間後に試してください。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub がエラーを返しました（%s）。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "安全な接続を確認できませんでした。本体の日付と時刻を確認してください。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "The connection failed: %s."
+msgstr "接続に失敗しました：%s。"
+
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "シェーダーを準備すると、ここに生成フレームが出ます"
@@ -1415,11 +1744,6 @@ msgstr "ここには表示できません：%s"
 #: apps/prepare/source/console/preview.cpp
 msgid "There is not enough memory for the example"
 msgstr "例を表示するメモリが足りません"
-
-#: apps/prepare/source/console/shaders_job.cpp
-#: apps/prepare/source/console/updater.cpp
-msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
-msgstr "メモリが足りませんでした。R を押しながら何かゲームを開いて homebrew メニューに入り、もう一度試してください。"
 
 #: apps/prepare/source/console/shaders_job.cpp
 msgid "The card could not be written. Look at the space left on it."
@@ -1454,40 +1778,8 @@ msgid "The shader compiler stopped: %s"
 msgstr "シェーダーのコンパイルが止まりました：%s"
 
 #: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to use the network."
-msgstr "ネットワークを使うメモリが足りません。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub が応答しません。本体はインターネットにつながっていますか？"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub から待つように言われました：この回線からの確認が多すぎます。1 時間後に試してください。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub がエラーを返しました（%s）。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "安全な接続を確認できませんでした。本体の日付と時刻を確認してください。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The connection failed: %s."
-msgstr "接続に失敗しました：%s。"
-
-#: apps/prepare/source/console/updater.cpp
 msgid "There is no published version to install."
 msgstr "インストールできる公開中のバージョンがありません。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub's answer could not be read."
-msgstr "GitHub の応答を読めませんでした。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to look."
-msgstr "確認するメモリが足りません。"
 
 #: apps/prepare/source/console/updater.cpp
 msgid "The download is not the published file. Nothing was changed: try again."

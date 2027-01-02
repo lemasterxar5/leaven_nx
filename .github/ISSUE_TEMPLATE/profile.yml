@@ -1,0 +1,65 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Share a game's profile
+description: Opened by the app's "Share your settings", already filled in.
+title: "Profile: "
+labels: ["profile"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open this from the app on your console: the game's page, **Community profiles**, **Share your settings**. Your
+        phone reads its code and the game, its settings and the version are already here. You only write the rest.
+
+        Once it is accepted, everyone can use it from the app. Your GitHub user name is shown with it.
+  - type: input
+    id: name
+    attributes:
+      label: Name of the profile
+      description: What it is good for, in a few words.
+      placeholder: Stable on the TV with SMAA
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: How does the game go with it?
+      description: How many frames it holds, where it drops, your clocks if you changed them. Up to 400 letters, without links.
+    validations:
+      required: false
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: Where did you try it?
+      options:
+        - label: On the TV
+        - label: Handheld
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: From the app.
+    validations:
+      required: true
+  - type: input
+    id: title_id
+    attributes:
+      label: Title ID
+      description: From the app.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: From the app. Leave it as it is.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: leaven_nx version
+      description: From the app.
+    validations:
+      required: true

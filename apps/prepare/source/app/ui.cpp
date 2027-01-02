@@ -3,7 +3,9 @@
 
 #include "ui.hpp"
 
+#include "culture.hpp"
 #include "help.hpp"
+#include "palette.hpp"
 
 #include <lsfg/common/language.hpp>
 
@@ -19,41 +21,14 @@ using language::format;
 using language::said;
 using language::tr;
 
-// Under the microscope: blue is the game's, coral what leaven_nx adds to it.
-constexpr Colour night{0x0A, 0x13, 0x18};
-constexpr Colour deep{0x04, 0x08, 0x0A};
-constexpr Colour panel{0x0E, 0x1B, 0x22};
-constexpr Colour raised{0x1A, 0x2E, 0x39};
-constexpr Colour line{0x2C, 0x43, 0x50};
-constexpr Colour ink{0xEA, 0xF6, 0xFD};
-constexpr Colour soft{0xAE, 0xC5, 0xD1};
-constexpr Colour faint{0x7A, 0x93, 0xA0};
-constexpr Colour real{0xB3, 0xDB, 0xF5};
-constexpr Colour made{0xFF, 0x8A, 0x70};
-constexpr Colour on_bright{0x07, 0x14, 0x1C};
-constexpr Colour warn{0xEC, 0xC4, 0x6E};
-constexpr Colour good{0x8F, 0xE0, 0xB0};
-constexpr Colour bad{0xFF, 0x7F, 0xA5};
+// Why the plugin stays out of a game (Kept).
+[[nodiscard]] const char* why_out(const Kept kept) {
+    return kept == Kept::crashed
+        ? tr("It closed as it opened with leaven_nx, so now it opens without it. It is tried again when you change something in it.")
+        : tr("It showed no picture twice in a row with leaven_nx, so now it opens without it. It is tried again when you change something in it.");
+}
 
-constexpr float edge = 48.0F;
-constexpr float foot = 664.0F;
 constexpr std::size_t whole_game = 15;  // grown_'s place for Frame Generation itself
-
-[[nodiscard]] constexpr float mix(const float from, const float to, const float part) noexcept {
-    return from + (to - from) * part;
-}
-
-[[nodiscard]] constexpr Colour mix(const Colour from, const Colour to, const float part) noexcept {
-    const auto one = [part](const std::uint8_t a, const std::uint8_t b) {
-        return static_cast<std::uint8_t>(mix(static_cast<float>(a), static_cast<float>(b), part));
-    };
-    return {one(from.r, to.r), one(from.g, to.g), one(from.b, to.b), one(from.a, to.a)};
-}
-
-// How much of the way to go in this frame.
-[[nodiscard]] float ease(const float seconds, const float speed) noexcept {
-    return 1.0F - std::exp(-seconds * speed);
-}
 
 } // namespace
 
@@ -95,6 +70,9 @@ void App::open(const Page page) {
     if (page == Page::languages) {
         const std::size_t chosen = language::find(host_.language());
         language_cursor_ = chosen == language::all.size() ? 0 : static_cast<int>(chosen) + 1;
+    }
+    if (page == Page::culture) {
+        culture_cursor_ = 0;
     }
     if (page == Page::update) {
         notes_scroll_ = 0.0F;
@@ -329,7 +307,8 @@ void App::scroll_bar(const Rect area, const float content, const float at) {
     canvas_->fill({area.x + area.w - 4.0F, area.y + (area.h - length) * at / (content - area.h), 4.0F, length}, 2.0F, line.alpha(0.7F));
 }
 
-// 0 games, 1 shaders, 2 update, 3 power, 4 languages, 5 help.
+// 0 games, 1 shaders, 2 update, 3 power, 4 languages, 5 help, 6 community,
+// 7 culture.
 void App::icon(const int which, const float x, const float y, const float s, const Colour colour) {
     const float m = s * 0.5F;
     switch (which) {
@@ -365,6 +344,31 @@ void App::icon(const int which, const float x, const float y, const float s, con
         canvas_->stroke({cx - r, cy - r, 2.0F * r, 2.0F * r}, r, s * 0.075F, colour);
         canvas_->fill({cx - r, cy - s * 0.035F, 2.0F * r, s * 0.07F}, 0, colour);
         canvas_->stroke({cx - r * 0.5F, cy - r, r, 2.0F * r}, r * 0.5F, s * 0.07F, colour);
+        break;
+    }
+    case 6: {
+        // One that reaches two others.
+        const auto dot = [&](const float dx, const float dy, const float r) {
+            canvas_->fill({x + s * dx - s * r, y + s * dy - s * r, 2.0F * s * r, 2.0F * s * r}, s * r, colour);
+        };
+        const auto arm = [&](const float to) {
+            const float half = s * 0.04F;
+            canvas_->triangle(x + s * 0.24F, y + m - half, x + s * 0.76F, y + s * to - half, x + s * 0.76F, y + s * to + half, colour);
+            canvas_->triangle(x + s * 0.24F, y + m - half, x + s * 0.24F, y + m + half, x + s * 0.76F, y + s * to + half, colour);
+        };
+        arm(0.22F);
+        arm(0.78F);
+        dot(0.22F, 0.5F, 0.15F);
+        dot(0.78F, 0.20F, 0.15F);
+        dot(0.78F, 0.80F, 0.15F);
+        break;
+    }
+    case 7: {
+        // A dish with what grows in it.
+        canvas_->stroke({x + s * 0.06F, y + s * 0.06F, s * 0.88F, s * 0.88F}, m, s * 0.075F, colour);
+        for (const auto& [dx, dy, r] : {std::array<float, 3>{0.42F, 0.44F, 0.15F}, {0.64F, 0.36F, 0.085F}, {0.60F, 0.64F, 0.11F}}) {
+            canvas_->fill({x + s * (dx - r), y + s * (dy - r), 2.0F * s * r, 2.0F * s * r}, s * r, colour);
+        }
         break;
     }
     default:
@@ -453,6 +457,9 @@ void App::frame(const Input& input, Canvas& canvas) {
     case Page::update: update(); break;
     case Page::languages: languages(); break;
     case Page::help: help(); break;
+    case Page::community: community(); break;
+    case Page::share: share_page(); break;
+    case Page::culture: culture(); break;
     }
     grown_fresh_ = false;
     // The button that brought a question does not answer it.
@@ -545,6 +552,11 @@ void App::home() {
         next = tr("SaltyNX is not running: restart the console");
     } else if (health.log) {
         next = tr("SaltyNX's log slows every game's start: turn it off in Help");
+    } else {
+        const auto& all = host_.games();
+        if (std::any_of(all.begin(), all.end(), [](const Game& g) { return g.kept != Kept::no; })) {
+            next = tr("leaven_nx stays out of a game that closed: see Games");
+        }
     }
     if (next.empty()) {
         canvas_->text_in(edge, 78.0F, 17.0F, 560.0F, tr("Smoother and sharper games on your Switch"), soft);
@@ -564,18 +576,31 @@ void App::home() {
         : health.dll           ? tr("Your Lossless.dll is here: ready to prepare")
                                : tr("Your own Lossless.dll is needed");
     const bool working = health.plugin && health.plugin_on;
+    const std::string newer = host_.new_version();
+    std::uint64_t grown = 0;
+    for (const Game& game : games) {
+        grown += game.grown;
+    }
     struct Entry {
+        Page page;
+        int icon;
         const char* title;
         std::string text;
         bool awake;
+        bool bright{};  // its text in coral
     };
-    const std::array<Entry, 6> entries{{
-        {tr("Games"), about_games, true},
-        {tr("Prepare LSFG shaders"), about_shaders, ready},
-        {tr("Update"), format(tr("Version %s"), host_.version()), true},
-        {tr("Plugin"), !health.plugin ? tr("Not on the card") : health.plugin_on ? tr("On, as you chose in each game") : tr("Off in every game"), working},
-        {tr("Language"), language::all[language::current()].name, true},
-        {tr("Help"), tr("What to do when something goes wrong"), true},
+    const std::array<Entry, 8> entries{{
+        {Page::games, 0, tr("Games"), about_games, true},
+        {Page::community, 6, tr("Community"), tr("Profiles made by other players, and yours for them"), true},
+        {Page::culture, 7, tr("Your culture"),
+            grown == 0 ? tr("It grows with the frames you generate") : format(tr("%s frames grown"), grouped(grown).c_str()), grown != 0},
+        {Page::shaders, 1, tr("Prepare LSFG shaders"), about_shaders, ready},
+        {Page::update, 2, tr("Update"), newer.empty() ? format(tr("Version %s"), host_.version()) : format(tr("Version %s is out"), newer.c_str()),
+            true, !newer.empty()},
+        {Page::home, 3, tr("Plugin"), !health.plugin ? tr("Not on the card") : health.plugin_on ? tr("On, as you chose in each game") : tr("Off in every game"),
+            working, working},
+        {Page::languages, 4, tr("Language"), language::all[language::current()].name, true},
+        {Page::help, 5, tr("Help"), tr("What to do when something goes wrong"), true},
     }};
     constexpr int count = static_cast<int>(entries.size());
     move(home_cursor_, count, in_.up, in_.down);
@@ -583,11 +608,11 @@ void App::home() {
 
     // The colony: every entry is a cell, and the chosen one grows and buds.
     std::array<Cell, entries.size()> colony{};
-    constexpr float apart = 7.0F;
-    float y = 114.0F;
+    constexpr float apart = 5.0F;
+    float y = 112.0F;
     for (int index = 0; index < count; ++index) {
         const double n = index;
-        const float size = mix(28.0F, 52.0F, share(index));
+        const float size = mix(21.5F, 42.0F, share(index));
         const auto x = static_cast<float>(112.0 + std::sin(n * 1.7 + 0.5) * 20.0 + std::sin(time_ * 0.7 + n) * 1.6);
         y += size + apart;
         colony[static_cast<std::size_t>(index)] = {x, y, size, entries[static_cast<std::size_t>(index)].awake ? Cell::Tone::real : Cell::Tone::asleep};
@@ -607,19 +632,23 @@ void App::home() {
         canvas_->cell(self, {index > 0 ? colony[at - 1U] : Cell{}, index + 1 < count ? colony[at + 1U] : Cell{}, index == home_cursor_ ? young : Cell{}},
             0.085F, mix(0.88F, 1.0F, n));
         const float mark = self.r * 0.84F;
-        icon(index, self.x - mark * 0.5F, self.y - mark * 0.5F, mark, (entry.awake ? real : faint).alpha(mix(0.62F, 1.0F, n)));
+        icon(entry.icon, self.x - mark * 0.5F, self.y - mark * 0.5F, mark, (entry.awake ? real : faint).alpha(mix(0.62F, 1.0F, n)));
         // In a few steps, for the letters' sake: each size is kept.
         const float step = std::round(n * 6.0F) / 6.0F;
-        const float size = mix(21.0F, fit(entry.title, 38.0F, 21.0F, room), step);
+        const float size = mix(20.0F, fit(entry.title, 34.0F, 20.0F, room), step);
         const std::vector<std::string> lines = canvas_->wrap(16.5F, entry.text, room);
         const float high = canvas_->line_height(size) + 22.0F * static_cast<float>(lines.size()) * n;
         const float x = mix(180.0F, 194.0F, n);
         const float top = self.y - high * 0.5F;
-        canvas_->text(x, top, size, entry.title, mix(soft, ink, n), Align::left, n > 0.5F);
+        const float after_it = x + canvas_->text(x, top, size, entry.title, mix(soft, ink, n), Align::left, n > 0.5F);
+        // Something new is seen before it is chosen.
+        if (entry.page == Page::update && entry.bright) {
+            canvas_->fill({after_it + 11.0F, top + size * 0.52F, 9.0F, 9.0F}, 4.5F, made);
+        }
         if (n > 0.4F) {
             float under = top + canvas_->line_height(size);
             for (const std::string& words : lines) {
-                canvas_->text(x + 1.0F, under, 16.5F, words, (index == 3 && working ? made : soft).alpha((n - 0.4F) / 0.6F));
+                canvas_->text(x + 1.0F, under, 16.5F, words, (entry.bright ? made : soft).alpha((n - 0.4F) / 0.6F));
                 under += 22.0F;
             }
         }
@@ -650,16 +679,17 @@ void App::home() {
     } else if (shown.ready) {
         caption = tr("A game at 30 fps");
     }
-    hints({{"A", home_cursor_ == 3 ? tr("On or off") : tr("Open")}, {"+", tr("Exit")}}, caption);
+    const bool on_plugin = entries[static_cast<std::size_t>(home_cursor_)].page == Page::home;
+    hints({{"A", on_plugin ? tr("On or off") : tr("Open")}, {"+", tr("Exit")}}, caption);
 
     if (in_.plus) {
         exit_ = true;
     }
-    switch (chosen) {
-    case 0: go(Page::games); break;
-    case 1: open(Page::shaders); break;
-    case 2: open(Page::update); break;
-    case 3:
+    if (chosen < 0) {
+        return;
+    }
+    switch (const Page page = entries[static_cast<std::size_t>(chosen)].page) {
+    case Page::home:
         if (health.plugin) {
             const bool turn_on = !health.plugin_on;
             if (host_.turn_plugin(turn_on)) {
@@ -671,15 +701,16 @@ void App::home() {
             open(Page::update);
         }
         break;
-    case 4: open(Page::languages); break;
-    case 5:
+    case Page::help:
         open(Page::help);
         if (health.log) {
             const auto all = topics();
-            help_cursor_ = static_cast<int>(std::find_if(all.begin(), all.end(), [](const Topic& t) { return t.log; }) - all.begin());
+            help_cursor_ = static_cast<int>(
+                std::find_if(all.begin(), all.end(), [](const Topic& t) { return t.turns == Topic::Turns::log; }) - all.begin());
         }
         break;
-    default: break;
+    case Page::community: open_community(0); break;
+    default: open(page); break;
     }
 }
 
@@ -794,8 +825,8 @@ void App::games() {
         } else {
             icon(0, self.x - r * 0.42F, self.y - r * 0.42F, r * 0.84F, soft.alpha(bright));
         }
-        if (game.open && whole > 0.9F) {
-            const char* const text = tr("Open now");
+        if ((game.open || game.kept != Kept::no) && whole > 0.9F) {
+            const char* const text = game.kept != Kept::no ? tr("Stays out") : tr("Open now");
             const float wide = canvas_->font().width(14.0F, text) + 22.0F;
             canvas_->fill({self.x - wide * 0.5F, self.y + r - 21.0F, wide, 25.0F}, 12.5F, warn);
             canvas_->text(self.x, self.y + r - 18.5F, 14.0F, text, on_bright, Align::centre);
@@ -865,6 +896,12 @@ void App::games() {
                 setting(tr(groups[0].options[index].name), groups[0].options[index]);
             }
             setting(tr(groups[1].name), groups[1].options[0]);
+        }
+        if (game.grown != 0) {
+            fact(tr("Frames grown"), grouped(game.grown), made);
+        }
+        if (game.kept != Kept::no) {
+            canvas_->paragraph(side.x, y + 8.0F, 16.5F, side.w, why_out(game.kept), warn);
         }
     }
     hints({{"A", tr("Choose")}, {"B", tr("Back")}}, host_.games_loading() ? tr("Reading names and icons...") : "");
@@ -1060,10 +1097,19 @@ void App::game() {
     canvas_->text_in(144.0F, 18.0F, 27.0F, 800.0F, name, ink, true);
     frames({974.0F, 20.0F, 258.0F, 30.0F}, bud);
     const bool open = game != nullptr && game->open;
+    const bool out = game != nullptr && game->kept != Kept::no;
     canvas_->text_in(144.0F, 56.0F, 17.0F, 1080.0F,
-        open ? tr("This game is open: changes start the next time you open it. The overlay changes them right now.")
+        out ? tr("It stays out of this game. Change something here, or press + to try again as it is.")
+            : open ? tr("This game is open: changes start the next time you open it. The overlay changes them right now.")
              : tr("Changes are saved by themselves and start with the game"),
-        open ? warn : soft);
+        open || out ? warn : soft);
+    if (out && in_.plus) {
+        if (host_.try_again(game_id_)) {
+            say(tr("leaven_nx is in this game again from its next start"));
+        } else {
+            say(tr("This could not be saved to the card"), false);
+        }
+    }
 
     if (!readable_) {
         host_.preview({});
@@ -1129,7 +1175,9 @@ void App::game() {
     const Group& shown = all[static_cast<std::size_t>(group_)];
     int& cursor = group_cursor_[static_cast<std::size_t>(group_)];
     const int option_count = static_cast<int>(shown.options.size());
-    const int rows = option_count + (group_ == 0 ? 1 : 0);
+    // After the first page's options: the community's profiles, and the defaults.
+    const int rows = option_count + (group_ == 0 ? 2 : 0);
+    const auto of_community = [option_count](const int index) { return index == option_count; };
     const int before = cursor;
     move(cursor, rows, in_.up, in_.down);
     follow(cursor);
@@ -1155,7 +1203,7 @@ void App::game() {
         } else {
             const float n = share(index);
             row_cell(box.x + 24.0F, box.y + 31.0F, 17.0F, n, Cell::Tone::asleep, 0.0F);
-            canvas_->text(box.x + 58.0F, box.y + 16.5F, 20.0F, tr("Back to defaults"), mix(soft, ink, n));
+            canvas_->text(box.x + 58.0F, box.y + 16.5F, 20.0F, of_community(index) ? tr("Community profiles") : tr("Back to defaults"), mix(soft, ink, n));
         }
         y += row_height + 8.0F;
     }
@@ -1202,6 +1250,12 @@ void App::game() {
     const Rect below{pane.x, words.y + 31.0F, pane.w, foot - words.y - 31.0F};
     if (option != nullptr) {
         option_text(below, *option);
+    } else if (of_community(cursor)) {
+        canvas_->text(below.x, below.y, 22.0F, tr("Community profiles"), ink, Align::left, true);
+        canvas_->paragraph(below.x, below.y + 34.0F, 17.5F, below.w,
+            tr("What other players use in this game, ready to put in with one button, and the way to share yours with them. What you "
+               "have now is kept, and you can go back to it."),
+            soft);
     } else {
         canvas_->text(below.x, below.y, 22.0F, tr("Back to defaults"), ink, Align::left, true);
         canvas_->paragraph(below.x, below.y + 34.0F, 17.5F, below.w,
@@ -1254,6 +1308,9 @@ void App::game() {
             option->set(values_, to);
             changed();
         }
+    } else if (press && of_community(cursor)) {
+        open_community(game_id_);
+        return;
     } else if (press) {
         ask(tr("Back to defaults?"), format(tr("This deletes what you chose for %s. The game starts with everything off."), name.c_str()), tr("Back to defaults"), [this] {
             unsaved_ = false;
@@ -1484,23 +1541,34 @@ void App::update() {
     }
 
     const bool can = work.state == State::available || work.state == State::current;
-    const Rect salty{x, left.y + left.h - 134.0F, wide, 64.0F};
     const Rect button{x, left.y + left.h - 56.0F, wide - 40.0F, 54.0F};
-    move(update_cursor_, can ? 2 : 1, in_.up && can, in_.down && can);
-    const int cursor = can ? update_cursor_ : 0;
+    // From the button up: SaltyNX's when there is something to install, and
+    // whether this is looked at by itself.
+    const int looks = can ? 2 : 1;
+    move(update_cursor_, busy ? 1 : looks + 1, in_.down && !busy, in_.up && !busy);
+    const int cursor = update_cursor_;
     follow(cursor);
     bool act = in_.a && cursor == 0;
-    if (can) {
-        const float n = share(1);
+    const auto toggle = [&](const int place, const char* const name, const char* const below, const bool on) {
+        const Rect row{x, button.y - 12.0F - 62.0F * static_cast<float>(place), wide, 60.0F};
+        const float n = share(place);
         if (n > 0.02F) {
-            canvas_->fill_across(salty, real.alpha(0.15F * n), real.alpha(0.0F));
+            canvas_->fill_across(row, real.alpha(0.15F * n), real.alpha(0.0F));
         }
-        row_cell(salty.x + 24.0F, salty.y + 32.0F, 17.0F, n, saltynx_too_ ? Cell::Tone::real : Cell::Tone::asleep, grow(0, saltynx_too_));
-        canvas_->text(salty.x + 56.0F, salty.y + 7.0F, 19.0F, tr("SaltyNX too"), mix(soft, ink, n));
-        canvas_->text_in(salty.x + 56.0F, salty.y + 34.0F, 15.5F, wide - 170.0F, tr("Off: keep the one you have"), faint);
-        on_off(salty.x + salty.w - 40.0F, salty.y + 32.0F, saltynx_too_, n);
-        if ((cursor == 1 && in_.a) || pressed(salty)) {
-            saltynx_too_ = !saltynx_too_;
+        row_cell(row.x + 24.0F, row.y + 30.0F, 17.0F, n, on ? Cell::Tone::real : Cell::Tone::asleep, grow(static_cast<std::size_t>(place), on));
+        canvas_->text_in(row.x + 56.0F, row.y + 6.0F, 19.0F, wide - 150.0F, name, mix(soft, ink, n));
+        canvas_->text_in(row.x + 56.0F, row.y + 32.0F, 15.5F, wide - 150.0F, below, faint);
+        on_off(row.x + row.w - 40.0F, row.y + 30.0F, on, n);
+        return (cursor == place && in_.a) || pressed(row);
+    };
+    if (can && toggle(1, tr("SaltyNX too"), tr("Off: keep the one you have"), saltynx_too_)) {
+        saltynx_too_ = !saltynx_too_;
+    }
+    if (!busy) {
+        const bool looked = host_.health().update_check;
+        if (toggle(looks, tr("Look when the app opens"), tr("It only tells you: nothing is installed"), looked)
+            && !host_.turn_update_check(!looked)) {
+            say(tr("This could not be saved to the card"), false);
         }
     }
     const char* const label = work.state == State::done ? tr("Open the new version")
@@ -1560,7 +1628,7 @@ void App::update() {
         }
         return;
     }
-    hints({{"A", cursor == 1 ? tr("On or off") : tr("Choose")}, {"B", tr("Back")}}, content > area.h ? tr("Right stick: read on") : "");
+    hints({{"A", cursor != 0 ? tr("On or off") : tr("Choose")}, {"B", tr("Back")}}, content > area.h ? tr("Right stick: read on") : "");
     if (act) {
         if (work.state == State::done) {
             host_.restart();
@@ -1660,13 +1728,22 @@ void App::help() {
     canvas_->text_in(right, 116.0F, 26.0F, screen_width - edge - right, tr(topic.title), ink, true);
     const float end = canvas_->paragraph(right, 166.0F, 19.0F, screen_width - edge - right, tr(topic.text), soft, 1.45F);
     const std::string version = std::string("leaven_nx ") + host_.version();
-    if (topic.log) {
+    const Rect box{right, end + 14.0F, screen_width - edge - right, 44.0F};
+    const auto state = [&](const bool fine, const char* const text) {
+        check_mark(right, end + 26.0F, fine, !fine);
+        canvas_->text_in(right + 30.0F, end + 24.0F, 19.0F, box.w - 30.0F, text, fine ? ink : warn);
+        return pressed(box) || in_.a;
+    };
+    if (topic.turns == Topic::Turns::safe_start) {
+        const bool on = host_.health().safe_start;
+        if (state(on, on ? tr("Safe start is on") : tr("Safe start is off: a game that closes keeps closing"))
+            && !host_.turn_safe_start(!on)) {
+            say(tr("This could not be saved to the card"), false);
+        }
+        hints({{"A", on ? tr("Turn it off") : tr("Turn it on")}, {"B", tr("Back")}}, version);
+    } else if (topic.turns == Topic::Turns::log) {
         const bool on = host_.health().log;
-        const Rect box{right, end + 14.0F, screen_width - edge - right, 44.0F};
-        check_mark(right, end + 26.0F, !on, on);
-        canvas_->text_in(right + 30.0F, end + 24.0F, 19.0F, box.w - 30.0F,
-            on ? tr("SaltyNX's log is on: games take longer to start") : tr("SaltyNX's log is off"), on ? warn : ink);
-        if (pressed(box) || in_.a) {
+        if (state(!on, on ? tr("SaltyNX's log is on: games take longer to start") : tr("SaltyNX's log is off"))) {
             if (host_.turn_log(!on)) {
                 say(on ? tr("SaltyNX's log is off from each game's next start") : tr("SaltyNX's log is on from each game's next start"));
             } else {

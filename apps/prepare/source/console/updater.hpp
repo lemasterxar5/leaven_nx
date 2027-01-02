@@ -3,8 +3,9 @@
 
 #pragma once
 
-// Looks for a newer release on GitHub, downloads its package, checks it and
-// puts it on the card (app/install.hpp). Only when the player opens the page.
+// Looks for a newer release on GitHub, once when the app opens and when the
+// player asks, and downloads its package, checks it and puts it on the card
+// (app/install.hpp) only when they say so.
 
 #include "worker.hpp"
 
@@ -20,20 +21,20 @@ class Updater {
 public:
     Updater(std::string root, std::string version) : root_(std::move(root)), version_(std::move(version)) {}
 
-    void check();
+    // quiet: by itself. It keeps nothing awake, and a failure is not told.
+    void check(bool quiet = false);
     void install(bool saltynx_too);
     [[nodiscard]] bool busy() const noexcept {
-        return worker_.busy();
+        return worker_.busy() && !quiet_;
     }
     void stop() noexcept {
         stop_ = true;
         worker_.wait();
     }
     [[nodiscard]] app::UpdateWork work();
+    [[nodiscard]] std::string newer();  // the version found, empty for none
 
 private:
-    struct Transfer;
-    [[nodiscard]] std::string fetch(const std::string& url, std::string& out, std::size_t most, bool progress);
     void fail(std::string why);
     template <typename Change>
     void change(const Change& how) {
@@ -45,6 +46,7 @@ private:
     std::string version_;
     Worker worker_;
     std::atomic<bool> stop_{};
+    std::atomic<bool> quiet_{};
     std::mutex mutex_;
     app::UpdateWork work_;
 };

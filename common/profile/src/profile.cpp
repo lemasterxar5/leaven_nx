@@ -843,10 +843,13 @@ std::size_t merge_settings(const std::string_view existing, const std::uint64_t 
     if (size >= capacity) {
         return capacity;
     }
-    if (size != 0 && out[size - 1] != '\n') {
-        append("\n");
+    // One empty line before the settings, not one more each time.
+    while (size != 0 && (out[size - 1] == '\n' || out[size - 1] == '\r')) {
+        --size;
     }
-    append("\n");
+    if (size != 0) {
+        append("\n\n");
+    }
     if (size >= capacity) {
         return capacity;
     }

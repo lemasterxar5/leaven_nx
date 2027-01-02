@@ -61,6 +61,8 @@ msgstr "게임이 꺼지거나 시작되지 않음"
 
 #: apps/prepare/source/app/help.cpp
 msgid ""
+"With Safe start, a game that closes as it opens with leaven_nx opens without it the next time, so you can play and change its settings. It is tried again once you do.\n"
+"\n"
 "1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
 "\n"
 "2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
@@ -69,6 +71,8 @@ msgid ""
 "\n"
 "4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
 msgstr ""
+"안전 시작을 쓰면 leaven_nx와 함께 열릴 때 닫힌 게임이 다음에는 없이 열려, 플레이하고 설정을 바꿀 수 있습니다. 바꾸고 나면 다시 시도합니다.\n"
+"\n"
 "1. 시작할 때 꺼지면 메모리 페이지에서 이 게임용 예약을 낮추세요.\n"
 "\n"
 "2. 게임 중에 꺼지면 생성기 메모리를 자동으로 두고 높이를 낮추세요.\n"
@@ -216,8 +220,8 @@ msgid "A little more delay"
 msgstr "지연 약간 증가"
 
 #: apps/prepare/source/app/options.cpp
-msgid "On from the game's next start, which takes 5 to 8 seconds longer."
-msgstr "다음 게임 시작부터 켜지며, 시작이 5~8초 더 걸립니다."
+msgid "On from the game's next start."
+msgstr "다음 게임 시작부터 켜집니다."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Off: only the upscaler and the antialiasing run."
@@ -692,10 +696,255 @@ msgstr "Mako 직접, BGRA 게임"
 msgid "The same for games whose screen is in BGRA order."
 msgstr "화면이 BGRA 순서인 게임용의 같은 설정입니다."
 
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV and handheld"
+msgstr "TV와 휴대 모드에서 확인함"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV"
+msgstr "TV 모드에서 확인함"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried handheld"
+msgstr "휴대 모드에서 확인함"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "It does not say where it was tried"
+msgstr "어디서 확인했는지 적혀 있지 않음"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Change something in this game first: it has no settings of its own"
+msgstr "먼저 이 게임의 설정을 바꾸세요: 자체 설정이 없습니다"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "By %s"
+msgstr "만든 사람: %s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This game is not on this console"
+msgstr "이 게임은 이 콘솔에 없습니다"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community"
+msgstr "커뮤니티"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players. To share yours, choose the game in Games"
+msgstr "다른 플레이어가 만든 프로필입니다. 내 것을 공유하려면 게임에서 고르세요"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players for this game"
+msgstr "다른 플레이어가 이 게임용으로 만든 프로필"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your games  %u"
+msgstr "내 게임  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "전체  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Share your settings"
+msgstr "내 설정 공유"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Back to what you had"
+msgstr "이전 설정으로 돌아가기"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "For everyone, with your phone"
+msgstr "휴대폰으로, 모두에게"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile, kept since then"
+msgstr "그때부터 보관된 내 프로필"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Looking for profiles..."
+msgstr "프로필을 찾는 중..."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nobody has shared one for this game yet. Yours can be the first."
+msgstr "이 게임의 프로필은 아직 아무도 공유하지 않았습니다. 첫 번째가 되어 보세요."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are no shared profiles yet."
+msgstr "아직 공유된 프로필이 없습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are none for your games yet. The other list has all of them."
+msgstr "내 게임용은 아직 없습니다. 다른 목록에 모두 있습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile"
+msgstr "이 프로필 사용"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"If this game goes well with your settings, others can have them too.\n"
+"\n"
+"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
+"\n"
+"It has the game, its settings and leaven_nx's version. Nothing else."
+msgstr ""
+"이 게임이 내 설정으로 잘 돌아간다면 다른 사람도 쓸 수 있습니다.\n"
+"\n"
+"앱이 코드를 보여 줍니다. 휴대폰으로 읽으면 이미 채워진 GitHub 양식이 열립니다. 어떻게 돌아가는지 적고 내 계정으로 보내세요. 승인되면 여기에 나타납니다.\n"
+"\n"
+"게임, 설정, leaven_nx 버전만 들어 있습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The profile you had before you used one of the community's. The one you have now is lost."
+msgstr "커뮤니티 프로필을 쓰기 전의 프로필입니다. 지금 것은 사라집니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Show the code"
+msgstr "코드 보기"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Bring it back"
+msgstr "되돌리기"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "선택"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "다시 찾기"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "뒤로"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile?"
+msgstr "이 프로필을 사용할까요?"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s starts with these settings from its next start. What you have now is kept, and you can go back to it from this page."
+msgstr "%s: 다음 시작부터 이 설정을 씁니다. 지금 설정은 보관되며 이 페이지에서 되돌릴 수 있습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use it"
+msgstr "사용"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The community's profile is in place"
+msgstr "커뮤니티 프로필을 넣었습니다"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "This could not be saved to the card"
 msgstr "SD 카드에 저장할 수 없습니다"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile is back"
+msgstr "내 프로필로 돌아왔습니다"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "These settings do not fit in a code."
+msgstr "이 설정은 코드에 다 들어가지 않습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Point your phone's camera at the code and open its link."
+msgstr "휴대폰 카메라로 코드를 비추고 링크를 여세요."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Sign in to GitHub. An account is free."
+msgstr "GitHub에 로그인하세요. 계정은 무료입니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Write a name for the profile and how the game goes with it, and send it."
+msgstr "프로필 이름과 게임이 어떻게 돌아가는지 적어 보내세요."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Once it is accepted, everyone sees it here."
+msgstr "승인되면 모두가 여기서 볼 수 있습니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This is all it carries:"
+msgstr "들어 있는 내용은 이것뿐입니다:"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
+msgstr "그리고 게임 이름과 번호, leaven_nx 버전. GitHub에는 내 사용자 이름이 표시됩니다."
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Your culture"
+msgstr "내 배양"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Every frame leaven_nx makes grows here. Each game is a colony"
+msgstr "leaven_nx가 만든 프레임이 여기서 자랍니다. 게임마다 하나의 군집"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nothing yet"
+msgstr "아직 없음"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"Play a game with Frame Generation on for a few minutes and come back.\n"
+"\n"
+"It counts from this version of leaven_nx on."
+msgstr ""
+"프레임 생성을 켜고 몇 분 플레이한 뒤 다시 오세요.\n"
+"\n"
+"이 버전의 leaven_nx부터 셉니다."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "frames grown in this game"
+msgstr "이 게임에서 자란 프레임"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s in all your games"
+msgstr "모든 게임에서 %s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Its settings"
+msgstr "게임 설정"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It closed as it opened with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "leaven_nx와 함께 열릴 때 닫혀서, 이제는 없이 열립니다. 이 게임의 설정을 바꾸면 다시 시도합니다."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It showed no picture twice in a row with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "leaven_nx와 함께 두 번 연속 화면이 나오지 않아, 이제는 없이 열립니다. 이 게임의 설정을 바꾸면 다시 시도합니다."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Cancel"
@@ -734,6 +983,10 @@ msgstr "SaltyNX가 실행되지 않음: 본체를 다시 시작하세요"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log slows every game's start: turn it off in Help"
 msgstr "SaltyNX 로그 때문에 게임이 늦게 시작합니다: 도움말에서 끄세요"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx stays out of a game that closed: see Games"
+msgstr "leaven_nx가 닫힌 게임에 들어가지 않습니다: 게임 참고"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Smoother and sharper games on your Switch"
@@ -778,6 +1031,18 @@ msgid "Games"
 msgstr "게임"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Profiles made by other players, and yours for them"
+msgstr "다른 플레이어의 프로필과 내 프로필 공유"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It grows with the frames you generate"
+msgstr "생성한 프레임과 함께 자랍니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s frames grown"
+msgstr "프레임 %s개 자람"
+
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "Prepare LSFG shaders"
 msgstr "LSFG 셰이더 준비"
@@ -790,6 +1055,10 @@ msgstr "업데이트"
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s"
 msgstr "버전 %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s is out"
+msgstr "%s 버전이 나왔습니다"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -868,12 +1137,12 @@ msgid "Choose one to turn Frame Generation on and adjust it"
 msgstr "게임을 골라 프레임 생성을 켜고 조정하세요"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "All  %u"
-msgstr "전체  %u"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "On  %u"
 msgstr "켬  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stays out"
+msgstr "제외됨"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Open now"
@@ -893,25 +1162,8 @@ msgid "This game's profile cannot be read"
 msgstr "이 게임의 프로필을 읽을 수 없습니다"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Choose"
-msgstr "선택"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Back"
-msgstr "뒤로"
+msgid "Frames grown"
+msgstr "자란 프레임"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Reading names and icons..."
@@ -954,12 +1206,20 @@ msgid "Default: %s"
 msgstr "기본값: %s"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "It stays out of this game. Change something here, or press + to try again as it is."
+msgstr "이 게임에 들어가지 않습니다. 설정을 바꾸거나 +를 눌러 그대로 다시 시도하세요."
+
+#: apps/prepare/source/app/ui.cpp
 msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
 msgstr "이 게임은 실행 중입니다. 변경은 다음에 열 때 적용됩니다. 오버레이에서는 바로 바뀝니다."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "변경은 자동으로 저장되고 게임을 시작할 때 적용됩니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx is in this game again from its next start"
+msgstr "다음 시작부터 leaven_nx가 이 게임에 다시 들어갑니다"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
@@ -991,6 +1251,11 @@ msgstr "지우기"
 #: apps/prepare/source/app/ui.cpp
 msgid "The profile could not be deleted"
 msgstr "프로필을 지울 수 없습니다"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community profiles"
+msgstr "커뮤니티 프로필"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
@@ -1033,6 +1298,10 @@ msgstr "확대 2x"
 #: apps/prepare/source/app/ui.cpp
 msgid "Zoom 4x"
 msgstr "확대 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
+msgstr "다른 플레이어가 이 게임에서 쓰는 설정을 버튼 하나로 넣고, 내 설정도 공유할 수 있습니다. 지금 설정은 보관되며 되돌릴 수 있습니다."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1198,10 +1467,6 @@ msgid "Prepare"
 msgstr "준비"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Look again"
-msgstr "다시 찾기"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
 msgstr "github.com/lemasterxar5/leaven_nx에서, 본체의 인터넷 연결로"
 
@@ -1290,6 +1555,14 @@ msgid "Off: keep the one you have"
 msgstr "끔: 지금 것을 유지"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Look when the app opens"
+msgstr "앱을 열 때 확인"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It only tells you: nothing is installed"
+msgstr "알려 주기만 하고 설치하지 않습니다"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Open the new version"
 msgstr "새 버전 열기"
 
@@ -1372,6 +1645,22 @@ msgid "The same steps are in the package's README.txt"
 msgstr "같은 순서가 패키지의 README.txt에도 있습니다"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Safe start is on"
+msgstr "안전 시작이 켜져 있습니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Safe start is off: a game that closes keeps closing"
+msgstr "안전 시작이 꺼져 있습니다: 닫히는 게임은 계속 닫힙니다"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it off"
+msgstr "끄기"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it on"
+msgstr "켜기"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log is on: games take longer to start"
 msgstr "SaltyNX 로그가 켜져 있습니다: 게임이 늦게 시작합니다"
 
@@ -1399,6 +1688,46 @@ msgstr "로그 끄기"
 msgid "Turn the log on"
 msgstr "로그 켜기"
 
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "GitHub의 응답을 읽을 수 없습니다."
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "찾기 위한 메모리가 부족합니다."
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "메모리가 부족했습니다. R을 누른 채 아무 게임이나 열어 homebrew 메뉴에 들어간 뒤 다시 해 보세요."
+
+#: apps/prepare/source/console/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "네트워크를 쓸 메모리가 부족합니다."
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub가 응답하지 않습니다. 본체가 인터넷에 연결되어 있나요?"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub가 기다리라고 합니다. 이 네트워크에서 확인이 너무 많았습니다. 한 시간 뒤에 다시 해 보세요."
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub가 오류를 보냈습니다(%s)."
+
+#: apps/prepare/source/console/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "보안 연결을 확인할 수 없습니다. 본체의 날짜와 시간을 확인하세요."
+
+#: apps/prepare/source/console/network.cpp
+msgid "The connection failed: %s."
+msgstr "연결 실패: %s."
+
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "셰이더를 준비하면 여기에 생성 프레임이 보입니다"
@@ -1415,11 +1744,6 @@ msgstr "여기에 보여 줄 수 없습니다: %s"
 #: apps/prepare/source/console/preview.cpp
 msgid "There is not enough memory for the example"
 msgstr "예시를 위한 메모리가 부족합니다"
-
-#: apps/prepare/source/console/shaders_job.cpp
-#: apps/prepare/source/console/updater.cpp
-msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
-msgstr "메모리가 부족했습니다. R을 누른 채 아무 게임이나 열어 homebrew 메뉴에 들어간 뒤 다시 해 보세요."
 
 #: apps/prepare/source/console/shaders_job.cpp
 msgid "The card could not be written. Look at the space left on it."
@@ -1454,40 +1778,8 @@ msgid "The shader compiler stopped: %s"
 msgstr "셰이더 컴파일러가 멈췄습니다: %s"
 
 #: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to use the network."
-msgstr "네트워크를 쓸 메모리가 부족합니다."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub가 응답하지 않습니다. 본체가 인터넷에 연결되어 있나요?"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub가 기다리라고 합니다. 이 네트워크에서 확인이 너무 많았습니다. 한 시간 뒤에 다시 해 보세요."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub가 오류를 보냈습니다(%s)."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "보안 연결을 확인할 수 없습니다. 본체의 날짜와 시간을 확인하세요."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The connection failed: %s."
-msgstr "연결 실패: %s."
-
-#: apps/prepare/source/console/updater.cpp
 msgid "There is no published version to install."
 msgstr "설치할 공개 버전이 없습니다."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub's answer could not be read."
-msgstr "GitHub의 응답을 읽을 수 없습니다."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to look."
-msgstr "찾기 위한 메모리가 부족합니다."
 
 #: apps/prepare/source/console/updater.cpp
 msgid "The download is not the published file. Nothing was changed: try again."

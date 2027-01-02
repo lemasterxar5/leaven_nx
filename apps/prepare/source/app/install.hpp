@@ -23,6 +23,9 @@ inline constexpr const char* app = "switch/leaven_nx/prepare.nro";
 // SaltyNX writes down all it does while this is there, and every game waits
 // for it when it starts.
 inline constexpr const char* log_flag = "SaltySD/flags/log.flag";
+// There to turn off what is on without them.
+inline constexpr const char* no_safe_start = "SaltySD/plugins/leaven_nx/no_safe_start.flag";
+inline constexpr const char* no_update_check = "switch/leaven_nx/no_update_check.flag";
 inline constexpr const char* saltynx = "atmosphere/contents/0000000000534C56/exefs.nsp";
 } // namespace places
 

@@ -61,6 +61,8 @@ msgstr "Un juego se cierra o no arranca"
 
 #: apps/prepare/source/app/help.cpp
 msgid ""
+"With Safe start, a game that closes as it opens with leaven_nx opens without it the next time, so you can play and change its settings. It is tried again once you do.\n"
+"\n"
 "1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
 "\n"
 "2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
@@ -69,6 +71,8 @@ msgid ""
 "\n"
 "4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
 msgstr ""
+"Con el arranque seguro, un juego que se cierra al abrirse con leaven_nx se abre sin él la próxima vez, para que puedas jugar y cambiar sus ajustes. Se vuelve a intentar cuando lo hagas.\n"
+"\n"
 "1. Si se cierra al arrancar, baja Reservada para este juego, en su página Memoria.\n"
 "\n"
 "2. Si se cierra mientras juegas, pon Memoria del generador en Auto y baja la altura.\n"
@@ -216,8 +220,8 @@ msgid "A little more delay"
 msgstr "Algo más de retardo"
 
 #: apps/prepare/source/app/options.cpp
-msgid "On from the game's next start, which takes 5 to 8 seconds longer."
-msgstr "Activa desde el próximo arranque del juego, que tarda de 5 a 8 segundos más."
+msgid "On from the game's next start."
+msgstr "Activa desde el próximo arranque del juego."
 
 #: apps/prepare/source/app/options.cpp
 msgid "Off: only the upscaler and the antialiasing run."
@@ -692,10 +696,255 @@ msgstr "Mako directo, juegos BGRA"
 msgid "The same for games whose screen is in BGRA order."
 msgstr "Lo mismo para juegos con la pantalla en orden BGRA."
 
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV and handheld"
+msgstr "Probado en la tele y en portátil"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV"
+msgstr "Probado en la tele"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried handheld"
+msgstr "Probado en portátil"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "It does not say where it was tried"
+msgstr "No dice dónde se probó"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Change something in this game first: it has no settings of its own"
+msgstr "Cambia antes algo en este juego: no tiene ajustes propios"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "By %s"
+msgstr "De %s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This game is not on this console"
+msgstr "Este juego no está en esta consola"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community"
+msgstr "Comunidad"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players. To share yours, choose the game in Games"
+msgstr "Perfiles hechos por otros jugadores. Para compartir el tuyo, elige el juego en Juegos"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players for this game"
+msgstr "Perfiles hechos por otros jugadores para este juego"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your games  %u"
+msgstr "Tus juegos  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "Todos  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Share your settings"
+msgstr "Comparte tus ajustes"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Back to what you had"
+msgstr "Volver a lo que tenías"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "For everyone, with your phone"
+msgstr "Para todos, con tu teléfono"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile, kept since then"
+msgstr "Tu propio perfil, guardado desde entonces"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Looking for profiles..."
+msgstr "Buscando perfiles..."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nobody has shared one for this game yet. Yours can be the first."
+msgstr "Nadie ha compartido uno para este juego todavía. El tuyo puede ser el primero."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are no shared profiles yet."
+msgstr "Todavía no hay perfiles compartidos."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are none for your games yet. The other list has all of them."
+msgstr "Todavía no hay ninguno para tus juegos. En la otra lista están todos."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile"
+msgstr "Usar este perfil"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"If this game goes well with your settings, others can have them too.\n"
+"\n"
+"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
+"\n"
+"It has the game, its settings and leaven_nx's version. Nothing else."
+msgstr ""
+"Si este juego va bien con tus ajustes, otros también pueden tenerlos.\n"
+"\n"
+"La app muestra un código. Tu teléfono abre con él un formulario en GitHub, ya relleno: escribes qué tal va y lo envías con tu cuenta. Aparece aquí cuando se acepta.\n"
+"\n"
+"Lleva el juego, sus ajustes y la versión de leaven_nx. Nada más."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The profile you had before you used one of the community's. The one you have now is lost."
+msgstr "El perfil que tenías antes de usar uno de la comunidad. El que tienes ahora se pierde."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Show the code"
+msgstr "Mostrar el código"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Bring it back"
+msgstr "Recuperarlo"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "Elegir"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "Buscar otra vez"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "Volver"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile?"
+msgstr "¿Usar este perfil?"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s starts with these settings from its next start. What you have now is kept, and you can go back to it from this page."
+msgstr "%s empieza con estos ajustes desde su próximo arranque. Lo que tienes ahora se guarda, y puedes volver a ello desde esta página."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use it"
+msgstr "Usarlo"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The community's profile is in place"
+msgstr "El perfil de la comunidad está puesto"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "This could not be saved to the card"
 msgstr "No se pudo guardar en la tarjeta"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile is back"
+msgstr "Tu propio perfil está de vuelta"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "These settings do not fit in a code."
+msgstr "Estos ajustes no caben en un código."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Point your phone's camera at the code and open its link."
+msgstr "Apunta al código con la cámara de tu teléfono y abre el enlace."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Sign in to GitHub. An account is free."
+msgstr "Entra en GitHub. La cuenta es gratis."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Write a name for the profile and how the game goes with it, and send it."
+msgstr "Escribe un nombre para el perfil y qué tal va el juego con él, y envíalo."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Once it is accepted, everyone sees it here."
+msgstr "Cuando se acepte, todos lo verán aquí."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This is all it carries:"
+msgstr "Esto es todo lo que lleva:"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
+msgstr "Con el nombre y el número del juego, y la versión de leaven_nx. GitHub muestra allí tu nombre de usuario."
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Your culture"
+msgstr "Tu cultivo"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Every frame leaven_nx makes grows here. Each game is a colony"
+msgstr "Cada fotograma que hace leaven_nx crece aquí. Cada juego es una colonia"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nothing yet"
+msgstr "Nada todavía"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"Play a game with Frame Generation on for a few minutes and come back.\n"
+"\n"
+"It counts from this version of leaven_nx on."
+msgstr ""
+"Juega unos minutos con Generación de fotogramas activa y vuelve.\n"
+"\n"
+"Cuenta desde esta versión de leaven_nx."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "frames grown in this game"
+msgstr "fotogramas cultivados en este juego"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s in all your games"
+msgstr "%s en todos tus juegos"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Its settings"
+msgstr "Sus ajustes"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It closed as it opened with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "Se cerró al abrirse con leaven_nx, así que ahora se abre sin él. Se vuelve a intentar cuando cambies algo en el juego."
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It showed no picture twice in a row with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "No mostró imagen dos veces seguidas con leaven_nx, así que ahora se abre sin él. Se vuelve a intentar cuando cambies algo en el juego."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Cancel"
@@ -734,6 +983,10 @@ msgstr "SaltyNX no está funcionando: reinicia la consola"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log slows every game's start: turn it off in Help"
 msgstr "El registro de SaltyNX retrasa el arranque de los juegos: apágalo en Ayuda"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx stays out of a game that closed: see Games"
+msgstr "leaven_nx no entra en un juego que se cerró: mira Juegos"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Smoother and sharper games on your Switch"
@@ -778,6 +1031,18 @@ msgid "Games"
 msgstr "Juegos"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Profiles made by other players, and yours for them"
+msgstr "Perfiles de otros jugadores, y el tuyo para ellos"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It grows with the frames you generate"
+msgstr "Crece con los fotogramas que generas"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s frames grown"
+msgstr "%s fotogramas cultivados"
+
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "Prepare LSFG shaders"
 msgstr "Preparar los shaders de LSFG"
@@ -790,6 +1055,10 @@ msgstr "Actualizar"
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s"
 msgstr "Versión %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s is out"
+msgstr "Ya salió la versión %s"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -868,12 +1137,12 @@ msgid "Choose one to turn Frame Generation on and adjust it"
 msgstr "Elige uno para activar la generación de fotogramas y ajustarla"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "All  %u"
-msgstr "Todos  %u"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "On  %u"
 msgstr "Activos  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stays out"
+msgstr "Fuera"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Open now"
@@ -893,25 +1162,8 @@ msgid "This game's profile cannot be read"
 msgstr "No se puede leer el perfil de este juego"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Choose"
-msgstr "Elegir"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Back"
-msgstr "Volver"
+msgid "Frames grown"
+msgstr "Fotogramas cultivados"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Reading names and icons..."
@@ -954,12 +1206,20 @@ msgid "Default: %s"
 msgstr "Por defecto: %s"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "It stays out of this game. Change something here, or press + to try again as it is."
+msgstr "No entra en este juego. Cambia algo aquí, o pulsa + para intentarlo otra vez tal como está."
+
+#: apps/prepare/source/app/ui.cpp
 msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
 msgstr "Este juego está abierto: los cambios empiezan la próxima vez que lo abras. El overlay los cambia al momento."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "Los cambios se guardan solos y empiezan con el juego"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx is in this game again from its next start"
+msgstr "leaven_nx vuelve a este juego desde su próximo arranque"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
@@ -991,6 +1251,11 @@ msgstr "Borrar"
 #: apps/prepare/source/app/ui.cpp
 msgid "The profile could not be deleted"
 msgstr "No se pudo borrar el perfil"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community profiles"
+msgstr "Perfiles de la comunidad"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
@@ -1033,6 +1298,10 @@ msgstr "Zoom 2x"
 #: apps/prepare/source/app/ui.cpp
 msgid "Zoom 4x"
 msgstr "Zoom 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
+msgstr "Lo que usan otros jugadores en este juego, listo para ponerlo con un botón, y la forma de compartir el tuyo. Lo que tienes ahora se guarda, y puedes volver a ello."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1198,10 +1467,6 @@ msgid "Prepare"
 msgstr "Preparar"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Look again"
-msgstr "Buscar otra vez"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
 msgstr "De github.com/lemasterxar5/leaven_nx, con la conexión a internet de la consola"
 
@@ -1290,6 +1555,14 @@ msgid "Off: keep the one you have"
 msgstr "No: se queda el que tienes"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Look when the app opens"
+msgstr "Buscar al abrir la app"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It only tells you: nothing is installed"
+msgstr "Solo te avisa: no instala nada"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Open the new version"
 msgstr "Abrir la versión nueva"
 
@@ -1372,6 +1645,22 @@ msgid "The same steps are in the package's README.txt"
 msgstr "Los mismos pasos están en el README.txt del paquete"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Safe start is on"
+msgstr "El arranque seguro está activo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Safe start is off: a game that closes keeps closing"
+msgstr "El arranque seguro está apagado: un juego que se cierra seguirá cerrándose"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it off"
+msgstr "Apagarlo"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it on"
+msgstr "Activarlo"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log is on: games take longer to start"
 msgstr "El registro de SaltyNX está encendido: los juegos tardan más en arrancar"
 
@@ -1399,6 +1688,46 @@ msgstr "Apagar el registro"
 msgid "Turn the log on"
 msgstr "Encender el registro"
 
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "No se pudo leer la respuesta de GitHub."
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "No hay memoria suficiente para buscar."
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "No hubo memoria suficiente. Abre el menú homebrew manteniendo R mientras abres cualquier juego, y prueba otra vez."
+
+#: apps/prepare/source/console/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "No hay memoria suficiente para usar la red."
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub no responde. ¿Está la consola conectada a internet?"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub pide esperar: demasiadas comprobaciones desde esta red. Prueba otra vez en una hora."
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub respondió con un error (%s)."
+
+#: apps/prepare/source/console/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "No se pudo comprobar la conexión segura. Mira la fecha y la hora de la consola."
+
+#: apps/prepare/source/console/network.cpp
+msgid "The connection failed: %s."
+msgstr "Falló la conexión: %s."
+
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "Prepara los shaders para ver aquí los fotogramas generados"
@@ -1415,11 +1744,6 @@ msgstr "Esto no se puede mostrar aquí: %s"
 #: apps/prepare/source/console/preview.cpp
 msgid "There is not enough memory for the example"
 msgstr "No hay memoria suficiente para el ejemplo"
-
-#: apps/prepare/source/console/shaders_job.cpp
-#: apps/prepare/source/console/updater.cpp
-msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
-msgstr "No hubo memoria suficiente. Abre el menú homebrew manteniendo R mientras abres cualquier juego, y prueba otra vez."
 
 #: apps/prepare/source/console/shaders_job.cpp
 msgid "The card could not be written. Look at the space left on it."
@@ -1454,40 +1778,8 @@ msgid "The shader compiler stopped: %s"
 msgstr "El compilador de shaders se paró: %s"
 
 #: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to use the network."
-msgstr "No hay memoria suficiente para usar la red."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub no responde. ¿Está la consola conectada a internet?"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub pide esperar: demasiadas comprobaciones desde esta red. Prueba otra vez en una hora."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub respondió con un error (%s)."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "No se pudo comprobar la conexión segura. Mira la fecha y la hora de la consola."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The connection failed: %s."
-msgstr "Falló la conexión: %s."
-
-#: apps/prepare/source/console/updater.cpp
 msgid "There is no published version to install."
 msgstr "No hay ninguna versión publicada para instalar."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub's answer could not be read."
-msgstr "No se pudo leer la respuesta de GitHub."
-
-#: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to look."
-msgstr "No hay memoria suficiente para buscar."
 
 #: apps/prepare/source/console/updater.cpp
 msgid "The download is not the published file. Nothing was changed: try again."

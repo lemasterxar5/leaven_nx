@@ -133,4 +133,10 @@ void set(const protocol::DiagCounter counter, const std::uint32_t value) noexcep
     }
 }
 
+std::uint32_t get(const protocol::DiagCounter counter) noexcept {
+    return g_link != nullptr && counter < protocol::diag_count_
+        ? std::atomic_ref<std::uint32_t>{g_link->diag.counters[counter]}.load(std::memory_order_relaxed)
+        : 0U;
+}
+
 } // namespace lsfg::plugin::link

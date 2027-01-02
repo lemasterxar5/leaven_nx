@@ -7,6 +7,7 @@
 
 #include "app/install.hpp"
 #include "app/ui.hpp"
+#include "console/community_job.hpp"
 #include "console/library.hpp"
 #include "console/preview.hpp"
 #include "console/profiles.hpp"
@@ -93,6 +94,7 @@ public:
     }
     ~Console() override {
         library_.stop();
+        community_.stop();
         updater_.stop();
         shaders_.stop();
         shaders_.wait();
@@ -109,6 +111,11 @@ public:
             note("saltynx %d running %d log %d plugin %d on %d overlay %d dll %d (%s) shaders %u full memory %d",
                 health_.saltynx, health_.saltynx_running, health_.log, health_.plugin, health_.plugin_on, health_.overlay,
                 health_.dll, health_.dll_version.c_str(), health_.prepared, health_.full_memory);
+            // Once, and never while anything of the card is being put right.
+            if (!asked_ && health_.update_check && health_.plugin) {
+                updater_.check(true);
+            }
+            asked_ = true;
             if (!packed_ && health_.prepared != 0) {
                 packed_ = true;
                 shaders_.pack();
@@ -193,15 +200,16 @@ public:
         return health_.plugin_on == on;
     }
     [[nodiscard]] bool turn_log(const bool on) override {
-        const std::string flag = std::string(root) + app::places::log_flag;
-        if (on) {
-            app::make_folders(root, app::places::log_flag);
-            static_cast<void>(app::write_file(flag, {}));
-        } else {
-            static_cast<void>(std::remove(flag.c_str()));
-        }
-        health_.log = app::file_exists(flag);
+        health_.log = turn_flag(app::places::log_flag, on);
         return health_.log == on;
+    }
+    [[nodiscard]] bool turn_safe_start(const bool on) override {
+        health_.safe_start = !turn_flag(app::places::no_safe_start, !on);
+        return health_.safe_start == on;
+    }
+    [[nodiscard]] bool turn_update_check(const bool on) override {
+        health_.update_check = !turn_flag(app::places::no_update_check, !on);
+        return health_.update_check == on;
     }
 
     [[nodiscard]] const std::vector<app::Game>& games() const override {
@@ -231,6 +239,39 @@ public:
         }
         return gone;
     }
+    [[nodiscard]] bool try_again(const std::uint64_t id) override {
+        const bool done = profiles::try_again(root, id);
+        for (app::Game& game : games_) {
+            if (game.id == id && done) {
+                game.kept = app::Kept::no;
+            }
+        }
+        return done;
+    }
+
+    void look_community() override {
+        community_.look();
+    }
+    [[nodiscard]] app::CommunityWork community_work() override {
+        return community_.work();
+    }
+    [[nodiscard]] std::string packed(const std::uint64_t id) override {
+        return app::pack_profile(profiles::text(root, id));
+    }
+    [[nodiscard]] bool use(const std::uint64_t id, const app::SharedProfile& shared) override {
+        const bool done = profiles::use(root, id, shared);
+        note("the community's profile %u for %016lX %s", shared.number, id, done ? "in place" : "was not written");
+        mark(id, profiles::load(root, id).values);
+        return done;
+    }
+    [[nodiscard]] bool kept_aside(const std::uint64_t id) override {
+        return profiles::kept_aside(root, id);
+    }
+    [[nodiscard]] bool bring_back(const std::uint64_t id) override {
+        const bool done = profiles::bring_back(root, id);
+        mark(id, profiles::load(root, id).values);
+        return done;
+    }
 
     void prepare_shaders() override {
         preview_.release();
@@ -252,6 +293,9 @@ public:
     [[nodiscard]] app::UpdateWork update_work() override {
         return updater_.work();
     }
+    [[nodiscard]] std::string new_version() override {
+        return updater_.newer();
+    }
     void restart() override {
         if (envHasNextLoad()) {
             envSetNextLoad(app_path, app_path);
@@ -270,12 +314,26 @@ public:
     }
 
 private:
+    // A file that is there or not: what it says now.
+    [[nodiscard]] static bool turn_flag(const char* const place, const bool there) {
+        const std::string flag = std::string(root) + place;
+        if (there) {
+            app::make_folders(root, place);
+            static_cast<void>(app::write_file(flag, {}));
+        } else {
+            static_cast<void>(std::remove(flag.c_str()));
+        }
+        return app::file_exists(flag);
+    }
+
     void mark(const std::uint64_t id, const app::Values& values) noexcept {
         for (app::Game& game : games_) {
             if (game.id == id) {
                 game.generating = values.control.enabled != 0;
                 game.upscaling = values.control.upscale_docked.mode != app::protocol::UpscaleMode::off;
                 game.smoothing = values.control.antialiasing != app::protocol::Antialiasing::off;
+                // Another profile is tried at the game's next start.
+                game.kept = profiles::kept(root, id).out;
             }
         }
     }
@@ -285,6 +343,7 @@ private:
     Library library_{root};
     ShadersJob shaders_;
     Updater updater_{root, LSFG_APP_VERSION};
+    CommunityJob community_;
     app::Health health_;
     std::string language_{language::read_choice(language::choice_file)};
     const std::string console_language_{console_language()};
@@ -293,6 +352,7 @@ private:
     bool look_{};
     bool busy_{};
     bool packed_{};  // the single file looked at, once
+    bool asked_{};   // for a new version, by itself
     bool restart_{};
 };
 

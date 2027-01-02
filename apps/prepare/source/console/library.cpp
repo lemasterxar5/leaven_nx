@@ -122,6 +122,8 @@ app::Health Library::look_at_health() const {
     out.plugin = out.plugin_on || app::file_exists(root_ + app::places::plugin_off);
     out.overlay = app::file_exists(root_ + app::places::overlay);
     out.log = app::file_exists(root_ + app::places::log_flag);
+    out.safe_start = !app::file_exists(root_ + app::places::no_safe_start);
+    out.update_check = !app::file_exists(root_ + app::places::no_update_check);
     out.dll = app::file_exists(dll_path);
     if (out.dll) {
         out.dll_version = version_of(dll_path);
@@ -185,6 +187,11 @@ void Library::look_for_games() {
         found.game.smoothing = profile.values.control.antialiasing != app::protocol::Antialiasing::off;
         if (found.game.name.empty()) {
             found.game.name = profile.name;
+        }
+        if (profile.there) {
+            const profiles::Kept kept = profiles::kept(root_, record.application_id);
+            found.game.kept = kept.out;
+            found.game.grown = kept.grown;
         }
         if (found.game.name.empty()) {
             std::array<char, 17> id{};

@@ -128,6 +128,7 @@ public:
         auto* const frame = new tsl::elm::OverlayFrame("leaven_nx", APP_VERSION);
         auto* const list = new tsl::elm::List();
 
+        leaven_nx::g_unsaved = false;  // another game's, until this one's is looked at
         g_runtime = runtime_answers();
         settable_ = g_salty && g_game_running && g_runtime;
         if (!g_salty) {
@@ -143,7 +144,9 @@ public:
             list->addItem(new tsl::elm::ListItem(tr("The plugin is not in this game")));
         } else {
             leaven_nx::load_control();
+            leaven_nx::look_for_unsaved(g_title_id);
             leaven_nx::write_dump(true, g_title_id);
+            kept_out_ = leaven_nx::kept_out(g_title_id);
             refresh_panel();
             list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32) {
                 leaven_nx::status_panel::draw(panel_, renderer, x, y, w);
@@ -156,6 +159,7 @@ public:
             });
             list->addItem(generation);
             list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>(tr("Upscaler"), g_title_id));
+            add_warnings(list);
         }
         list->addItem(settable_ ? leaven_nx::page_item<leaven_nx::AdvancedGui>(tr("Advanced"), g_title_id)
                                 : leaven_nx::page_item<ConsoleGui>(tr("Advanced")));
@@ -169,6 +173,12 @@ public:
             return;
         }
         ++tick_;
+        // Changed or saved in "Advanced", and back from it: this page again,
+        // with or without what it says of it.
+        if (leaven_nx::g_unsaved != shown_unsaved_) {
+            tsl::swapTo<HomeGui>();
+            return;
+        }
         leaven_nx::clocks::sample();
         // Not once the game is gone: the last dump is what tells why.
         if (tick_ % 15 == 0 && refresh_panel() && tick_ % 120 == 0) {
@@ -177,6 +187,46 @@ public:
     }
 
 private:
+    // What has to be known in this game, and what to do with it: nothing when
+    // all is in order.
+    void add_warnings(tsl::elm::List* const list) {
+        using lsfg::start_guard::Kept;
+        if (kept_out_ != Kept::no) {
+            list->addItem(new tsl::elm::CategoryHeader(kept_out_ == Kept::crashed
+                    ? tr("This game closed as it opened with leaven_nx")
+                    : tr("This game showed no picture with leaven_nx")));
+            auto* const again = new tsl::elm::ListItem(tr("Try again at its next start"));
+            again->setClickListener([again](const u64 keys) {
+                if ((keys & HidNpadButton_A) == 0) {
+                    return false;
+                }
+                again->setValue(leaven_nx::let_in(g_title_id) ? tr("Restart the game") : tr("Failed"));
+                return true;
+            });
+            list->addItem(again);
+        }
+        shown_unsaved_ = leaven_nx::g_unsaved;
+        if (!shown_unsaved_) {
+            return;
+        }
+        list->addItem(new tsl::elm::CategoryHeader(tr("Changes not saved: lost when the game closes")));
+        const auto item = [list](const char* const text, bool (*const act)(std::uint64_t)) {
+            auto* const one = new tsl::elm::ListItem(text);
+            one->setClickListener([one, act](const u64 keys) {
+                if ((keys & HidNpadButton_A) == 0) {
+                    return false;
+                }
+                if (!act(g_title_id)) {
+                    one->setValue(tr("Failed"));
+                }
+                return true;  // done, the page is made again without these
+            });
+            list->addItem(one);
+        };
+        item(tr("Save to this game's profile"), &leaven_nx::save_profile);
+        item(tr("Go back to what was saved"), &leaven_nx::back_to_saved);
+    }
+
     // False when the game's plugin does not answer: the panel stays as it was.
     bool refresh_panel() {
         protocol::StatusBlock status;
@@ -186,6 +236,7 @@ private:
         }
         const bool on = leaven_nx::g_control.enabled != 0;
         const char* const notice = save_failed_                         ? tr("Applied, but it could not be saved")
+            : kept_out_ != lsfg::start_guard::Kept::no                  ? tr("leaven_nx stays out of this game: see below")
             : on && (status.flags & protocol::status_off_at_start) != 0 ? tr("Restart the game to start generating")
             : (status.flags & protocol::status_antialiasing_off_at_start) != 0
             ? tr("Restart the game for the antialiasing")
@@ -207,6 +258,8 @@ private:
 
     bool settable_{};
     bool save_failed_{};
+    bool shown_unsaved_{};
+    lsfg::start_guard::Kept kept_out_{};
     std::uint32_t tick_{};
     leaven_nx::status_panel::Panel panel_;
 };
@@ -267,7 +320,18 @@ public:
     void onHide() override {
         leaven_nx::push_waiting();
         leaven_nx::refresh::abort_test();
+        // Once for each start of a game: who is trying things knows by then.
+        if (leaven_nx::g_unsaved && told_ != leaven_nx::g_control_process && leaven_nx::game_process() == leaven_nx::g_control_process
+            && tsl::notification != nullptr) {
+            told_ = leaven_nx::g_control_process;
+            tsl::notification->show(tr("Changes not saved: lost when the game closes"), 24, 20, "", "leaven_nx", 4000);
+        }
     }
+
+private:
+    std::uint64_t told_{};
+
+public:
 
     std::unique_ptr<tsl::Gui> loadInitialGui() override {
         return initially<HomeGui>();

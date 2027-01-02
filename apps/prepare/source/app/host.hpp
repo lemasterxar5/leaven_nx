@@ -7,18 +7,24 @@
 // source/console; a PC can answer with made up games to draw the pages.
 
 #include "canvas.hpp"
+#include "community.hpp"
 #include "maths.hpp"
 #include "options.hpp"
 #include "release.hpp"
 #include "scene.hpp"
 
+#include <lsfg/common/start_guard.hpp>
+
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace leaven::app {
+
+using lsfg::start_guard::Kept;
 
 struct Input {
     // Pressed since the last frame; the arrows also come again when held.
@@ -43,6 +49,8 @@ struct Game {
     bool upscaling{};
     bool smoothing{};   // its Antialiasing is on, which needs no Frame Generation
     bool open{};        // it is the one suspended behind this app
+    Kept kept{};        // why the plugin stays out of it, if it does
+    std::uint64_t grown{};  // frames generated in it
 };
 
 // Whether everything needed is on the card.
@@ -57,6 +65,8 @@ struct Health {
     std::string dll_version;  // "3.2.2"; empty when it does not say
     unsigned prepared{};      // shader configurations on the card
     bool full_memory{true};   // not opened from the album
+    bool safe_start{true};    // a game that closes as it opens starts without the plugin
+    bool update_check{true};  // a new version is looked for when the app opens
 
     static constexpr unsigned configurations = 8;
     static constexpr const char* tested_dll = "3.2.2";
@@ -81,6 +91,13 @@ struct UpdateWork {
     std::uint64_t total{};
     bool other_saltynx{};  // after installing: the package's SaltyNX is another and was left out
     bool restart{};        // after installing: SaltyNX changed, and starts with the console
+    std::string problem;
+};
+
+struct CommunityWork {
+    enum class State : std::uint8_t { idle, looking, ready, failed };
+    State state{};
+    std::shared_ptr<const std::vector<SharedProfile>> list;  // the last one that came
     std::string problem;
 };
 
@@ -128,6 +145,8 @@ public:
     // The plugin in every game.
     [[nodiscard]] virtual bool turn_plugin(bool on) = 0;
     [[nodiscard]] virtual bool turn_log(bool on) = 0;
+    [[nodiscard]] virtual bool turn_safe_start(bool on) = 0;
+    [[nodiscard]] virtual bool turn_update_check(bool on) = 0;
 
     [[nodiscard]] virtual const std::vector<Game>& games() const = 0;
     [[nodiscard]] virtual bool games_loading() const = 0;
@@ -136,6 +155,18 @@ public:
     [[nodiscard]] virtual bool load(std::uint64_t id, Values& out) = 0;
     [[nodiscard]] virtual bool save(std::uint64_t id, const Values& values) = 0;
     [[nodiscard]] virtual bool forget(std::uint64_t id) = 0;
+    // The plugin is in the game again from its next start.
+    [[nodiscard]] virtual bool try_again(std::uint64_t id) = 0;
+
+    // The profiles of other players.
+    virtual void look_community() = 0;
+    [[nodiscard]] virtual CommunityWork community_work() = 0;
+    // The game's own, as it is shared; empty when nothing in it is the player's.
+    [[nodiscard]] virtual std::string packed(std::uint64_t id) = 0;
+    // One of theirs in the place of the game's, which is kept aside.
+    [[nodiscard]] virtual bool use(std::uint64_t id, const SharedProfile& shared) = 0;
+    [[nodiscard]] virtual bool kept_aside(std::uint64_t id) = 0;
+    [[nodiscard]] virtual bool bring_back(std::uint64_t id) = 0;
 
     virtual void prepare_shaders() = 0;
     virtual void stop_shaders() = 0;
@@ -144,6 +175,8 @@ public:
     virtual void check_update() = 0;
     virtual void install_update(bool saltynx_too) = 0;
     [[nodiscard]] virtual UpdateWork update_work() = 0;
+    // The newer one that was found, empty for none.
+    [[nodiscard]] virtual std::string new_version() = 0;
     // Opens the app again, the new one.
     virtual void restart() = 0;
 

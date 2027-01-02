@@ -5,6 +5,7 @@
 
 // What the help page says, in English: tr() when it is shown.
 
+#include <cstdint>
 #include <span>
 
 namespace leaven::app {
@@ -12,7 +13,9 @@ namespace leaven::app {
 struct Topic {
     const char* title;
     const char* text;
-    bool log{};  // SaltyNX's log is turned on and off here
+    // What is turned on and off in it.
+    enum class Turns : std::uint8_t { nothing, log, safe_start };
+    Turns turns{};
 };
 
 [[nodiscard]] std::span<const Topic> topics() noexcept;

@@ -135,7 +135,7 @@ constexpr std::array<std::uint32_t, 14> reserve_steps{0, 16, 24, 32, 40, 48, 56,
         off_on, [](const Values& v) -> std::size_t { return v.control.enabled != 0 ? 1U : 0U; },
         [](Values& v, const std::size_t on) { v.control.enabled = on != 0 ? 1 : 0; },
         [](const Values& v) {
-            return std::string(v.control.enabled != 0 ? tr("On from the game's next start, which takes 5 to 8 seconds longer.")
+            return std::string(v.control.enabled != 0 ? tr("On from the game's next start.")
                     : upscales(v) && v.control.antialiasing != protocol::Antialiasing::off
                     ? tr("Off: only the upscaler and the antialiasing run.")
                     : upscales(v) ? tr("Off: only the upscaler runs.")

@@ -143,6 +143,7 @@ add_executable(
     source/framegen/within.cpp
     source/game_heap.cpp
     source/imports.cpp
+    source/keeper.cpp
     source/limiter.cpp
     source/sd_card.cpp
     source/start_log.cpp

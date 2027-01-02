@@ -46,6 +46,8 @@ msgstr "%s, riavvia il gioco"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Failed"
 msgstr "Non riuscito"
 
@@ -453,6 +455,7 @@ msgid "This game (changes work at once)"
 msgstr "Questo gioco (effetto immediato)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Save to this game's profile"
 msgstr "Salva nel profilo di questo gioco"
 
@@ -509,6 +512,35 @@ msgstr "Il plugin non è in questo gioco"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Frame Generation"
 msgstr "Generazione fotogrammi"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game closed as it opened with leaven_nx"
+msgstr "Il gioco si è chiuso aprendosi con leaven_nx"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game showed no picture with leaven_nx"
+msgstr "Il gioco non ha dato immagini con leaven_nx"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Try again at its next start"
+msgstr "Riprova al prossimo avvio"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "Riavvia il gioco"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Changes not saved: lost when the game closes"
+msgstr "Non salvato: si perde chiudendo il gioco"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Go back to what was saved"
+msgstr "Torna a ciò che era salvato"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "leaven_nx stays out of this game: see below"
+msgstr "leaven_nx resta fuori dal gioco: vedi sotto"
 
 #: overlay/leaven_nx/source/main.cpp
 msgid "Restart the game to start generating"

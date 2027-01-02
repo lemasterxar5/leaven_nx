@@ -46,6 +46,8 @@ msgstr "%s，请重启游戏"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Failed"
 msgstr "失败"
 
@@ -453,6 +455,7 @@ msgid "This game (changes work at once)"
 msgstr "此游戏（立即生效）"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
 msgid "Save to this game's profile"
 msgstr "保存到此游戏的配置"
 
@@ -509,6 +512,35 @@ msgstr "插件不在此游戏中"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Frame Generation"
 msgstr "帧生成"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game closed as it opened with leaven_nx"
+msgstr "此游戏用 leaven_nx 打开时关闭了"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "This game showed no picture with leaven_nx"
+msgstr "此游戏用 leaven_nx 没有显示画面"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Try again at its next start"
+msgstr "下次启动时再试"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "重启游戏"
+
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Changes not saved: lost when the game closes"
+msgstr "更改未保存：关闭游戏后会丢失"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "Go back to what was saved"
+msgstr "恢复到已保存的设置"
+
+#: overlay/leaven_nx/source/main.cpp
+msgid "leaven_nx stays out of this game: see below"
+msgstr "leaven_nx 不进入此游戏：见下方"
 
 #: overlay/leaven_nx/source/main.cpp
 msgid "Restart the game to start generating"

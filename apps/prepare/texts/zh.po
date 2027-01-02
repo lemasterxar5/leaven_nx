@@ -61,6 +61,8 @@ msgstr "游戏闪退或无法启动"
 
 #: apps/prepare/source/app/help.cpp
 msgid ""
+"With Safe start, a game that closes as it opens with leaven_nx opens without it the next time, so you can play and change its settings. It is tried again once you do.\n"
+"\n"
 "1. If it closes when it starts, lower Set aside for this game, in its Memory page.\n"
 "\n"
 "2. If it closes while you play, put Memory for the generator on Auto and lower the height.\n"
@@ -69,6 +71,8 @@ msgid ""
 "\n"
 "4. If it still closes, turn the plugin off in this app's first page and try again. If it closes even so, leaven_nx is not the cause."
 msgstr ""
+"有了安全启动，用 leaven_nx 打开时关闭的游戏下次会不带它打开，这样你可以游玩并更改设置。更改后会再次尝试。\n"
+"\n"
 "1. 如果启动时闪退，在“内存”页降低“为此游戏预留”。\n"
 "\n"
 "2. 如果游戏中闪退，把“生成器内存”设为“自动”，并降低高度。\n"
@@ -216,8 +220,8 @@ msgid "A little more delay"
 msgstr "延迟略增"
 
 #: apps/prepare/source/app/options.cpp
-msgid "On from the game's next start, which takes 5 to 8 seconds longer."
-msgstr "从游戏下次启动起生效，启动会多花 5 到 8 秒。"
+msgid "On from the game's next start."
+msgstr "从游戏下次启动起生效。"
 
 #: apps/prepare/source/app/options.cpp
 msgid "Off: only the upscaler and the antialiasing run."
@@ -692,10 +696,255 @@ msgstr "Mako 直接输出，BGRA 游戏"
 msgid "The same for games whose screen is in BGRA order."
 msgstr "同上，适合屏幕为 BGRA 顺序的游戏。"
 
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV and handheld"
+msgstr "在电视和掌机模式下试过"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried on the TV"
+msgstr "在电视模式下试过"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Tried handheld"
+msgstr "在掌机模式下试过"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "It does not say where it was tried"
+msgstr "没有说明在哪里试过"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Change something in this game first: it has no settings of its own"
+msgstr "请先在此游戏中更改设置：它还没有自己的设置"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "By %s"
+msgstr "作者：%s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This game is not on this console"
+msgstr "此主机上没有这个游戏"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community"
+msgstr "社区"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players. To share yours, choose the game in Games"
+msgstr "其他玩家制作的配置。要分享你的，请在“游戏”中选择游戏"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Profiles made by other players for this game"
+msgstr "其他玩家为此游戏制作的配置"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your games  %u"
+msgstr "你的游戏  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "All  %u"
+msgstr "全部  %u"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Share your settings"
+msgstr "分享你的设置"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Back to what you had"
+msgstr "恢复你原来的"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "For everyone, with your phone"
+msgstr "用手机分享给所有人"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile, kept since then"
+msgstr "你自己的配置，一直保留着"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+msgid "Looking for profiles..."
+msgstr "正在查找配置..."
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nobody has shared one for this game yet. Yours can be the first."
+msgstr "还没有人为此游戏分享配置。你可以成为第一个。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are no shared profiles yet."
+msgstr "还没有分享的配置。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "There are none for your games yet. The other list has all of them."
+msgstr "还没有适合你的游戏的配置。另一个列表里有全部配置。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile"
+msgstr "使用此配置"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"If this game goes well with your settings, others can have them too.\n"
+"\n"
+"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
+"\n"
+"It has the game, its settings and leaven_nx's version. Nothing else."
+msgstr ""
+"如果这个游戏用你的设置运行良好，别人也可以用上。\n"
+"\n"
+"应用会显示一个二维码。手机扫码后会打开 GitHub 上已填好的表单：写下运行情况，用你的账号发送。通过后就会显示在这里。\n"
+"\n"
+"其中只有游戏、它的设置和 leaven_nx 的版本，没有别的。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The profile you had before you used one of the community's. The one you have now is lost."
+msgstr "你使用社区配置之前的配置。现在的配置会丢失。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Show the code"
+msgstr "显示二维码"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Bring it back"
+msgstr "恢复"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Choose"
+msgstr "选择"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Look again"
+msgstr "重新查找"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Back"
+msgstr "返回"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use this profile?"
+msgstr "使用此配置？"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s starts with these settings from its next start. What you have now is kept, and you can go back to it from this page."
+msgstr "%s 从下次启动起使用这些设置。你现在的设置会保留，可以在此页面恢复。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Use it"
+msgstr "使用"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "The community's profile is in place"
+msgstr "社区配置已就位"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "This could not be saved to the card"
 msgstr "无法保存到存储卡"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Your own profile is back"
+msgstr "你自己的配置已恢复"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "These settings do not fit in a code."
+msgstr "这些设置放不进一个二维码。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Point your phone's camera at the code and open its link."
+msgstr "用手机相机对准二维码，打开链接。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Sign in to GitHub. An account is free."
+msgstr "登录 GitHub。账号是免费的。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Write a name for the profile and how the game goes with it, and send it."
+msgstr "写下配置的名称和游戏的运行情况，然后发送。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Once it is accepted, everyone sees it here."
+msgstr "通过后，所有人都能在这里看到。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "This is all it carries:"
+msgstr "它包含的全部内容："
+
+#: apps/prepare/source/app/pages.cpp
+msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
+msgstr "还有游戏的名称和编号，以及 leaven_nx 的版本。GitHub 会在那里显示你的用户名。"
+
+#: apps/prepare/source/app/pages.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Your culture"
+msgstr "你的培养皿"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Every frame leaven_nx makes grows here. Each game is a colony"
+msgstr "leaven_nx 生成的每一帧都在这里生长。每个游戏是一个菌落"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Nothing yet"
+msgstr "还什么都没有"
+
+#: apps/prepare/source/app/pages.cpp
+msgid ""
+"Play a game with Frame Generation on for a few minutes and come back.\n"
+"\n"
+"It counts from this version of leaven_nx on."
+msgstr ""
+"开启帧生成玩几分钟游戏再回来。\n"
+"\n"
+"从这个版本的 leaven_nx 开始计数。"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "frames grown in this game"
+msgstr "帧在此游戏中长出"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "%s in all your games"
+msgstr "所有游戏共 %s"
+
+#: apps/prepare/source/app/pages.cpp
+msgid "Its settings"
+msgstr "它的设置"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It closed as it opened with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "它用 leaven_nx 打开时关闭了，所以现在不带它打开。你更改游戏的设置后会再次尝试。"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It showed no picture twice in a row with leaven_nx, so now it opens without it. It is tried again when you change something in it."
+msgstr "它用 leaven_nx 连续两次没有显示画面，所以现在不带它打开。你更改游戏的设置后会再次尝试。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Cancel"
@@ -734,6 +983,10 @@ msgstr "SaltyNX 没有运行：请重启主机"
 #: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log slows every game's start: turn it off in Help"
 msgstr "SaltyNX 日志会拖慢每个游戏的启动：请在“帮助”中关闭"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx stays out of a game that closed: see Games"
+msgstr "leaven_nx 不再进入一个关闭过的游戏：请看“游戏”"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Smoother and sharper games on your Switch"
@@ -778,6 +1031,18 @@ msgid "Games"
 msgstr "游戏"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Profiles made by other players, and yours for them"
+msgstr "其他玩家的配置，以及你分享给他们的"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It grows with the frames you generate"
+msgstr "随你生成的帧一起生长"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "%s frames grown"
+msgstr "已长出 %s 帧"
+
+#: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
 msgid "Prepare LSFG shaders"
 msgstr "准备 LSFG 着色器"
@@ -790,6 +1055,10 @@ msgstr "更新"
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s"
 msgstr "版本 %s"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Version %s is out"
+msgstr "版本 %s 已发布"
 
 #: apps/prepare/source/app/ui.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -868,12 +1137,12 @@ msgid "Choose one to turn Frame Generation on and adjust it"
 msgstr "选择一个游戏，打开并调整帧生成"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "All  %u"
-msgstr "全部  %u"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "On  %u"
 msgstr "已开  %u"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Stays out"
+msgstr "未进入"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Open now"
@@ -893,25 +1162,8 @@ msgid "This game's profile cannot be read"
 msgstr "无法读取此游戏的配置"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Choose"
-msgstr "选择"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Back"
-msgstr "返回"
+msgid "Frames grown"
+msgstr "长出的帧"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Reading names and icons..."
@@ -954,12 +1206,20 @@ msgid "Default: %s"
 msgstr "默认：%s"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "It stays out of this game. Change something here, or press + to try again as it is."
+msgstr "它不进入此游戏。在这里更改设置，或按 + 原样再试一次。"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "This game is open: changes start the next time you open it. The overlay changes them right now."
 msgstr "此游戏正在运行：改动将在下次打开时生效。悬浮窗可以立即更改。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Changes are saved by themselves and start with the game"
 msgstr "改动会自动保存，并在游戏启动时生效"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "leaven_nx is in this game again from its next start"
+msgstr "leaven_nx 从下次启动起重新进入此游戏"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Something in /SaltySD/plugins/leaven_nx/profiles/%016llX/profile.ini is not right. You can put it right on a PC, or delete it and start again from the defaults."
@@ -991,6 +1251,11 @@ msgstr "删除"
 #: apps/prepare/source/app/ui.cpp
 msgid "The profile could not be deleted"
 msgstr "无法删除配置"
+
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Community profiles"
+msgstr "社区配置"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
@@ -1033,6 +1298,10 @@ msgstr "放大 2x"
 #: apps/prepare/source/app/ui.cpp
 msgid "Zoom 4x"
 msgstr "放大 4x"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
+msgstr "其他玩家在此游戏中使用的设置，一键即可套用，也可以把你的分享给他们。你现在的设置会保留，可以随时恢复。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1198,10 +1467,6 @@ msgid "Prepare"
 msgstr "准备"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Look again"
-msgstr "重新查找"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "From github.com/lemasterxar5/leaven_nx, over the console's own internet connection"
 msgstr "来自 github.com/lemasterxar5/leaven_nx，使用主机自己的网络连接"
 
@@ -1290,6 +1555,14 @@ msgid "Off: keep the one you have"
 msgstr "关：保留你现有的"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Look when the app opens"
+msgstr "打开应用时检查"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "It only tells you: nothing is installed"
+msgstr "只会通知你：不会安装任何东西"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "Open the new version"
 msgstr "打开新版本"
 
@@ -1372,6 +1645,22 @@ msgid "The same steps are in the package's README.txt"
 msgstr "安装包的 README.txt 里有同样的步骤"
 
 #: apps/prepare/source/app/ui.cpp
+msgid "Safe start is on"
+msgstr "安全启动已开启"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Safe start is off: a game that closes keeps closing"
+msgstr "安全启动已关闭：会关闭的游戏将继续关闭"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it off"
+msgstr "关闭"
+
+#: apps/prepare/source/app/ui.cpp
+msgid "Turn it on"
+msgstr "开启"
+
+#: apps/prepare/source/app/ui.cpp
 msgid "SaltyNX's log is on: games take longer to start"
 msgstr "SaltyNX 日志已打开：游戏启动会变慢"
 
@@ -1399,6 +1688,46 @@ msgstr "关闭日志"
 msgid "Turn the log on"
 msgstr "打开日志"
 
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "GitHub's answer could not be read."
+msgstr "无法读取 GitHub 的回复。"
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There is not enough memory to look."
+msgstr "内存不足，无法查找。"
+
+#: apps/prepare/source/console/community_job.cpp
+#: apps/prepare/source/console/shaders_job.cpp
+#: apps/prepare/source/console/updater.cpp
+msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
+msgstr "内存不足。请按住 R 打开任意游戏来进入 homebrew 菜单，然后再试。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "内存不足，无法使用网络。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub 没有响应。主机连接到互联网了吗？"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub 要求等待：此网络的检查次数过多。请一小时后再试。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub 返回了错误（%s）。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "无法验证安全连接。请查看主机的日期和时间。"
+
+#: apps/prepare/source/console/network.cpp
+msgid "The connection failed: %s."
+msgstr "连接失败：%s。"
+
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "准备着色器后，这里会显示生成帧"
@@ -1415,11 +1744,6 @@ msgstr "无法在此显示：%s"
 #: apps/prepare/source/console/preview.cpp
 msgid "There is not enough memory for the example"
 msgstr "内存不足，无法显示示例"
-
-#: apps/prepare/source/console/shaders_job.cpp
-#: apps/prepare/source/console/updater.cpp
-msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
-msgstr "内存不足。请按住 R 打开任意游戏来进入 homebrew 菜单，然后再试。"
 
 #: apps/prepare/source/console/shaders_job.cpp
 msgid "The card could not be written. Look at the space left on it."
@@ -1454,40 +1778,8 @@ msgid "The shader compiler stopped: %s"
 msgstr "着色器编译器停止：%s"
 
 #: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to use the network."
-msgstr "内存不足，无法使用网络。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub 没有响应。主机连接到互联网了吗？"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub 要求等待：此网络的检查次数过多。请一小时后再试。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub 返回了错误（%s）。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "无法验证安全连接。请查看主机的日期和时间。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "The connection failed: %s."
-msgstr "连接失败：%s。"
-
-#: apps/prepare/source/console/updater.cpp
 msgid "There is no published version to install."
 msgstr "没有可安装的已发布版本。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "GitHub's answer could not be read."
-msgstr "无法读取 GitHub 的回复。"
-
-#: apps/prepare/source/console/updater.cpp
-msgid "There is not enough memory to look."
-msgstr "内存不足，无法查找。"
 
 #: apps/prepare/source/console/updater.cpp
 msgid "The download is not the published file. Nothing was changed: try again."
