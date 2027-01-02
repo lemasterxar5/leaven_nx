@@ -1,4 +1,4 @@
-leaven_nx 0.1.5 (pre-release)
+leaven_nx 0.1.6 (pre-release)
 =============================
 
 LSFG frame generation (x2) for Nintendo Switch games, as a SaltyNX plugin with
@@ -26,13 +26,15 @@ INSTALL
      run leaven_nx and choose "Prepare LSFG shaders". Wait for "8 of 8
      configurations prepared". This is done only once.
 
-  Updating is optional, but it gives you more options to use. From 0.1.2 or
+  Updating is recommended: games start about six seconds sooner. From 0.1.2 or
   later, open leaven_nx in the homebrew menu and choose "Update". By hand, from
   any version, these three files over the old ones are enough, with no game
   open; the shaders and your profiles stay:
     SaltySD/plugins/leaven_nx.elf
     switch/.overlays/leaven_nx.ovl
     switch/leaven_nx/prepare.nro
+  Then open leaven_nx in the homebrew menu once: it puts the shaders in one
+  file, and games start sooner from the first time.
   For Breath of the Wild, copy too, if you have none for it:
     SaltySD/plugins/leaven_nx/profiles/01007EF00011E000
 

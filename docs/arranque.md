@@ -51,8 +51,9 @@ De su `saltynx_core.log`, 2027-01-01, lo que el juego espera al plugin:
 | Antes, 208 archivos uno a uno | 6.725 ms |
 | Con `start.pack` | 592 y 430 ms |
 | Con `start.pack`, sin leer shaders | 370 ms |
+| Con la 0.1.6 en Slime Rancher, de su volcado (línea `start:`) | 243 ms |
 
-Son tres arranques con el registro encendido. Apagado no está medido.
+Son cuatro arranques con el registro encendido. Apagado no está medido.
 
 ## Qué queda fuera
 
