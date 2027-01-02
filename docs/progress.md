@@ -411,3 +411,4 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - El registro de SaltyNX ya no va encendido en el paquete: se enciende en la app (Help > Report a problem), que avisa en la portada si lo está. Con él apagado no hay `leaven_nx.log`. Quien actualiza lo conserva como lo tenga.
   - El volcado del overlay dice cuánto esperó el juego (línea `start:`).
   - 17 pruebas en PC bien; consola compilada sin errores. Falta medirlo en la consola: el tiempo que se gana no está comprobado. Fuera queda lo que tarda el propio SaltyNX.
+- 2027-01-01 20:00: revisadas las novedades de renut hasta `d3cc119d` (`docs/optimizations.md`, última sección). Nada portado. Lo útil: su conversor para la `Lossless.dll` 3.3 de Steam. Separar el HUD como ellos no se puede desde el plugin; una regla propia, probada en PC, arregla parte pero aún deja manchas.

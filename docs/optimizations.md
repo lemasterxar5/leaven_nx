@@ -100,3 +100,34 @@ consola 4,94 a 2,30 ms por cuadro real. Aquí no se ha medido. Suponiendo la mis
 simulador da 52,9 a 57,9 reales con 14 ms de dibujo y 7 de CPU, y en Sonic Colors 44,1 a 52,5 con 15 ms de CPU. Pero
 ahí el juego se adelanta a su dibujo 5,2 ms en vez de 3,2, que es lo que rompía los vértices: así, en ese juego
 no es segura. La versión portada lleva un tope para eso.
+
+## Novedades de renut del 30 y 31 de diciembre (`4ed568fb` a `d3cc119d`)
+
+Revisado el 2027-01-01 en el mismo clon aparte. **Nada portado todavía.**
+
+| Port | Qué hace | Aquí |
+|---|---|---|
+| 1119, 1120 (de antes) | `lsfg_dxbc.cpp`: pasa a SPIR-V los shaders de una `Lossless.dll` 3.3.0 o posterior. GPL-3.0-or-later | **la más útil**: es la versión pública de Steam y la app la rechaza. Iría antes de `shaders::identify`, en `common/prepare`. renut lo probó en PC con una DLL con el SPIR-V borrado (50 de 50, a un escalón de 8 bits como mucho); sin una 3.3 de verdad ni consola. Aquí sin probar: no hay DLL en este PC |
+| 2281, 2283 | El HUD, los menús y las letras no se generan: se toma la imagen antes de que el juego dibuje su 2D y se pone encima del generado. 0,98 ms de GPU en su consola | no como lo hacen: miran cada dibujo del juego y su shader, y el plugin solo ve la imagen acabada. Alternativa propia, abajo |
+| 2282 | Vídeos, menús y cargas se enseñan sin generar | no: también sale de mirar los dibujos |
+| 2284 | La lista de comandos se reescribía antes de que la GPU la leyera | ya estaba: `Gpu::begin` espera a la valla de su trozo |
+| 2591 | Fuga al destruir listas de comandos | ya estaba: el parche de `cmake/LsfgDeko3d.cmake` |
+| 2338, 2339 | SMAA busca los dos extremos de un borde a la vez; sale antes donde no hay bordes | no toca: `smaa.comp` busca en bits, 32 píxeles de una vez. El 2339 no ganó nada en su consola |
+| 2167 | Mako lee sus cuatro texels con `textureGather`: 279 instrucciones por 291 | posible en `mako_at.glsl`; muy poca ganancia |
+| 2366, 2180, 2361, 2257 | Ritmo, contador, carpeta de la caché y empaquetado de su programa | son de su motor |
+
+### Dejar quietos los píxeles que no cambian (probado en PC, no está en el plugin)
+
+Donde los dos reales muestran lo mismo en un píxel y sus cuatro vecinos, el generado enseña eso. Aplicado a 28 cuadros generados de vídeos del
+usuario con una forma casi igual a `opt_agree`, contra el cuadro real de en medio. «Rotos»: píxeles de dibujos quietos (bordes de letras e iconos) que se
+apartan más de 24 de 255. En los 22 con algo quieto:
+
+| Regla | Rotos | PSNR de todo el cuadro |
+|---|---|---|
+| como ahora | 2,61 % | |
+| iguales a 3 de 255, con vecinos | 1,08 % | -0,04 dB de media, -0,76 el peor |
+| iguales a 6 de 255, con vecinos | 0,41 % | -0,08 dB de media, -1,07 el peor |
+
+Así no sirve: deja manchas de borde duro en escenas oscuras y no arregla las letras sobre un fondo transparente. Haría falta pesar en vez de
+elegir, y solo donde los dos reales no coinciden a lo largo del movimiento. Los vídeos están comprimidos, así que en la consola la igualdad sería más fiable.
+Sin medir lo que costaría.
