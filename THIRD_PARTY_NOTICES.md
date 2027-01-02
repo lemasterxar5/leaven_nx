@@ -37,7 +37,7 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 | `fxaa.hlsli` de renut_nx_ultimate_base | ChanseyIsTheBest | GPL-3.0 | La fórmula de FXAA de `shaders/aa/fxaa.comp`. |
 | [FPSLocker](https://github.com/masagrator/FPSLocker) | masagrator | GPL-2.0, con permiso | El método del desbloqueo de refresco en dock (ya no se incluye su código). |
 | [SaltyNX](https://github.com/masagrator/SaltyNX) (`eb78f4b`) | masagrator (fork de SaltySD, shinyquagsire23) | sin archivo de licencia, con permiso | El cargador de plugins y NX-FPS. |
-| [libultrahand](https://github.com/ppkantorski/libultrahand) (`v2.5.3`), con libtesla | ppkantorski; WerWolv | GPL-2.0 | La interfaz del overlay. |
+| [libultrahand](https://github.com/ppkantorski/libultrahand) (`v2.7.2`), con libtesla | ppkantorski; WerWolv | GPL-2.0 | La interfaz del overlay. |
 | [deko3d](https://github.com/devkitPro/deko3d) (`v0.5.0`) | fincs | Zlib | API de GPU, con el parche de lsfg-nx para nvmap prestado. |
 | [uam](https://github.com/PalindromicBreadLoaf/uam) | fincs (y Mesa) | Zlib / MIT | Compilador de shaders a DKSH, con el parche 19 (FP16) de renut. |
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | Khronos Group | Apache-2.0 | Traducción de los shaders de Lossless Scaling. |
@@ -95,7 +95,7 @@ de `SMAA.hlsl`, y la tabla de `smaa_area.hpp`, sacada de `AreaTex.h`:
 
 ## stb (dominio público)
 
-`third_party/stb` contiene `stb_truetype.h` 1.26 y `stb_image.h` 2.29, de Sean Barrett y colaboradores
+`third_party/stb` contiene `stb_truetype.h` 1.28 y `stb_image.h` 2.34, de Sean Barrett y colaboradores
 (https://github.com/nothings/stb), sin cambios. La app los usa para las letras, los iconos de los juegos y el paquete de las
 actualizaciones. Se distribuyen a elección como dominio público (unlicense.org) o MIT; los textos completos están al final de
 cada archivo.

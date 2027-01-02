@@ -398,3 +398,9 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
 - 2027-01-01: preparada la versión preliminar 0.1.5 (`v0.1.5`), a petición del usuario: el escalador sin Frame Generation. Las notas dicen que actualizar es opcional y que da más opciones de uso; parten de las de la 0.1.4 publicadas en GitHub, con su misma estructura.
   - Publicada como preliminar en `2e118e6`, descargada de vuelta e igual. Antes, en PC y con el código del actualizador: desde la 0.1.2, la 0.1.3 y la 0.1.4 la encuentra, la instala y conserva perfiles, `exceptions.txt` y `Lossless.dll`.
   - Los mismos archivos de la 0.1.5, instalados en la consola por FTP a las 15:35, leídos de vuelta e iguales.
+- 2027-01-01: componentes al día, a petición del usuario («quiero que revises si hay actualizaciones de los componentes que usamos como salty nx y fps nx»).
+  - Ya eran los últimos: SaltyNX `eb78f4b` (2.1.5+2, con NX-FPS dentro; su repositorio aparte es de 2023), lsfg-nx, el fork de uam, libnx 4.12.0 y deko3d 0.5.0.
+  - Actualizados: libultrahand 2.5.3 → 2.7.2 (arregla el overlay que no respondía tras suspender la consola y toques que llegaban a otra ventana), stb_truetype 1.26 → 1.28, stb_image 2.29 → 2.34 y las cabeceras de SaltyNX con las que se compila el plugin (1.9.0 → 2.1.5+2).
+  - El cristal esmerilado de la libultrahand nueva queda apagado en este overlay: lee los cuadros del juego y a veces se engancha a él como depurador. El overlay pasa de 950.328 a 1.146.936 bytes y ocupa unos 220 KB más abierto.
+  - No se toca SPIRV-Cross: otra revisión obligaría a todos a preparar los shaders de nuevo. FPSLocker tiene tres cambios nuevos, pero de él ya no se incluye código.
+  - 16 pruebas en PC bien; consola compilada sin errores. Falta ver el overlay en la consola.

@@ -214,6 +214,9 @@ private:
 class LeavenNxOverlay : public tsl::Overlay {
 public:
     void initServices() override {
+        // Ultrahand's frosted glass reads the game's pictures, at times as its
+        // debugger: over the game whose frames and costs are shown here, no.
+        ult::useFrostedGlass = false;
         start_language();
         g_salty = leaven_nx::saltynx::available();
         if (g_salty) {

@@ -4,8 +4,8 @@
 
 include(FetchContent)
 
-set(LSFG_SALTYNX_COMMIT "f3a89e251ef659434ac84781a26986e15fa41fd9" CACHE STRING "SaltyNX revision (tag 1.9.0)")
-set(LSFG_LIBULTRAHAND_COMMIT "856ddbddd796fc4a59ad2e0bf939c5963e6f9dd2" CACHE STRING "libultrahand revision (tag v2.5.3)")
+set(LSFG_SALTYNX_COMMIT "eb78f4b0d0e0a1eec243d82355052e74216c7bfa" CACHE STRING "SaltyNX revision (2.1.5+2)")
+set(LSFG_LIBULTRAHAND_COMMIT "be1bd1f242dea60c3f37d4f54660f17b583782f8" CACHE STRING "libultrahand revision (tag v2.7.2)")
 set(LSFG_SPIRV_CROSS_COMMIT "ebe2aa0cd80f5eb5cd8a605da604cacf72205f3b" CACHE STRING "SPIRV-Cross revision")
 set(LSFG_UAM_COMMIT "c0d76aa9107d67edcd35a1b717ace87ee7939c68" CACHE STRING "uam revision")
 set(LSFG_SALTYNX_SYSMODULE_COMMIT "eb78f4b0d0e0a1eec243d82355052e74216c7bfa" CACHE STRING "SaltyNX revision leaven_nx ships (2.1.5+2)")
