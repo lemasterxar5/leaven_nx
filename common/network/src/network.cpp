@@ -1,18 +1,18 @@
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "network.hpp"
+#include <lsfg/common/network.hpp>
 
 #include <lsfg/common/language.hpp>
 
 #include <curl/curl.h>
 #include <switch.h>
 
-namespace leaven::console::network {
+namespace lsfg::network {
 namespace {
 
-using lsfg::language::english;
-using lsfg::language::format;
+using language::english;
+using language::format;
 
 struct Transfer {
     std::string* out;
@@ -39,7 +39,7 @@ struct Transfer {
 } // namespace
 
 Answer fetch(const std::string& url, std::string& out, const std::size_t most, const std::atomic<bool>& stop,
-    const std::function<void(std::size_t)>& received) {
+    const std::function<void(std::size_t)>& received, const std::string* const body) {
     CURL* const curl = curl_easy_init();
     if (curl == nullptr) {
         return {english("There is not enough memory to use the network."), 0};
@@ -64,10 +64,19 @@ Answer fetch(const std::string& url, std::string& out, const std::size_t most, c
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &Transfer::going);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &transfer);
+    curl_slist* headers = nullptr;
+    if (body != nullptr) {
+        headers = curl_slist_append(headers, "Content-Type: application/json");
+        headers = curl_slist_append(headers, "Expect:");
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body->size()));
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body->c_str());
+    }
     const CURLcode code = curl_easy_perform(curl);
     long status = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_cleanup(curl);
+    curl_slist_free_all(headers);
     switch (code) {
     case CURLE_OK:
         return {{}, status};
@@ -102,4 +111,4 @@ bool connected() {
     return up;
 }
 
-} // namespace leaven::console::network
+} // namespace lsfg::network

@@ -1,10 +1,9 @@
 # Reference clones (lsfg-nx, renut, FPSLocker, SaltyNX): read-only, never
-# committed. uam-bridge, stb (the app's fonts, icons and packages) and
-# qrcodegen (its QR codes) are built, so they are.
+# committed. uam-bridge and stb (the app's fonts, icons and packages) are
+# built, so they are.
 /third_party/*
 !/third_party/uam-bridge/
 !/third_party/stb/
-!/third_party/qrcodegen/
 
 # Build cache and IDE tools
 /build/

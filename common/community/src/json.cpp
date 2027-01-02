@@ -1,12 +1,12 @@
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "json.hpp"
+#include <lsfg/common/json.hpp>
 
 #include <cstdint>
 #include <cstdlib>
 
-namespace leaven::app::json {
+namespace lsfg::json {
 namespace {
 
 class Reader {
@@ -220,4 +220,4 @@ std::optional<Value> parse(const std::string_view text) {
     return out;
 }
 
-} // namespace leaven::app::json
+} // namespace lsfg::json

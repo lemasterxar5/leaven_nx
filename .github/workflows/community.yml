@@ -1,16 +1,20 @@
 # Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The community's profiles. Each form that the app's "Share your settings"
-# opens is checked when it arrives. With the label profile-ok it goes into the
-# list the app downloads (index.json, in the branch community), and with
-# profile-remove it is taken out. Only who can put labels here accepts one.
+# The community's profiles. The overlay's "Share my settings" reaches
+# service/share, which opens an issue with the repository owner's key. Each one
+# that can be read goes into the list the overlay and the app download (the
+# branch community), unverified. The label profile-ok verifies it, and
+# profile-remove takes it out. Only who can put labels here does either.
 
 name: Community profiles
 
 on:
   issues:
-    types: [opened, edited, labeled]
+    types: [opened, labeled, unlabeled]
+  release:
+    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -18,62 +22,48 @@ permissions:
 
 jobs:
   profile:
-    name: Read the profile
+    name: Bring the list up to date
     runs-on: ubuntu-latest
-    # A form, and of the labels only these two.
+    # Of the issues, only the service's: what others write is not a profile.
     if: >-
-      contains(github.event.issue.body, '### Title ID') && contains(github.event.issue.body, '### Settings') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'profile-ok' || github.event.label.name == 'profile-remove')
+      github.event_name != 'issues' ||
+      (github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Profile: ') &&
+      (github.event.action == 'opened' || github.event.label.name == 'profile-ok' || github.event.label.name == 'profile-remove'))
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NUMBER: ${{ github.event.issue.number }}
-      ACTION: ${{ github.event.action }}
-      LABEL: ${{ github.event.label.name }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check it
-        if: github.event.action != 'labeled'
+      - name: Change the list
         run: |
-          gh label create profile --color 1d76db --description "A game's settings, shared from the app" --force
-          gh label create profile-ok --color 0e8a16 --description "Puts the profile in the app" --force
-          gh label create profile-remove --color b60205 --description "Takes the profile out of the app" --force
-          python3 scripts/community-profiles.py check --event "$GITHUB_EVENT_PATH" --answer answer.md || true
-          gh issue edit "$NUMBER" --add-label profile
-          # Once: an edit puts its new answer in the same place.
-          gh issue comment "$NUMBER" --body-file answer.md --edit-last --create-if-none
-
-      - name: Put it in the app, or take it out
-        if: github.event.action == 'labeled'
-        run: |
-          if [ "$LABEL" = profile-ok ]; then action=add; else action=remove; fi
+          if [ -n "$NUMBER" ]; then action=sync; else action=refresh; fi
+          gh release list --limit 200 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | .tagName' > versions.txt
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --depth=1 origin +community:refs/remotes/origin/community
+          git fetch -q --depth=1 origin +community:refs/remotes/origin/community
           git worktree add -B community list origin/community
-          done=no
-          # Another profile can be accepted at the same time: begin again from its list.
-          for attempt in 1 2 3 4 5; do
-            git fetch --depth=1 origin +community:refs/remotes/origin/community
+          outcome=
+          # Another profile can arrive at the same time: begin again from its list.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            git fetch -q --depth=1 origin +community:refs/remotes/origin/community
             git -C list reset -q --hard origin/community
-            if ! python3 scripts/community-profiles.py "$action" --event "$GITHUB_EVENT_PATH" --index list/index.json --answer answer.md; then
-              gh issue edit "$NUMBER" --remove-label "$LABEL"
-              gh issue comment "$NUMBER" --body-file answer.md
-              exit 0
-            fi
-            git -C list add index.json
-            if git -C list diff --cached --quiet; then done=yes; break; fi
-            git -C list commit -q -m "Profile $NUMBER: $action"
-            if git -C list push -q origin HEAD:community; then done=yes; break; fi
-            sleep $((attempt * 3))
+            came=$(python3 scripts/community-profiles.py "$action" --event "$GITHUB_EVENT_PATH" --folder list --versions versions.txt --answer answer.md)
+            git -C list add -A index.json games
+            if git -C list diff --cached --quiet; then outcome=$came; break; fi
+            git -C list commit -q -m "${NUMBER:+Profile $NUMBER: }$came"
+            if git -C list push -q origin HEAD:community; then outcome=$came; break; fi
+            sleep $((attempt * 2 + RANDOM % 4))
           done
-          [ "$done" = yes ]
-          gh issue comment "$NUMBER" --body-file answer.md
-          if [ "$action" = add ]; then
-            gh issue edit "$NUMBER" --remove-label profile-remove || true
-            gh issue close "$NUMBER" --reason completed
-          else
-            gh issue edit "$NUMBER" --remove-label profile-ok || true
-            gh issue close "$NUMBER" --reason "not planned"
-          fi
+          [ -n "$outcome" ]
+          echo "$outcome"
+          [ -n "$NUMBER" ] || exit 0
+          gh label create profile --color 1d76db --description "A game's settings, shared from the overlay" --force
+          gh label create profile-ok --color 0e8a16 --description "Verified: it works" --force
+          gh label create profile-remove --color b60205 --description "Out of the list" --force
+          if [ -s answer.md ]; then gh issue comment "$NUMBER" --body-file answer.md; fi
+          case "$outcome" in
+            added | verified) gh issue close "$NUMBER" --reason completed ;;
+            *) gh issue close "$NUMBER" --reason "not planned" ;;
+          esac

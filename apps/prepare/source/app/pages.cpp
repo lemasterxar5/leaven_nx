@@ -1,18 +1,21 @@
 // Copyright 2026 leaven_nx contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The community's profiles, the page that shares one, and the culture.
+// The community's profiles, and the culture.
 
 #include "culture.hpp"
 #include "palette.hpp"
 #include "ui.hpp"
 
+#include <lsfg/common/community.hpp>
 #include <lsfg/common/language.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <numeric>
+#include <cstdio>
 #include <span>
+#include <string>
 #include <utility>
 
 namespace leaven::app {
@@ -24,12 +27,18 @@ using lsfg::language::tr;
 
 using State = CommunityWork::State;
 
-// Where it was tried, in words.
-[[nodiscard]] const char* tried_in(const SharedProfile& shared) {
-    return shared.docked && shared.handheld ? tr("Tried on the TV and handheld")
-        : shared.docked                     ? tr("Tried on the TV")
-        : shared.handheld                   ? tr("Tried handheld")
-                                            : tr("It does not say where it was tried");
+using community::Shared;
+using community::Trust;
+
+[[nodiscard]] constexpr Colour tone_of(const Trust trust) noexcept {
+    return trust == Trust::verified ? good : trust == Trust::very_old ? warn : soft;
+}
+
+// "30 + 30 fps, TV", or only where it was played.
+[[nodiscard]] std::string title_of(const Shared& shared) {
+    const std::string rate = community::rate_text(shared);
+    const char* const where = shared.docked ? tr("TV") : tr("Handheld");
+    return rate.empty() ? where : rate + "  ·  " + where;
 }
 
 } // namespace
@@ -49,51 +58,39 @@ void App::open_community(const std::uint64_t id) {
     go(Page::community);
 }
 
-void App::open_share() {
-    save_now();
-    shared_ = host_.packed(community_of_);
-    if (shared_.empty()) {
-        say(tr("Change something in this game first: it has no settings of its own"), false);
-        return;
-    }
-    const Game* const game = game_by(community_of_);
-    code_ = make_code(share_address(shared_, community_of_, game != nullptr ? std::string_view{game->name} : std::string_view{}, host_.version()));
-    go(Page::share);
+float App::trust_mark(const float x, const float y, const Trust trust) {
+    const char* const name = tr(community::trust_name(trust));
+    const float wide = canvas_->font().width(15.0F, name) + 22.0F;
+    canvas_->fill({x - wide, y, wide, 24.0F}, 12.0F, tone_of(trust).alpha(0.16F));
+    canvas_->text(x - wide * 0.5F, y + 2.5F, 15.0F, name, tone_of(trust), Align::centre);
+    return wide;
 }
 
-void App::shared_text(const Rect box, const SharedProfile& shared, const bool installed) {
+void App::shared_text(const Rect box, const Shared& shared, const bool installed) {
     float y = box.y;
-    const std::vector<std::string> title = canvas_->wrap(25.0F, shared.title, box.w);
-    for (std::size_t index = 0; index < std::min<std::size_t>(title.size(), 2); ++index) {
-        canvas_->text(box.x, y, 25.0F, title[index], ink, Align::left, true);
-        y += 34.0F;
-    }
-    canvas_->text_in(box.x, y + 2.0F, 17.0F, box.w, shared.game_name, real);
-    y += 29.0F;
-    std::string from = format(tr("By %s"), shared.by.empty() ? "?" : shared.by.c_str());
-    for (const std::string& more : {shared.date, shared.version.empty() ? std::string{} : "leaven_nx " + shared.version}) {
-        if (!more.empty()) {
-            from += "  ·  " + more;
-        }
-    }
-    canvas_->text_in(box.x, y, 16.0F, box.w, from, faint);
-    y += 25.0F;
-    canvas_->text_in(box.x, y, 16.0F, box.w, tried_in(shared), shared.docked || shared.handheld ? good : warn);
-    y += 38.0F;
+    const Trust trust = community::trust_of(shared, community_list_->old_before);
+    const float taken = trust_mark(box.x + box.w, y + 7.0F, trust);
+    canvas_->text_in(box.x, y, 25.0F, box.w - taken - 14.0F, title_of(shared), ink, true);
+    y += 40.0F;
+    canvas_->text_in(box.x, y, 17.0F, box.w, shared.game_name, real);
+    y += 30.0F;
+    y = canvas_->paragraph(box.x, y, 16.5F, box.w, tr(community::trust_text(trust)), tone_of(trust)) + 14.0F;
 
     // What it changes, as this app calls it.
     if (community_read_ != &shared) {
         community_read_ = &shared;
-        community_values_ = read_values(unpack_profile(shared.settings, shared.game, {}, 60)).value_or(Values{});
+        community_values_ = read_values(community::unpack_profile(shared.settings, shared.game, {}, 60)).value_or(Values{});
     }
     const std::span<const Group> groups = app::groups();
-    const auto fact = [&](const Option& option, const char* const name) {
-        const std::vector<std::string> names = option.names(community_values_);
-        const std::string& value = names[std::min(option.get(community_values_), names.size() - 1U)];
+    const auto line_of = [&](const char* const name, const std::string& value) {
         const float wide = canvas_->font().width(16.5F, value);
         canvas_->text(box.x + box.w, y, 16.5F, value, soft, Align::right);
         canvas_->text_in(box.x, y, 16.5F, box.w - wide - 14.0F, name, faint);
         y += 26.0F;
+    };
+    const auto fact = [&](const Option& option, const char* const name) {
+        const std::vector<std::string> names = option.names(community_values_);
+        line_of(name, names[std::min(option.get(community_values_), names.size() - 1U)]);
     };
     for (const Option& option : groups[0].options) {
         fact(option, tr(option.name));
@@ -101,26 +98,30 @@ void App::shared_text(const Rect box, const SharedProfile& shared, const bool in
     fact(groups[1].options[0], tr(groups[1].name));
     fact(groups[2].options[0], tr(groups[2].options[0].name));
     fact(groups[4].options[1], tr(groups[4].options[1].name));
-    y += 14.0F;
-    const std::string& words = shared.notes;
-    const std::vector<std::string> notes = canvas_->wrap(17.0F, words, box.w);
-    for (std::size_t index = 0; index < notes.size() && y + 24.0F < box.y + box.h; ++index) {
-        canvas_->text(box.x, y, 17.0F, notes[index], soft);
-        y += 24.0F;
+    y += 12.0F;
+    // And what it was measured with.
+    if (shared.gpu_mhz != 0) {
+        line_of(tr("Console's GPU"), std::to_string(shared.gpu_mhz) + " MHz");
     }
+    if (shared.cost_us != 0) {
+        std::array<char, 24> text{};
+        std::snprintf(text.data(), text.size(), "%u.%02u ms", static_cast<unsigned>(shared.cost_us / 1000U),
+            static_cast<unsigned>(shared.cost_us % 1000U / 10U));
+        line_of(tr("leaven_nx, for each frame"), text.data());
+    }
+    line_of(tr("Shared"), shared.date + "  ·  leaven_nx " + shared.version);
     if (!installed) {
         canvas_->text_in(box.x, box.y + box.h + 4.0F, 16.5F, box.w, tr("This game is not on this console"), warn);
     }
 }
 
-void App::community() {
+void App::community_page() {
     host_.preview({});
     background();
     const CommunityWork work = host_.community_work();
     const Game* const game = community_of_ != 0 ? game_by(community_of_) : nullptr;
     header(community_of_ == 0 ? std::string_view{tr("Community")} : game != nullptr ? std::string_view{game->name} : std::string_view{},
-        community_of_ == 0 ? tr("Profiles made by other players. To share yours, choose the game in Games")
-                           : tr("Profiles made by other players for this game"));
+        tr("Profiles of other players. Share yours from the overlay, with the game open"));
 
     // Made again only when something it is made of changed.
     const auto& games = host_.games();
@@ -132,7 +133,7 @@ void App::community() {
         community_counts_ = {};
         community_read_ = nullptr;
         if (community_list_ != nullptr) {
-            for (const SharedProfile& shared : *community_list_) {
+            for (const Shared& shared : community_list_->profiles) {
                 const bool here = game_by(shared.game) != nullptr;
                 community_counts_[0] += here ? 1U : 0U;
                 ++community_counts_[1];
@@ -164,10 +165,8 @@ void App::community() {
         button_mark(x + 2.0F, 37.0F, "R", night, faint);
     }
 
-    // What can be done with this game's own first, and then the profiles.
-    enum class Kind : std::uint8_t { share, back, profile };
-    const int own = community_of_ == 0 ? 0 : community_aside_ ? 2 : 1;
-    const auto kind_of = [own](const int index) { return index >= own ? Kind::profile : index == 0 ? Kind::share : Kind::back; };
+    // What the player had first, and then the profiles.
+    const int own = community_of_ != 0 && community_aside_ ? 1 : 0;
     const int count = own + static_cast<int>(community_rows_.size());
     const Rect area{edge, 104.0F, 556.0F, foot - 108.0F};
     constexpr float pitch = 68.0F;
@@ -197,11 +196,11 @@ void App::community() {
         const float n = share(index);
         const float middle = box.y + box.h * 0.5F;
         const float r = mix(21.0F, 25.0F, n);
-        const Kind kind = kind_of(index);
-        std::string_view title;
+        std::string title;
         std::string below;
-        if (kind == Kind::profile) {
-            const SharedProfile& shared = *community_rows_[static_cast<std::size_t>(index - own)];
+        float room = box.w - 74.0F;
+        if (index >= own) {
+            const Shared& shared = *community_rows_[static_cast<std::size_t>(index - own)];
             const Game* const its = game_by(shared.game);
             canvas_->cell({box.x + 30.0F, middle, r, its != nullptr ? Cell::Tone::real : Cell::Tone::asleep}, {}, 0.085F, mix(0.86F, 1.0F, n));
             if (its != nullptr && its->icon != textures::none) {
@@ -210,14 +209,15 @@ void App::community() {
             } else {
                 icon(0, box.x + 18.0F, middle - 12.0F, 24.0F, soft);
             }
-            title = shared.title;
-            below = (community_of_ == 0 ? shared.game_name + "  ·  " : std::string{}) + format(tr("By %s"), shared.by.empty() ? "?" : shared.by.c_str());
+            title = title_of(shared);
+            below = community_of_ == 0 ? shared.game_name : shared.date + "  ·  leaven_nx " + shared.version;
+            room -= trust_mark(box.x + box.w - 8.0F, box.y + 8.0F, community::trust_of(shared, community_list_->old_before)) + 12.0F;
         } else {
-            row_cell(box.x + 30.0F, middle, 21.0F, n, kind == Kind::share ? Cell::Tone::real : Cell::Tone::asleep, kind == Kind::share ? n : 0.0F);
-            title = kind == Kind::share ? tr("Share your settings") : tr("Back to what you had");
-            below = kind == Kind::share ? tr("For everyone, with your phone") : tr("Your own profile, kept since then");
+            row_cell(box.x + 30.0F, middle, 21.0F, n, Cell::Tone::asleep, 0.0F);
+            title = tr("Back to what you had");
+            below = tr("Your own profile, kept since then");
         }
-        canvas_->text_in(box.x + 68.0F, box.y + 7.0F, 20.0F, box.w - 74.0F, title, mix(soft, ink, n));
+        canvas_->text_in(box.x + 68.0F, box.y + 7.0F, 20.0F, room, title, mix(soft, ink, n));
         canvas_->text_in(box.x + 68.0F, box.y + 34.0F, 15.5F, box.w - 74.0F, below, faint);
         if (in_.touch_y >= area.y && in_.touch_y < area.y + area.h && pressed(box)) {
             // The first touch chooses it, and the next one does it.
@@ -239,7 +239,7 @@ void App::community() {
         note = said(work.problem);
         tone = bad;
     } else if (community_rows_.empty()) {
-        note = community_of_ != 0 ? tr("Nobody has shared one for this game yet. Yours can be the first.")
+        note = community_of_ != 0 ? tr("Nobody has shared one for this game yet. Yours can be the first: open the overlay in the game, and Community.")
             : community_all_ || community_counts_[1] == 0
             ? tr("There are no shared profiles yet.")
             : tr("There are none for your games yet. The other list has all of them.");
@@ -251,26 +251,20 @@ void App::community() {
 
     // The chosen one.
     const Rect button{right.x, 592.0F, right.w, 50.0F};
-    const SharedProfile* chosen = nullptr;
+    const Shared* chosen = nullptr;
     const Game* its = nullptr;
     const char* label = nullptr;
     if (count != 0) {
-        const Kind kind = kind_of(community_cursor_);
-        if (kind == Kind::profile) {
+        if (community_cursor_ >= own) {
             chosen = community_rows_[static_cast<std::size_t>(community_cursor_ - own)];
             its = game_by(chosen->game);
             shared_text(right, *chosen, its != nullptr);
             label = tr("Use this profile");
         } else {
-            const bool sharing = kind == Kind::share;
-            canvas_->text_in(right.x, right.y, 25.0F, right.w, sharing ? tr("Share your settings") : tr("Back to what you had"), ink, true);
+            canvas_->text_in(right.x, right.y, 25.0F, right.w, tr("Back to what you had"), ink, true);
             canvas_->paragraph(right.x, right.y + 46.0F, 18.0F, right.w,
-                sharing ? tr("If this game goes well with your settings, others can have them too.\n\nThe app shows a code. Your phone opens a "
-                             "form with it on GitHub, already filled in: you write how it goes and send it with your account. It "
-                             "shows here once it is accepted.\n\nIt has the game, its settings and leaven_nx's version. Nothing else.")
-                        : tr("The profile you had before you used one of the community's. The one you have now is lost."),
-                soft, 1.45F);
-            label = sharing ? tr("Show the code") : tr("Bring it back");
+                tr("The profile you had before you used one of the community's. The one you have now is lost."), soft, 1.45F);
+            label = tr("Bring it back");
         }
         const bool can = chosen == nullptr || its != nullptr;
         big_button(button, label, true, can);
@@ -292,8 +286,6 @@ void App::community() {
                         say(tr("This could not be saved to the card"), false);
                     }
                 });
-        } else if (kind_of(community_cursor_) == Kind::share) {
-            open_share();
         } else if (host_.bring_back(community_of_)) {
             open_game(community_of_);
             say(tr("Your own profile is back"));
@@ -308,62 +300,6 @@ void App::community() {
         } else {
             go(Page::home);
         }
-    }
-}
-
-void App::share_page() {
-    host_.preview({});
-    background();
-    const Game* const game = game_by(community_of_);
-    header(tr("Share your settings"), game != nullptr ? std::string_view{game->name} : std::string_view{});
-
-    // Dark on white, with its margin: what every phone reads.
-    const Rect paper{edge, 104.0F, 540.0F, 540.0F};
-    canvas_->shadow(paper, 26.0F, 30.0F, real.alpha(0.20F));
-    canvas_->fill(paper, 26.0F, Colour{0xFF, 0xFF, 0xFF});
-    if (code_.side != 0) {
-        const float square = (paper.w - 52.0F) / static_cast<float>(code_.side);
-        for (int y = 0; y < code_.side; ++y) {
-            for (int x = 0; x < code_.side; ++x) {
-                if (!code_.at(x, y)) {
-                    continue;
-                }
-                int end = x + 1;
-                while (end < code_.side && code_.at(end, y)) {
-                    ++end;
-                }
-                // A little over the next row, or a line shows between them.
-                canvas_->fill({paper.x + 26.0F + square * static_cast<float>(x), paper.y + 26.0F + square * static_cast<float>(y),
-                                  square * static_cast<float>(end - x), square + 0.25F},
-                    0, deep);
-                x = end;
-            }
-        }
-    } else {
-        canvas_->paragraph(paper.x + 40.0F, paper.y + 220.0F, 19.0F, paper.w - 80.0F, tr("These settings do not fit in a code."), night);
-    }
-
-    constexpr float right = 636.0F;
-    constexpr float wide = screen_width - edge - right;
-    const std::array<const char*, 4> steps{tr("Point your phone's camera at the code and open its link."),
-        tr("Sign in to GitHub. An account is free."),
-        tr("Write a name for the profile and how the game goes with it, and send it."),
-        tr("Once it is accepted, everyone sees it here.")};
-    float y = 110.0F;
-    for (std::size_t index = 0; index < steps.size(); ++index) {
-        canvas_->cell({right + 20.0F, y + 20.0F, 19.0F, index + 1 == steps.size() ? Cell::Tone::made : Cell::Tone::real});
-        canvas_->text(right + 20.0F, y + 7.0F, 19.0F, std::to_string(index + 1), ink, Align::centre, true);
-        const float end = canvas_->paragraph(right + 56.0F, y + 7.0F, 18.5F, wide - 56.0F, steps[index], soft);
-        y = std::max(end + 10.0F, y + 52.0F);
-    }
-    y += 10.0F;
-    canvas_->text(right, y, 17.0F, tr("This is all it carries:"), faint);
-    y = canvas_->paragraph(right, y + 28.0F, 15.5F, wide, shared_, real);
-    canvas_->paragraph(right, y + 10.0F, 16.0F, wide, tr("With the game's name and number, and leaven_nx's version. GitHub shows your user name there."), faint);
-    hints({{"B", tr("Back")}});
-    if (in_.b) {
-        const std::uint64_t id = community_of_;
-        open_community(id);
     }
 }
 

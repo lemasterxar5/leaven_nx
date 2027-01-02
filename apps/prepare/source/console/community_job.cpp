@@ -3,22 +3,20 @@
 
 #include "community_job.hpp"
 
-#include "network.hpp"
-
 #include <lsfg/common/language.hpp>
+#include <lsfg/common/network.hpp>
 
 #include <memory>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace leaven::console {
 namespace {
 
+namespace network = lsfg::network;
 using lsfg::language::english;
 using State = app::CommunityWork::State;
 
-constexpr const char* address = "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/index.json";
 constexpr std::size_t most_text = 4U << 20U;
 
 } // namespace
@@ -32,22 +30,21 @@ void CommunityJob::look() {
     end({State::looking, before.list, {}});
     const bool started = worker_.start([this, before] {
         std::string text;
-        const network::Answer answer = network::fetch(address, text, most_text, stop_);
+        const network::Answer answer = network::fetch(lsfg::community::list_address, text, most_text, stop_);
         // No list yet is an empty one.
         if (!answer.problem.empty() && answer.status != 404) {
             end({State::failed, before.list, answer.problem});
             return;
         }
-        bool known = false;
-        std::vector<app::SharedProfile> list;
+        auto list = std::make_shared<lsfg::community::List>();
         if (answer.status != 404) {
-            list = app::read_shared(text, known);
-            if (!known) {
+            *list = lsfg::community::read_list(text);
+            if (!list->known) {
                 end({State::failed, before.list, english("GitHub's answer could not be read.")});
                 return;
             }
         }
-        end({State::ready, std::make_shared<const std::vector<app::SharedProfile>>(std::move(list)), {}});
+        end({State::ready, std::move(list), {}});
     });
     if (!started) {
         end({State::failed, before.list, english("There is not enough memory to look.")});

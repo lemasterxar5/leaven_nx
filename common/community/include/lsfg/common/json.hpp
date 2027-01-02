@@ -3,7 +3,7 @@
 
 #pragma once
 
-// Just enough JSON to read GitHub's list of releases.
+// Just enough JSON to read GitHub's list of releases and the community's.
 
 #include <optional>
 #include <string>
@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace leaven::app::json {
+namespace lsfg::json {
 
 struct Value {
     enum class Kind { null, boolean, number, text, list, object };
@@ -30,4 +30,4 @@ struct Value {
 // Empty when the text is not JSON, or is nested deeper than 32.
 [[nodiscard]] std::optional<Value> parse(std::string_view text);
 
-} // namespace leaven::app::json
+} // namespace lsfg::json

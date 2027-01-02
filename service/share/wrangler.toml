@@ -1,0 +1,27 @@
+# Copyright 2026 leaven_nx contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The service behind "Share my settings" (src/index.js), on Cloudflare's free
+# plan. To put it up: "wrangler deploy", and then the secret GITHUB_TOKEN, a
+# GitHub key of this repository alone with the permission to write its issues.
+# Its address goes in share.json, in the branch "community".
+
+name = "leaven-nx-share"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+REPOSITORY = "lemasterxar5/leaven_nx"
+
+# How many each connection has sent in the day. Made when it is put up.
+[[kv_namespaces]]
+binding = "COUNTS"
+
+[[ratelimits]]
+name = "BURST"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 3
+  period = 60

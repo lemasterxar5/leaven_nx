@@ -53,6 +53,8 @@ target_link_libraries(
     leaven_nx_overlay
     PRIVATE
         leaven_nx_overlay_framework
+        lsfg::community
+        lsfg::network
         lsfg::policy
         lsfg::profile
         lsfg::protocol

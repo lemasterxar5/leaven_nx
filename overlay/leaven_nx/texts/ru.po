@@ -7,6 +7,112 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "Проверен"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "Очень старый"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "Не проверен"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "Авторы leaven_nx его проверили."
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "Сделан в очень старой версии: с вашей может работать плохо."
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "У того, кто поделился, он работает. Больше его пока никто не проверял."
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "In use"
+msgstr "Используется"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Looking"
+msgstr "Поиск"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet"
+msgstr "Нет интернета"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No answer"
+msgstr "Нет ответа"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet"
+msgstr "Пока нет"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "A profile of the community"
+msgstr "Профиль сообщества"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Use this profile"
+msgstr "Использовать профиль"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Failed"
+msgstr "Ошибка"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "Перезапустите игру"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Your own profile is kept: you can go back"
+msgstr "Ваш профиль сохранится: можно вернуться"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "Частота кадров"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Played"
+msgstr "Режим"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "Док"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "Портативный"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "Генерация кадров"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
@@ -17,6 +123,140 @@ msgstr ""
 #: overlay/leaven_nx/source/main.cpp
 msgid "Off"
 msgstr "Выкл."
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "%u lines"
+msgstr "%u строк"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "Апскейлер"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "Сглаживание"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "Отложено для игры"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "GPU на плагин"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "%u.%02u мс на кадр"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "GPU консоли"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared"
+msgstr "Добавлен"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Community"
+msgstr "Сообщество"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Profiles for this game"
+msgstr "Профили для этой игры"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Yours"
+msgstr "Ваш профиль"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Share my settings"
+msgstr "Поделиться моими"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Go back to my own profile"
+msgstr "Вернуть мой профиль"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Look by itself"
+msgstr "Искать самому"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sharing measures 10 seconds of the game and sends its name, these settings, the frame rate, the plugin's time and the GPU's clock. Nothing about you or your console. It is public from then on."
+msgstr "Замеряются 10 секунд игры и отправляются её название, эти настройки, частота кадров, время плагина и частота GPU. Ничего о вас и вашей консоли. После этого профиль виден всем."
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet: look again"
+msgstr "Нет интернета: повторить"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "GitHub does not answer: look again"
+msgstr "GitHub не отвечает: повторить"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet: yours can be the first"
+msgstr "Пока нет: ваш может быть первым"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Plugin is off"
+msgstr "Плагин выключен"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Save first"
+msgstr "Сначала сохраните"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Nothing is on yet"
+msgstr "Ничего не включено"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Already shared"
+msgstr "Уже есть"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not generating"
+msgstr "Не генерирует"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Measuring: %u s"
+msgstr "Замер: %u с"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again"
+msgstr "Повторите"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Game is stopped"
+msgstr "Игра стоит"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sending"
+msgstr "Отправка"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared, thanks"
+msgstr "Готово, спасибо"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not open yet"
+msgstr "Ещё не открыто"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not accepted"
+msgstr "Не принято"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again later"
+msgstr "Попробуйте позже"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "up to %u MB"
@@ -42,18 +282,6 @@ msgstr ", у игры больше нет"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "%s, restart the game"
 msgstr "%s, перезапустите игру"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/main.cpp
-msgid "Failed"
-msgstr "Ошибка"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Set aside for this game"
-msgstr "Отложено для игры"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Take it from the running game"
@@ -137,16 +365,6 @@ msgid "Generated frame's height (A more, Y less)"
 msgstr "Высота созданного кадра (A больше, Y меньше)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Docked"
-msgstr "Док"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Handheld"
-msgstr "Портативный"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Motion estimation"
 msgstr "Оценка движения"
 
@@ -161,10 +379,6 @@ msgstr "Масштаб потока"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Jagged edges (more GPU)"
 msgstr "Лесенки на краях (больше GPU)"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Antialiasing"
-msgstr "Сглаживание"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"
@@ -283,12 +497,6 @@ msgstr "Прямой вывод, игры RGBA"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Direct output, BGRA games"
 msgstr "Прямой вывод, игры BGRA"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Upscaler"
-msgstr "Апскейлер"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Mode"
@@ -510,10 +718,6 @@ msgid "The plugin is not in this game"
 msgstr "Плагина нет в этой игре"
 
 #: overlay/leaven_nx/source/main.cpp
-msgid "Frame Generation"
-msgstr "Генерация кадров"
-
-#: overlay/leaven_nx/source/main.cpp
 msgid "This game closed as it opened with leaven_nx"
 msgstr "Игра закрылась при запуске с leaven_nx"
 
@@ -524,10 +728,6 @@ msgstr "Игра не показала картинку с leaven_nx"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Try again at its next start"
 msgstr "Попробовать при следующем запуске"
-
-#: overlay/leaven_nx/source/main.cpp
-msgid "Restart the game"
-msgstr "Перезапустите игру"
 
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/main.cpp
@@ -725,10 +925,6 @@ msgid "Generating: %u lines, %u MB"
 msgstr "Генерация: %u строк, %u МБ"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Frame rate"
-msgstr "Частота кадров"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Real + generated"
 msgstr "Игра + созданные"
 
@@ -741,16 +937,8 @@ msgid "Generated frames"
 msgstr "Созданные кадры"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Plugin GPU time"
-msgstr "GPU на плагин"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Plugin memory"
 msgstr "Память плагина"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Console GPU"
-msgstr "GPU консоли"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Console CPU / RAM"
@@ -791,10 +979,6 @@ msgstr "%s, %u Гц"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%s to %ux%u"
 msgstr "%s в %ux%u"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "%u.%02u ms a frame"
-msgstr "%u.%02u мс на кадр"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%u MB (%u in use)"

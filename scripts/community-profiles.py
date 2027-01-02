@@ -1,18 +1,19 @@
 # Copyright 2026 leaven_nx contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The community's profiles: from a form on GitHub to the app's list.
+"""The community's profiles: from what a player shares to the app's list.
 
-The app's "Share your settings" opens .github/ISSUE_TEMPLATE/profile.yml
-filled in. .github/workflows/community.yml runs this on each one:
+The overlay's "Share my settings" goes to service/share, which opens an issue.
+.github/workflows/community.yml runs this with each one:
 
-check   reads the form and says what is wrong with it, if anything.
-add     puts it in the list the app downloads (index.json), or in the place
-        of the one the same form had before.
-remove  takes it out.
+sync     puts the issue's profile in the list, or takes it out, as its labels
+         say: every one that can be read is there, unverified; with profile-ok
+         it is verified, and with profile-remove it is not there.
+refresh  looks again at which versions are very old, after a new one.
 
-What a form says is never trusted: it is read as data, and only what the app
-would read is kept.
+The list is index.json, and games/<title id>.json with those of each game.
+What arrives is never trusted: it is read as data, and only what the app would
+read is kept.
 """
 
 import argparse
@@ -23,16 +24,11 @@ import sys
 
 FORMAT = 1
 MOST_PROFILES = 4000
-# The form's headings (profile.yml), in the order they are asked.
-FIELDS = {
-    "Name of the profile": "title",
-    "Game": "name",
-    "Title ID": "game",
-    "leaven_nx version": "version",
-    "Settings": "settings",
-    "How does the game go with it?": "notes",
-    "Where did you try it?": "tried",
-}
+MOST_OF_A_GAME = 30
+# A profile is very old when this many versions have come out after its own.
+VERSIONS_TO_BE_OLD = 5
+VERIFIED = "profile-ok"
+REMOVED = "profile-remove"
 WORD = re.compile(r"[a-z0-9_]{1,32}=[a-z0-9_.-]{1,32}")
 FLAG = {"true", "false"}
 # What common/profile reads, and from where to where: a number's limits, or
@@ -74,24 +70,8 @@ def one_line(text, most):
     return " ".join(text.split())[:most].strip()
 
 
-def fields_of(body):
-    """What is under each of the form's headings."""
-    out = {}
-    now = None
-    for line in body.replace("\r\n", "\n").split("\n"):
-        heading = FIELDS.get(line[4:].strip()) if line.startswith("### ") else None
-        # Only the first of each, in their order: the notes can have headings too.
-        if heading and heading not in out:
-            now = heading
-            out[now] = []
-        elif now:
-            out[now].append(line)
-    return {name: "\n".join(lines).strip() for name, lines in out.items()}
-
-
 def settings_of(text):
-    text = re.sub(r"^```\w*$", "", text, flags=re.MULTILINE)
-    words = text.split()
+    words = text.split() if isinstance(text, str) else []
     if not words:
         raise Wrong("there are no settings in it")
     seen = {}
@@ -116,76 +96,131 @@ def settings_of(text):
     return " ".join(words)
 
 
+def number_of(sent, name, most):
+    value = sent.get(name, 0)
+    if type(value) is not int or not 0 <= value <= most:
+        raise Wrong(f"`{name}` is not a number from 0 to {most}")
+    return value
+
+
 def profile_of(issue):
-    """The list's entry of a form, or Wrong with what to put right."""
-    said = {name: "" if text == "_No response_" else text for name, text in fields_of(issue.get("body") or "").items()}
-    game = said.get("game", "").strip().upper()
-    if not re.fullmatch(r"01[0-9A-F]{14}", game):
+    """The list's entry of an issue, or Wrong with what is not right."""
+    block = re.search(r"^```json\s*^(.*?)^```", (issue.get("body") or "").replace("\r\n", "\n"), re.DOTALL | re.MULTILINE)
+    try:
+        sent = json.loads(block[1]) if block else None
+    except ValueError:
+        sent = None
+    if not isinstance(sent, dict):
+        raise Wrong("there is no profile in it")
+    game = sent.get("game")
+    if not isinstance(game, str) or not re.fullmatch(r"01[0-9A-F]{14}", game):
         raise Wrong("the title ID is not a game's: 16 digits that begin with 01")
-    tried = said.get("tried", "").lower()
+    version = sent.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){1,2}", version):
+        raise Wrong("there is no version in it")
     return {
         "number": int(issue["number"]),
         "game": game,
-        "name": one_line(said.get("name", ""), 60) or game,
-        "title": one_line(said.get("title", ""), 60) or "Profile",
-        "by": one_line(issue["user"]["login"], 39),
+        "name": one_line(str(sent.get("name", "")), 60) or game,
         "date": issue["created_at"][:10],
-        "version": one_line(said.get("version", ""), 12),
-        "docked": "- [x] on the tv" in tried,
-        "handheld": "- [x] handheld" in tried,
-        "notes": one_line(said.get("notes", ""), 400),
-        "settings": settings_of(said.get("settings", "")),
+        "version": version,
+        "verified": "",
+        "docked": sent.get("docked") is True,
+        "real": number_of(sent, "real", 2400),
+        "made": number_of(sent, "made", 2400),
+        "cost_us": number_of(sent, "cost_us", 1_000_000),
+        "gpu_mhz": number_of(sent, "gpu_mhz", 5000),
+        "settings": settings_of(sent.get("settings")),
     }
 
 
-def read_index(path):
+def version_key(version):
+    return tuple(int(number) for number in (re.findall(r"[0-9]+", version) + ["0", "0", "0"])[:3])
+
+
+def old_before(versions):
+    """The oldest version that is not very old, or nothing while none is."""
+    newest = sorted({version_key(version) for version in versions}, reverse=True)
+    return ".".join(map(str, newest[VERSIONS_TO_BE_OLD - 1])) if len(newest) > VERSIONS_TO_BE_OLD else ""
+
+
+def sync(profiles, event, versions):
+    """The list after an issue opened or its labels changed: what came of it, and what to tell."""
+    issue = event["issue"]
+    labels = {label["name"] for label in issue.get("labels", [])}
+    before = next((entry for entry in profiles if entry["number"] == issue["number"]), None)
+    others = [entry for entry in profiles if entry["number"] != issue["number"]]
+    if REMOVED in labels:
+        return others, "removed", "This profile is not in the list."
+    try:
+        entry = profile_of(issue)
+    except Wrong as why:
+        return others, "wrong", f"This profile cannot be read: {why}."
+    same = next((other for other in others if all(other[key] == entry[key] for key in ("game", "settings", "docked"))), None)
+    if same:
+        return others, "same", f"The list has these settings for this game already: number {same['number']}."
+    if VERIFIED in labels:
+        # Put again, it is verified again with the version of now.
+        again = event.get("action") == "labeled" and event.get("label", {}).get("name") == VERIFIED
+        newest = ".".join(map(str, max(map(version_key, versions + [entry["version"]]))))
+        entry["verified"] = before["verified"] if before and before["verified"] and not again else newest
+    # A game has the name it came with first.
+    entry["name"] = next((other["name"] for other in others if other["game"] == entry["game"]), entry["name"])
+    of_game = sorted((other for other in others if other["game"] == entry["game"] and not other["verified"]), key=lambda one: one["number"])
+    extra = sum(other["game"] == entry["game"] for other in others) + 1 - MOST_OF_A_GAME
+    gone = {other["number"] for other in of_game[:max(extra, 0)]}
+    others = [other for other in others if other["number"] not in gone]
+    if len(others) >= MOST_PROFILES:
+        return others, "wrong", "The list is full."
+    return others + [entry], "verified" if entry["verified"] else "added", ""
+
+
+def read_list(folder):
+    path = folder / "index.json"
     if not path.exists():
-        return {"format": FORMAT, "profiles": []}
+        return []
     index = json.loads(path.read_text(encoding="utf-8"))
     if index.get("format") != FORMAT:
         raise SystemExit(f"{path} is of another version")
-    return index
+    return index["profiles"]
 
 
-def write_index(path, index):
-    index["profiles"].sort(key=lambda entry: (entry["game"], entry["number"]))
-    path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+def write_list(folder, profiles, versions):
+    profiles = sorted(profiles, key=lambda entry: (entry["game"], entry["number"]))
+
+    def write(path, some):
+        text = json.dumps({"format": FORMAT, "old_before": old_before(versions), "profiles": some}, ensure_ascii=False, indent=1)
+        path.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+    write(folder / "index.json", profiles)
+    games = folder / "games"
+    games.mkdir(exist_ok=True)
+    names = {entry["game"] for entry in profiles}
+    for path in games.glob("*.json"):
+        if path.stem not in names:
+            path.unlink()
+    for name in names:
+        write(games / f"{name}.json", [entry for entry in profiles if entry["game"] == name])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["check", "add", "remove"])
-    parser.add_argument("--event", type=pathlib.Path, required=True, help="what GitHub sends of the form")
-    parser.add_argument("--index", type=pathlib.Path, help="the app's list")
-    parser.add_argument("--answer", type=pathlib.Path, help="where to write what to tell who sent it")
+    parser.add_argument("action", choices=["sync", "refresh"])
+    parser.add_argument("--folder", type=pathlib.Path, required=True, help="where the list is")
+    parser.add_argument("--versions", type=pathlib.Path, required=True, help="the published versions, one on each line")
+    parser.add_argument("--event", type=pathlib.Path, help="what GitHub sends of the issue")
+    parser.add_argument("--answer", type=pathlib.Path, help="where to write what to tell in the issue")
     given = parser.parse_args()
-    issue = json.loads(given.event.read_text(encoding="utf-8"))["issue"]
-    answer = ""
-    wrong = False
-    if given.action == "remove":
-        index = read_index(given.index)
-        index["profiles"] = [entry for entry in index["profiles"] if entry["number"] != issue["number"]]
-        write_index(given.index, index)
-        answer = "This profile is no longer in the app."
-    else:
-        try:
-            entry = profile_of(issue)
-            if given.action == "check":
-                answer = "Thank you. This profile can be read, and waits to be accepted."
-            else:
-                index = read_index(given.index)
-                index["profiles"] = [old for old in index["profiles"] if old["number"] != entry["number"]] + [entry]
-                if len(index["profiles"]) > MOST_PROFILES:
-                    raise Wrong("the list is full")
-                write_index(given.index, index)
-                answer = "Thank you. This profile is in the app now: Community, or the game's Community profiles."
-        except Wrong as why:
-            wrong = True
-            answer = f"This profile cannot be read: {why}. Edit the form to put it right, or share it from the app again."
+    versions = [line for line in given.versions.read_text(encoding="utf-8").split() if re.search("[0-9]", line)]
+    profiles = read_list(given.folder)
+    outcome, answer = "refreshed", ""
+    if given.action == "sync":
+        profiles, outcome, answer = sync(profiles, json.loads(given.event.read_text(encoding="utf-8")), versions)
+    write_list(given.folder, profiles, versions)
     if given.answer:
-        given.answer.write_text(answer + "\n", encoding="utf-8", newline="\n")
-    print(answer)
-    return 1 if wrong else 0
+        given.answer.write_text(answer + "\n" if answer else "", encoding="utf-8", newline="\n")
+    print(outcome)
+    return 0
 
 
 if __name__ == "__main__":

@@ -11,8 +11,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace leaven::app {
@@ -77,5 +79,8 @@ struct Group {
 };
 
 [[nodiscard]] std::span<const Group> groups();
+
+// A profile's values, nothing when it cannot be read.
+[[nodiscard]] std::optional<Values> read_values(std::string_view profile);
 
 } // namespace leaven::app

@@ -29,9 +29,9 @@ class Group:
 # whole: every text in them is shown, with no tr() around it. others: the
 # plugin's messages, in English in its log; a .po has those it wants of them.
 GROUPS = [
-    Group("apps/prepare/texts", ["apps/prepare/source/**/*.?pp"],
+    Group("apps/prepare/texts", ["apps/prepare/source/**/*.?pp", "common/community/src/*.cpp", "common/network/src/*.cpp"],
         whole=["apps/prepare/source/app/options.cpp", "apps/prepare/source/app/help.cpp"]),
-    Group("overlay/leaven_nx/texts", ["overlay/leaven_nx/source/*.?pp"],
+    Group("overlay/leaven_nx/texts", ["overlay/leaven_nx/source/*.?pp", "common/community/src/*.cpp"],
         others=["runtime/plugin/source/framegen/presenter.cpp", "runtime/plugin/source/framegen/frame_gen.cpp",
             "common/protocol/src/protocol.cpp"]),
 ]

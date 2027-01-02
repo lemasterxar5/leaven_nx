@@ -48,11 +48,18 @@ THE APP
   change there starts with the game. The TV's refresh and troubleshooting are
   only in the overlay.
 
-  Community: the profiles other players shared, to use one with a button. To
-  share yours, open the game in Games, then "Community profiles" and "Share
-  your settings": your phone reads a code and opens a form on GitHub, already
-  filled in. It needs a GitHub account, and the profile shows in the app once it
-  is accepted. Yours is kept when you use another's, and you can go back to it.
+  Community: the profiles other players shared, with the frames they measured,
+  to use one with a button. With a game open, the overlay's main page tells of
+  those of that game; the app has them all. Yours is kept when you use
+  another's, and you can go back to it. Each one has a label:
+    Verified    leaven_nx's authors have checked it.
+    Unverified  it works for who shared it, and nobody else has checked it yet.
+    Very old    five or more versions have come out since: it may not go well.
+  To share yours, in the overlay with the game open: Community, "Share my
+  settings". It measures 10 seconds and sends the game, its settings, the frame
+  rate, the plugin's time and the GPU's clock, with nothing about you or your
+  console. It is public from then on. The overlay looks for profiles when it is
+  opened over a game: to stop it, turn off "Look by itself" there.
 
   The app looks for a new version when it opens, and only tells you. To stop it,
   turn off "Look when the app opens" in "Update".

@@ -5,9 +5,11 @@
 
 #include <lsfg/common/language.hpp>
 #include <lsfg/common/policy.hpp>
+#include <lsfg/common/profile.hpp>
 
 #include <algorithm>
 #include <array>
+#include <memory>
 
 namespace leaven::app {
 namespace {
@@ -388,6 +390,20 @@ bool Option::is_switch() const noexcept {
 std::span<const Group> groups() {
     static const std::vector<Group> all = make();
     return all;
+}
+
+std::optional<Values> read_values(const std::string_view text) {
+    const auto from = std::make_unique<lsfg::profile::Profile>();
+    if (!lsfg::succeeded(lsfg::profile::parse(text, *from))) {
+        return std::nullopt;
+    }
+    Values out;
+    if (from->has_settings) {
+        out.control = from->settings;
+    }
+    out.reserve_mb = from->presentation.reserve_mb;
+    out.reserve_running = from->presentation.reserve_mb != 0 && from->presentation.reserve_running;
+    return out;
 }
 
 } // namespace leaven::app

@@ -255,10 +255,7 @@ public:
     [[nodiscard]] app::CommunityWork community_work() override {
         return community_.work();
     }
-    [[nodiscard]] std::string packed(const std::uint64_t id) override {
-        return app::pack_profile(profiles::text(root, id));
-    }
-    [[nodiscard]] bool use(const std::uint64_t id, const app::SharedProfile& shared) override {
+    [[nodiscard]] bool use(const std::uint64_t id, const lsfg::community::Shared& shared) override {
         const bool done = profiles::use(root, id, shared);
         note("the community's profile %u for %016lX %s", shared.number, id, done ? "in place" : "was not written");
         mark(id, profiles::load(root, id).values);

@@ -3,38 +3,18 @@
 
 #include "release.hpp"
 
-#include "json.hpp"
+#include <lsfg/common/community.hpp>
+#include <lsfg/common/json.hpp>
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 
 namespace leaven::app {
 namespace {
 
-[[nodiscard]] std::array<unsigned, 3> numbers_of(std::string_view version) noexcept {
-    std::array<unsigned, 3> out{};
-    if (!version.empty() && (version.front() == 'v' || version.front() == 'V')) {
-        version.remove_prefix(1);
-    }
-    const char* at = version.data();
-    const char* const end = at + version.size();
-    for (unsigned& number : out) {
-        const auto read = std::from_chars(at, end, number);
-        if (read.ec != std::errc{}) {
-            break;
-        }
-        at = read.ptr;
-        if (at == end || *at != '.') {
-            break;
-        }
-        ++at;
-    }
-    return out;
-}
+namespace json = lsfg::json;
 
 [[nodiscard]] bool has_number(const std::string_view version) noexcept {
-    return numbers_of(version) != std::array<unsigned, 3>{};
+    return compare_versions(version, {}) != 0;
 }
 
 // "**bold**", "`code`" and "[words](address)" as plain words.
@@ -63,9 +43,7 @@ namespace {
 } // namespace
 
 int compare_versions(const std::string_view a, const std::string_view b) noexcept {
-    const auto left = numbers_of(a);
-    const auto right = numbers_of(b);
-    return left < right ? -1 : left > right ? 1 : 0;
+    return lsfg::community::compare_versions(a, b);
 }
 
 std::optional<Release> newest(const std::string_view text, bool& known) {

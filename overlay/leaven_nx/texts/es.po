@@ -7,6 +7,112 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "Verificado"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "Muy viejo"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "Sin verificar"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "Los autores de leaven_nx lo han comprobado."
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "Hecho con una versión muy vieja: puede no ir bien con la tuya."
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "Le funciona a quien lo compartió. Nadie más lo ha comprobado todavía."
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "In use"
+msgstr "En uso"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Looking"
+msgstr "Buscando"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet"
+msgstr "Sin internet"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No answer"
+msgstr "Sin respuesta"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet"
+msgstr "Aún no hay"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "A profile of the community"
+msgstr "Un perfil de la comunidad"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Use this profile"
+msgstr "Usar este perfil"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Failed"
+msgstr "Falló"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "Reinicia el juego"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Your own profile is kept: you can go back"
+msgstr "Tu perfil se guarda: puedes volver a él"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "Fotogramas"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Played"
+msgstr "Jugado en"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "Dock"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "Portátil"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "Generación de fotogramas"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
@@ -17,6 +123,140 @@ msgstr ""
 #: overlay/leaven_nx/source/main.cpp
 msgid "Off"
 msgstr "No"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "%u lines"
+msgstr "%u líneas"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "Escalador"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "Antialiasing"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "Reservada para este juego"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "GPU del plugin"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "%u.%02u ms por fotograma"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "GPU de la consola"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared"
+msgstr "Compartido"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Community"
+msgstr "Comunidad"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Profiles for this game"
+msgstr "Perfiles para este juego"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Yours"
+msgstr "El tuyo"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Share my settings"
+msgstr "Compartir mis ajustes"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Go back to my own profile"
+msgstr "Volver a mi perfil"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Look by itself"
+msgstr "Buscar por sí solo"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sharing measures 10 seconds of the game and sends its name, these settings, the frame rate, the plugin's time and the GPU's clock. Nothing about you or your console. It is public from then on."
+msgstr "Al compartir se miden 10 segundos del juego y se envían su nombre, estos ajustes, los fotogramas, el tiempo del plugin y el reloj de la GPU. Nada de ti ni de tu consola. Desde entonces es público."
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet: look again"
+msgstr "Sin internet: reintentar"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "GitHub does not answer: look again"
+msgstr "GitHub no responde: reintentar"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet: yours can be the first"
+msgstr "Aún no hay: el tuyo puede ser el primero"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Plugin is off"
+msgstr "Plugin apagado"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Save first"
+msgstr "Guarda antes"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Nothing is on yet"
+msgstr "No hay nada activo"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Already shared"
+msgstr "Ya compartido"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not generating"
+msgstr "No está generando"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Measuring: %u s"
+msgstr "Midiendo: %u s"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again"
+msgstr "Inténtalo de nuevo"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Game is stopped"
+msgstr "Juego detenido"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sending"
+msgstr "Enviando"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared, thanks"
+msgstr "Compartido, gracias"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not open yet"
+msgstr "Aún no está abierto"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not accepted"
+msgstr "No se aceptó"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again later"
+msgstr "Prueba más tarde"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "up to %u MB"
@@ -42,18 +282,6 @@ msgstr ", al juego no le queda"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "%s, restart the game"
 msgstr "%s, reinicia el juego"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/main.cpp
-msgid "Failed"
-msgstr "Falló"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Set aside for this game"
-msgstr "Reservada para este juego"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Take it from the running game"
@@ -137,16 +365,6 @@ msgid "Generated frame's height (A more, Y less)"
 msgstr "Altura del fotograma generado (A más, Y menos)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Docked"
-msgstr "Dock"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Handheld"
-msgstr "Portátil"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Motion estimation"
 msgstr "Estimación de movimiento"
 
@@ -161,10 +379,6 @@ msgstr "Escala del flujo"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Jagged edges (more GPU)"
 msgstr "Dientes de sierra (más GPU)"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Antialiasing"
-msgstr "Antialiasing"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"
@@ -283,12 +497,6 @@ msgstr "Salida directa, juegos RGBA"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Direct output, BGRA games"
 msgstr "Salida directa, juegos BGRA"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Upscaler"
-msgstr "Escalador"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Mode"
@@ -510,10 +718,6 @@ msgid "The plugin is not in this game"
 msgstr "El plugin no está en este juego"
 
 #: overlay/leaven_nx/source/main.cpp
-msgid "Frame Generation"
-msgstr "Generación de fotogramas"
-
-#: overlay/leaven_nx/source/main.cpp
 msgid "This game closed as it opened with leaven_nx"
 msgstr "Este juego se cerró al abrir con leaven_nx"
 
@@ -524,10 +728,6 @@ msgstr "Este juego no mostró imagen con leaven_nx"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Try again at its next start"
 msgstr "Intentarlo en el próximo arranque"
-
-#: overlay/leaven_nx/source/main.cpp
-msgid "Restart the game"
-msgstr "Reinicia el juego"
 
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/main.cpp
@@ -725,10 +925,6 @@ msgid "Generating: %u lines, %u MB"
 msgstr "Generando: %u líneas, %u MB"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Frame rate"
-msgstr "Fotogramas"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Real + generated"
 msgstr "Reales + generados"
 
@@ -741,16 +937,8 @@ msgid "Generated frames"
 msgstr "Generados a"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Plugin GPU time"
-msgstr "GPU del plugin"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Plugin memory"
 msgstr "Memoria del plugin"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Console GPU"
-msgstr "GPU de la consola"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Console CPU / RAM"
@@ -791,10 +979,6 @@ msgstr "%s, %u Hz"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%s to %ux%u"
 msgstr "%s a %ux%u"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "%u.%02u ms a frame"
-msgstr "%u.%02u ms por fotograma"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%u MB (%u in use)"

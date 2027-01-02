@@ -697,29 +697,32 @@ msgid "The same for games whose screen is in BGRA order."
 msgstr "画面が BGRA 順のゲーム用の、同じ設定です。"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV and handheld"
-msgstr "TV と携帯モードで確認済み"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "テレビ"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV"
-msgstr "TV モードで確認済み"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "携帯"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried handheld"
-msgstr "携帯モードで確認済み"
+msgid "Console's GPU"
+msgstr "本体の GPU"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "It does not say where it was tried"
-msgstr "どこで試したかは書かれていません"
+msgid "leaven_nx, for each frame"
+msgstr "leaven_nx（1フレーム）"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Change something in this game first: it has no settings of its own"
-msgstr "先にこのゲームの設定を変えてください：独自の設定がありません"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "By %s"
-msgstr "作者：%s"
+msgid "Shared"
+msgstr "共有日"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "This game is not on this console"
@@ -731,12 +734,8 @@ msgid "Community"
 msgstr "コミュニティ"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players. To share yours, choose the game in Games"
-msgstr "ほかのプレイヤーの設定です。自分のを共有するには「ゲーム」で選びます"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players for this game"
-msgstr "このゲームのためにほかのプレイヤーが作った設定"
+msgid "Profiles of other players. Share yours from the overlay, with the game open"
+msgstr "ほかのプレイヤーの設定です。自分の設定はゲーム中にオーバーレイから共有できます"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your games  %u"
@@ -749,18 +748,8 @@ msgstr "すべて  %u"
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "Share your settings"
-msgstr "自分の設定を共有"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
 msgid "Back to what you had"
 msgstr "前の設定に戻す"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "For everyone, with your phone"
-msgstr "スマートフォンで、みんなに"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile, kept since then"
@@ -772,8 +761,8 @@ msgid "Looking for profiles..."
 msgstr "設定を探しています..."
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Nobody has shared one for this game yet. Yours can be the first."
-msgstr "このゲームの設定はまだ共有されていません。最初の一人になれます。"
+msgid "Nobody has shared one for this game yet. Yours can be the first: open the overlay in the game, and Community."
+msgstr "このゲームの設定はまだ共有されていません。最初の一人になれます。ゲーム中にオーバーレイを開き、「コミュニティ」へ。"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "There are no shared profiles yet."
@@ -788,26 +777,8 @@ msgid "Use this profile"
 msgstr "この設定を使う"
 
 #: apps/prepare/source/app/pages.cpp
-msgid ""
-"If this game goes well with your settings, others can have them too.\n"
-"\n"
-"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
-"\n"
-"It has the game, its settings and leaven_nx's version. Nothing else."
-msgstr ""
-"このゲームがあなたの設定でうまく動くなら、ほかの人にも使ってもらえます。\n"
-"\n"
-"アプリがコードを表示します。スマートフォンで読み取ると、入力済みの GitHub のフォームが開きます。動き具合を書いて、自分のアカウントで送信してください。承認されるとここに表示されます。\n"
-"\n"
-"含まれるのはゲーム、その設定、leaven_nx のバージョンだけです。"
-
-#: apps/prepare/source/app/pages.cpp
 msgid "The profile you had before you used one of the community's. The one you have now is lost."
 msgstr "コミュニティの設定を使う前の、あなたの設定です。今の設定は失われます。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Show the code"
-msgstr "コードを表示"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Bring it back"
@@ -826,7 +797,6 @@ msgstr "決定"
 msgid "Look again"
 msgstr "もう一度探す"
 
-#: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
@@ -874,34 +844,6 @@ msgstr "SD カードに保存できませんでした"
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile is back"
 msgstr "あなたの設定に戻しました"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "These settings do not fit in a code."
-msgstr "この設定はコードに収まりません。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Point your phone's camera at the code and open its link."
-msgstr "スマートフォンのカメラをコードに向け、リンクを開きます。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Sign in to GitHub. An account is free."
-msgstr "GitHub にサインインします。アカウントは無料です。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Write a name for the profile and how the game goes with it, and send it."
-msgstr "設定の名前と、ゲームの動き具合を書いて送信します。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Once it is accepted, everyone sees it here."
-msgstr "承認されると、ここで全員に表示されます。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "This is all it carries:"
-msgstr "含まれるのはこれだけです："
-
-#: apps/prepare/source/app/pages.cpp
-msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
-msgstr "ほかにゲームの名前と番号、leaven_nx のバージョン。GitHub にはあなたのユーザー名が表示されます。"
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -1031,8 +973,8 @@ msgid "Games"
 msgstr "ゲーム"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Profiles made by other players, and yours for them"
-msgstr "ほかのプレイヤーの設定と、あなたの設定の共有"
+msgid "Profiles of other players, with what they measured"
+msgstr "ほかのプレイヤーの設定と測定結果"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "It grows with the frames you generate"
@@ -1262,20 +1204,6 @@ msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
 msgstr "%s：%ux%u から %ux%u、ここで GPU %.1f ms"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "TV"
-msgstr "テレビ"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Handheld"
-msgstr "携帯"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u, %.1f ms of GPU here"
 msgstr "%s：%ux%u、ここで GPU %.1f ms"
 
@@ -1300,8 +1228,8 @@ msgid "Zoom 4x"
 msgstr "拡大 4x"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
-msgstr "ほかのプレイヤーがこのゲームで使っている設定を、ボタン一つで入れられます。自分の設定も共有できます。今の設定は残され、いつでも戻せます。"
+msgid "What other players use in this game, with the frames they measured, ready to put in with one button. What you have now is kept, and you can go back to it."
+msgstr "ほかのプレイヤーがこのゲームで使っている設定と測定したフレーム数です。ボタン一つで使えます。今の設定は残るので、いつでも戻せます。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1704,30 +1632,6 @@ msgstr "確認するメモリが足りません。"
 msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
 msgstr "メモリが足りませんでした。R を押しながら何かゲームを開いて homebrew メニューに入り、もう一度試してください。"
 
-#: apps/prepare/source/console/network.cpp
-msgid "There is not enough memory to use the network."
-msgstr "ネットワークを使うメモリが足りません。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub が応答しません。本体はインターネットにつながっていますか？"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub から待つように言われました：この回線からの確認が多すぎます。1 時間後に試してください。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub がエラーを返しました（%s）。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "安全な接続を確認できませんでした。本体の日付と時刻を確認してください。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "The connection failed: %s."
-msgstr "接続に失敗しました：%s。"
-
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "シェーダーを準備すると、ここに生成フレームが出ます"
@@ -1788,3 +1692,51 @@ msgstr "ダウンロードしたものが公開中のファイルと違います
 #: apps/prepare/source/console/updater.cpp
 msgid "There is not enough memory to download it."
 msgstr "ダウンロードするメモリが足りません。"
+
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "検証済み"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "とても古い"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "未検証"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "leaven_nx の作者が確認しました。"
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "とても古いバージョンで作られています。今のバージョンには合わないかもしれません。"
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "共有した人の環境では動いています。ほかの人はまだ確認していません。"
+
+#: common/network/src/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "ネットワークを使うメモリが足りません。"
+
+#: common/network/src/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub が応答しません。本体はインターネットにつながっていますか？"
+
+#: common/network/src/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub から待つように言われました：この回線からの確認が多すぎます。1 時間後に試してください。"
+
+#: common/network/src/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub がエラーを返しました（%s）。"
+
+#: common/network/src/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "安全な接続を確認できませんでした。本体の日付と時刻を確認してください。"
+
+#: common/network/src/network.cpp
+msgid "The connection failed: %s."
+msgstr "接続に失敗しました：%s。"

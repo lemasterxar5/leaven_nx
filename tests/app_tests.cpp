@@ -5,7 +5,6 @@
 // writes and what it leaves alone, each option through a profile, and the
 // community's.
 
-#include "app/community.hpp"
 #include "app/culture.hpp"
 #include "app/install.hpp"
 #include "app/options.hpp"
@@ -14,6 +13,7 @@
 #include "console/profiles.hpp"
 
 #include <lsfg/common/cache_format.hpp>
+#include <lsfg/common/community.hpp>
 #include <lsfg/common/start_guard.hpp>
 
 #include <algorithm>
@@ -33,6 +33,7 @@ namespace {
 
 namespace app = leaven::app;
 namespace profiles = leaven::console::profiles;
+namespace shared = lsfg::community;
 using Bytes = std::vector<std::uint8_t>;
 
 int g_failures = 0;
@@ -396,8 +397,8 @@ void test_profiles() {
 // What one shares is what another gets.
 void test_shared_settings() {
     constexpr std::uint64_t id = 0x0100000000001000ULL;
-    require(app::pack_profile("").empty(), "the usual settings have nothing to share");
-    require(app::pack_profile("[title\n= =\n").empty(), "nor a profile that cannot be read");
+    require(shared::pack_profile("").empty(), "the usual settings have nothing to share");
+    require(shared::pack_profile("[title\n= =\n").empty(), "nor a profile that cannot be read");
     const Card card;
     app::Values values;
     unsigned changed = 0;
@@ -407,8 +408,8 @@ void test_shared_settings() {
             option.set(values, (option.get(values) + 1U) % count);
             ++changed;
             require(profiles::save(card.root(), id, values), "it is saved");
-            const std::string packed = app::pack_profile(profiles::text(card.root(), id));
-            const std::optional<app::Values> back = app::read_values(app::unpack_profile(packed, id, "A game", 60));
+            const std::string packed = shared::pack_profile(profiles::text(card.root(), id));
+            const std::optional<app::Values> back = app::read_values(shared::unpack_profile(packed, id, "A game", 60));
             require(back.has_value(), std::string(option.name) + " can be read by who gets it");
             for (const app::Group& all : app::groups()) {
                 for (const app::Option& each : all.options) {
@@ -418,12 +419,10 @@ void test_shared_settings() {
         }
     }
     require(changed > 20U, "all the options were changed");
-    // The longest there is still fits in a code.
-    const std::string packed = app::pack_profile(profiles::text(card.root(), id));
-    const std::string address = app::share_address(packed, id, "A game with a name that is as long as the longest ones are", "0.1.6");
-    require(app::make_code(address).side > 0, "all of it changed fits in a code");
+    // The most the service takes (service/share).
+    require(shared::pack_profile(profiles::text(card.root(), id)).size() <= 1500U, "all of it changed can be sent");
 
-    const std::string one = app::unpack_profile("enabled=true height_docked=720 reserve_mb=28 ask_game=true filter_docked=fsr1 opt_later=true",
+    const std::string one = shared::unpack_profile("enabled=true height_docked=720 reserve_mb=28 ask_game=true filter_docked=fsr1 opt_later=true",
         id, "A game\n[lsfg]", 120);
     require(one.find("title_id = 0100000000001000") != std::string::npos && one.find("name = A game [lsfg]\n") != std::string::npos,
         "with its game's name in one line");
@@ -432,71 +431,104 @@ void test_shared_settings() {
         "and the player's own refresh");
     for (const char* const wrong : {"enabled", "enabled=maybe", "enabled=true;x=1", "enabled=true\nmode=x4_30", "height_docked=99999",
              "[title]=1", "memory_mb=8", "=true", "enabled="}) {
-        require(app::unpack_profile(wrong, id, "A game", 60).empty(), std::string("not taken: ") + wrong);
+        require(shared::unpack_profile(wrong, id, "A game", 60).empty(), std::string("not taken: ") + wrong);
     }
-    require(app::unpack_profile(std::string(4000, 'a') + "=1", id, "A game", 60).empty(), "nor one that is too long");
-    const std::string mode = app::unpack_profile("mode=x4_30 enabled=true", id, "A game", 60);
+    require(shared::unpack_profile(std::string(4000, 'a') + "=1", id, "A game", 60).empty(), "nor one that is too long");
+    const std::string mode = shared::unpack_profile("mode=x4_30 enabled=true", id, "A game", 60);
     require(mode.find("x4_30") == std::string::npos && mode.find("mode = x2_60") != std::string::npos, "never more than one frame generated");
 }
 
 void test_shared_list() {
-    bool known = false;
+    using shared::Trust;
     // As scripts/community-profiles.py writes it.
-    const std::vector<app::SharedProfile> list = app::read_shared(R"({"format": 1, "profiles": [
- {"number": 3, "game": "0100000000001000", "name": "A game", "title": "First", "by": "ana", "date": "2027-01-02", "version": "0.1.6",
-  "docked": true, "handheld": false, "notes": "Goes\nwell", "settings": "enabled=true"},
- {"number": 9, "game": "0100000000001000", "name": "A game", "title": "", "by": "", "date": "2027-02-01", "version": "", "docked": false,
-  "handheld": true, "notes": "", "settings": "enabled=true height_handheld=360"},
- {"number": 4, "game": "0100", "name": "No game", "title": "x", "settings": "enabled=true"},
- {"number": 5, "game": "0100000000001000", "name": "A game", "title": "x", "settings": "enabled=perhaps"},
- {"number": 6, "game": "0100000000001000", "name": "A game", "title": "x"}, 7, null]})",
-        known);
-    require(known && list.size() == 2U, "only those that can be used");
-    require(list.size() == 2U && list[0].number == 9 && list[0].title == "A game" && list[0].handheld && !list[0].docked
-            && list[1].number == 3 && list[1].notes == "Goes well" && list[1].by == "ana",
-        "the newest first");
-    for (const char* const wrong : {"", "{", "[]", R"({"format": 2, "profiles": []})", R"({"format": 1})", "404: Not Found"}) {
-        require(app::read_shared(wrong, known).empty() && !known, std::string("not a list: ") + wrong);
+    const shared::List list = shared::read_list(R"({"format": 1, "old_before": "0.1.4", "profiles": [
+ {"number": 3, "game": "0100000000001000", "name": "A\ngame", "date": "2027-01-02", "version": "0.1.6", "verified": "", "docked": true,
+  "real": 301, "made": 296, "cost_us": 7512, "gpu_mhz": 768, "settings": "enabled=true"},
+ {"number": 9, "game": "0100000000001000", "name": "A game", "date": "2027-02-01", "version": "0.1.6", "verified": "", "docked": false,
+  "real": 604, "made": 0, "settings": "antialiasing=fxaa"},
+ {"number": 1, "game": "0100000000001000", "name": "", "date": "2026-12-30", "version": "0.1.3", "verified": "0.1.4", "settings": "enabled=true flow=2"},
+ {"number": 2, "game": "0100000000001000", "name": "A game", "date": "2027-03-01", "version": "0.1.3", "verified": "", "real": -5,
+  "gpu_mhz": "x", "settings": "enabled=true"},
+ {"number": 8, "game": "0100000000001000", "name": "A game", "date": "2027-03-01", "version": "0.1.2", "verified": "0.1.3", "settings": "enabled=true"},
+ {"number": 4, "game": "0100", "name": "No game", "settings": "enabled=true"},
+ {"number": 5, "game": "0100000000001000", "name": "A game", "settings": "enabled=perhaps"},
+ {"number": 6, "game": "0100000000001000", "name": "A game"}, 7, null]})");
+    require(list.known && list.old_before == "0.1.4" && list.profiles.size() == 5U, "only those that can be used");
+    std::string order;
+    for (const shared::Shared& one : list.profiles) {
+        order += std::to_string(one.number) + shared::trust_name(shared::trust_of(one, list.old_before))[0];
     }
-    require(app::read_shared(R"({"format": 1, "profiles": []})", known).empty() && known, "an empty one is one");
+    // Verified with a newer version than it was made with, it is as old as that.
+    require(order == "1V9U3U8V2V", "the verified first, the very old last, and the newest of each before: " + order);
+    if (list.profiles.size() == 5U) {
+        const shared::Shared& measured = list.profiles[2];
+        require(shared::rate_text(measured) == "30 + 30 fps" && measured.cost_us == 7512 && measured.gpu_mhz == 768 && measured.docked
+                && measured.game_name == "A game",
+            "with what it measured");
+        require(shared::rate_text(list.profiles[1]) == "60 fps" && shared::rate_text(list.profiles[4]).empty(), "or nothing of it");
+        require(list.profiles[0].game_name == "0100000000001000", "and a name");
+        require(shared::trust_of(list.profiles[4], "0.1.4") == Trust::very_old && shared::trust_of(list.profiles[3], "0.1.4") == Trust::very_old
+                && shared::trust_of(list.profiles[3], "0.1.3") == Trust::verified && shared::trust_of(list.profiles[4], "") == Trust::unverified,
+            "the three labels");
+    }
+    for (const char* const wrong : {"", "{", "[]", R"({"format": 2, "profiles": []})", R"({"format": 1})", "404: Not Found"}) {
+        require(!shared::read_list(wrong).known, std::string("not a list: ") + wrong);
+    }
+    const shared::List none = shared::read_list(R"({"format": 1, "profiles": []})");
+    require(none.known && none.profiles.empty(), "an empty one is one");
 
-    const std::string address = app::share_address("enabled=true flow=2", 0x01007EF00011E000ULL, "Pok\u00e9mon & co", "0.1.6");
-    require(address == "https://github.com/lemasterxar5/leaven_nx/issues/new?template=profile.yml&game=Pok%C3%A9mon+%26+co"
-                       "&title_id=01007EF00011E000&version=0.1.6&settings=enabled%3Dtrue+flow%3D2",
-        "the form's address: " + address);
-    const app::Code code = app::make_code(address);
-    require(code.side >= 21 && code.dark.size() == static_cast<std::size_t>(code.side * code.side) && code.at(0, 0) && code.at(6, 6)
-            && !code.at(7, 7),
-        "its code");
-    require(app::make_code(std::string(5000, 'x')).side == 0, "too much for a code");
+    shared::Shared mine;
+    mine.game = 0x01007EF00011E000ULL;
+    mine.game_name = "Pok\u00e9mon\n\"x\\\"";
+    mine.version = "0.1.6";
+    mine.settings = "enabled=true flow=2";
+    mine.docked = true;
+    mine.real = 300;
+    mine.made = 299;
+    mine.cost_us = 7512;
+    mine.gpu_mhz = 768;
+    const std::string sent = shared::share_text(mine);
+    require(sent == "{\"format\":1,\"game\":\"01007EF00011E000\",\"name\":\"Pok\u00e9mon x\",\"version\":\"0.1.6\","
+                    "\"settings\":\"enabled=true flow=2\",\"real\":300,\"made\":299,\"cost_us\":7512,\"gpu_mhz\":768,\"docked\":true}",
+        "what is sent: " + sent);
+    require(shared::game_address(mine.game) == "https://raw.githubusercontent.com/lemasterxar5/leaven_nx/community/games/01007EF00011E000.json",
+        "the game's own list");
+    require(shared::read_service(R"({"share": "https://a.b/share"})") == "https://a.b/share" && shared::read_service(R"({"share": "http://a.b"})").empty()
+            && shared::read_service("").empty(),
+        "where to send it, encrypted");
+    require(shared::read_sent(201) == shared::Sent::done && shared::read_sent(400) == shared::Sent::refused
+            && shared::read_sent(429) == shared::Sent::again_later && shared::read_sent(502) == shared::Sent::again_later
+            && shared::read_sent(0) == shared::Sent::again_later,
+        "what came of it");
 }
 
 void test_use_shared() {
     const Card card;
     constexpr std::uint64_t id = 0x0100000000001000ULL;
-    app::SharedProfile shared;
-    shared.number = 12;
-    shared.game = id;
-    shared.game_name = "A game";
-    shared.by = "ana";
-    shared.settings = "enabled=true height_docked=720";
+    shared::Shared one;
+    one.number = 12;
+    one.game = id;
+    one.game_name = "A game";
+    one.settings = "enabled=true height_docked=720";
     const std::string own = "; by hand\n[title]\nname = Mine\ntitle_id = 0100000000001000\n[lsfg]\nheight_docked = 540\ndocked_refresh = 120\n";
     card.put(game_profile, own);
-    require(!profiles::kept_aside(card.root(), id) && profiles::use(card.root(), id, shared), "it is used");
+    require(!profiles::kept_aside(card.root(), id) && profiles::use(card.root(), id, one), "it is used");
     app::Values now = profiles::load(card.root(), id).values;
     require(now.control.enabled == 1 && now.control.height_docked == 720 && now.control.docked_refresh_hz == 120, "with the player's refresh");
-    require(card.get(game_profile).starts_with("; A profile of the community: number 12, by ana\n"), "and says whose it is");
-    shared.settings = "enabled=true height_docked=900";
-    require(profiles::use(card.root(), id, shared) && profiles::load(card.root(), id).values.control.height_docked == 900, "another after it");
+    require(card.get(game_profile).starts_with("; A profile of the community: number 12\n") && shared::in_use(card.get(game_profile)) == 12U
+            && !shared::in_use(own),
+        "and says which it is");
+    one.settings = "enabled=true height_docked=900";
+    require(profiles::use(card.root(), id, one) && profiles::load(card.root(), id).values.control.height_docked == 900, "another after it");
     require(profiles::kept_aside(card.root(), id) && profiles::bring_back(card.root(), id) && card.get(game_profile) == own,
         "what comes back is the player's own, not the first of the community's");
     require(!profiles::kept_aside(card.root(), id) && !profiles::bring_back(card.root(), id), "once");
 
-    shared.settings = "enabled=perhaps";
-    require(!profiles::use(card.root(), id, shared) && card.get(game_profile) == own, "one that cannot be read changes nothing");
+    one.settings = "enabled=perhaps";
+    require(!profiles::use(card.root(), id, one) && card.get(game_profile) == own, "one that cannot be read changes nothing");
     require(profiles::forget(card.root(), id), "with none of its own");
-    shared.settings = "enabled=true";
-    require(profiles::use(card.root(), id, shared) && profiles::bring_back(card.root(), id) && card.get(game_profile) == "(none)",
+    one.settings = "enabled=true";
+    require(profiles::use(card.root(), id, one) && profiles::bring_back(card.root(), id) && card.get(game_profile) == "(none)",
         "none comes back");
 }
 

@@ -29,7 +29,7 @@ public:
         return exit_;
     }
 
-    enum class Page : std::uint8_t { home, games, game, shaders, update, languages, help, community, share, culture };
+    enum class Page : std::uint8_t { home, games, game, shaders, update, languages, help, community, culture };
     // Straight to a page, as if chosen.
     void open(Page page);
     void open_game(std::uint64_t id);
@@ -59,8 +59,7 @@ private:
     void update();
     void languages();
     void help();
-    void community();  // these three in pages.cpp
-    void share_page();
+    void community_page();  // these two in pages.cpp
     void culture();
 
     // Pieces of a page.
@@ -85,8 +84,9 @@ private:
     void preview_pane(Rect box, const Option* option);
     void option_row(const Option& option, Rect box, int index);
     void option_text(Rect box, const Option& option);
-    void shared_text(Rect box, const SharedProfile& shared, bool installed);
-    void open_share();
+    void shared_text(Rect box, const community::Shared& shared, bool installed);
+    // How far a profile is to be trusted, with its right side at x: its width.
+    float trust_mark(float x, float y, community::Trust trust);
 
     [[nodiscard]] bool pressed(Rect box) const noexcept;
     void move(int& cursor, int count, bool back, bool forward);
@@ -141,16 +141,14 @@ private:
     bool community_all_{};          // those of games that are not here too
     int community_cursor_{};
     float community_scroll_{};
-    std::shared_ptr<const std::vector<SharedProfile>> community_list_;
-    std::vector<const SharedProfile*> community_rows_;
+    std::shared_ptr<const community::List> community_list_;
+    std::vector<const community::Shared*> community_rows_;
     std::array<unsigned, 2> community_counts_{};
     std::size_t community_games_{};
     bool community_fresh_{true};
     bool community_aside_{};  // the game's own is kept
-    const SharedProfile* community_read_{};
+    const community::Shared* community_read_{};
     Values community_values_{};
-    Code code_;
-    std::string shared_;  // what the code has of the profile
     int culture_cursor_{};
 
     // What is chosen, on its way from the last one.

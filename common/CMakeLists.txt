@@ -13,6 +13,27 @@ add_library(lsfg::profile ALIAS lsfg_profile)
 target_include_directories(lsfg_profile PUBLIC profile/include)
 target_link_libraries(lsfg_profile PUBLIC lsfg::error lsfg::protocol lsfg_project_options)
 
+add_library(lsfg_community STATIC community/src/community.cpp community/src/json.cpp)
+add_library(lsfg::community ALIAS lsfg_community)
+target_include_directories(lsfg_community PUBLIC community/include)
+target_link_libraries(
+    lsfg_community
+    PUBLIC lsfg_project_options
+    PRIVATE lsfg::language lsfg::profile lsfg::protocol
+)
+
+if(NINTENDO_SWITCH)
+    find_path(LSFG_CURL_INCLUDE_DIR curl/curl.h REQUIRED)
+    find_library(LSFG_CURL_LIBRARY curl REQUIRED)
+    find_library(LSFG_ZLIB_LIBRARY z REQUIRED)
+    add_library(lsfg_network STATIC network/src/network.cpp)
+    add_library(lsfg::network ALIAS lsfg_network)
+    target_compile_definitions(lsfg_network PRIVATE CURL_STATICLIB)
+    target_include_directories(lsfg_network PUBLIC network/include)
+    target_include_directories(lsfg_network SYSTEM PRIVATE "${LSFG_CURL_INCLUDE_DIR}")
+    target_link_libraries(lsfg_network PUBLIC lsfg_project_options PRIVATE lsfg::language "${LSFG_CURL_LIBRARY}" "${LSFG_ZLIB_LIBRARY}")
+endif()
+
 add_library(lsfg_hash STATIC hash/src/sha256.cpp)
 add_library(lsfg::hash ALIAS lsfg_hash)
 target_include_directories(lsfg_hash PUBLIC hash/include)

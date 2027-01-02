@@ -6,6 +6,7 @@
 #include "../app/culture.hpp"
 #include "../app/install.hpp"
 
+#include <lsfg/common/community.hpp>
 #include <lsfg/common/profile.hpp>
 #include <lsfg/common/start_guard.hpp>
 
@@ -21,14 +22,15 @@ namespace {
 
 using Text = std::array<char, lsfg::profile::max_text_size>;
 
-[[nodiscard]] std::string path_of(const std::uint64_t id, const char* const file = "profile.ini") {
-    std::array<char, 96> path{};
-    std::snprintf(path.data(), path.size(), "SaltySD/plugins/leaven_nx/profiles/%016" PRIX64 "/%s", id, file);
+[[nodiscard]] std::string folder_of(const std::uint64_t id) {
+    std::array<char, 80> path{};
+    std::snprintf(path.data(), path.size(), "SaltySD/plugins/leaven_nx/profiles/%016" PRIX64, id);
     return path.data();
 }
 
-constexpr const char* aside = "profile.before.ini";
-constexpr std::string_view shared_mark = "; A profile of the community";
+[[nodiscard]] std::string path_of(const std::uint64_t id, const char* const file = "profile.ini") {
+    return folder_of(id) + "/" + file;
+}
 
 [[nodiscard]] std::string_view view(const std::vector<std::uint8_t>& bytes) noexcept {
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
@@ -114,34 +116,17 @@ std::string text(const std::string& root, const std::uint64_t id) {
     return std::string(view(app::read_file(root + path_of(id))));
 }
 
-bool use(const std::string& root, const std::uint64_t id, const app::SharedProfile& shared) {
-    const std::string before = text(root, id);
-    const Loaded own = load(root, id);
-    const std::string made = app::unpack_profile(shared.settings, id, own.name.empty() ? shared.game_name : own.name,
-        own.readable ? own.values.control.docked_refresh_hz : app::protocol::ControlBlock{}.docked_refresh_hz);
-    if (made.empty()) {
-        return false;
-    }
-    // None there was is an empty file: bringing it back leaves the game with none.
-    if (!before.starts_with(shared_mark) && !put(root, path_of(id, aside), bytes_of(before))) {
-        return false;
-    }
-    const std::string head = std::string(shared_mark) + ": number " + std::to_string(shared.number) + ", by " + shared.by + "\n\n";
-    return put(root, path_of(id), bytes_of(head + made));
+bool use(const std::string& root, const std::uint64_t id, const lsfg::community::Shared& shared) {
+    app::make_folders(root, path_of(id));
+    return lsfg::community::use(root + folder_of(id), shared);
 }
 
 bool kept_aside(const std::string& root, const std::uint64_t id) {
-    return app::file_exists(root + path_of(id, aside));
+    return lsfg::community::kept_aside(root + folder_of(id));
 }
 
 bool bring_back(const std::string& root, const std::uint64_t id) {
-    const std::string from = root + path_of(id, aside);
-    bool found = false;
-    const std::vector<std::uint8_t> bytes = app::read_file(from, &found);
-    if (!found || !(bytes.empty() ? forget(root, id) : put(root, path_of(id), bytes))) {
-        return false;
-    }
-    return std::remove(from.c_str()) == 0;
+    return lsfg::community::bring_back(root + folder_of(id));
 }
 
 Kept kept(const std::string& root, const std::uint64_t id) {

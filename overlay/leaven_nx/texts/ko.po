@@ -7,6 +7,112 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "검증됨"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "매우 오래됨"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "미검증"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "leaven_nx 제작자가 확인했습니다."
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "아주 오래된 버전으로 만들어져 지금 버전과 맞지 않을 수 있습니다."
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "공유한 사람에게는 잘 됩니다. 아직 다른 사람이 확인하지 않았습니다."
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "In use"
+msgstr "사용 중"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Looking"
+msgstr "찾는 중"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet"
+msgstr "인터넷 없음"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No answer"
+msgstr "응답 없음"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet"
+msgstr "아직 없음"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "A profile of the community"
+msgstr "커뮤니티 프로필"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Use this profile"
+msgstr "이 프로필 사용"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Failed"
+msgstr "실패"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Restart the game"
+msgstr "게임을 다시 시작"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Your own profile is kept: you can go back"
+msgstr "내 프로필은 보관되어 돌아갈 수 있습니다"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Frame rate"
+msgstr "프레임 속도"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Played"
+msgstr "플레이"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Docked"
+msgstr "독"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Handheld"
+msgstr "휴대"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Frame Generation"
+msgstr "프레임 생성"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
@@ -17,6 +123,140 @@ msgstr ""
 #: overlay/leaven_nx/source/main.cpp
 msgid "Off"
 msgstr "끔"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "%u lines"
+msgstr "%u줄"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+#: overlay/leaven_nx/source/main.cpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Upscaler"
+msgstr "업스케일러"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Antialiasing"
+msgstr "안티앨리어싱"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/leaven_nx_menu.hpp
+msgid "Set aside for this game"
+msgstr "이 게임용 예약"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Plugin GPU time"
+msgstr "플러그인 GPU 시간"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "%u.%02u ms a frame"
+msgstr "프레임당 %u.%02u ms"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/status_panel.hpp
+msgid "Console GPU"
+msgstr "본체 GPU"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared"
+msgstr "공유됨"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/main.cpp
+msgid "Community"
+msgstr "커뮤니티"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Profiles for this game"
+msgstr "이 게임의 프로필"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Yours"
+msgstr "내 프로필"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Share my settings"
+msgstr "내 설정 공유"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Go back to my own profile"
+msgstr "내 프로필로 돌아가기"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Look by itself"
+msgstr "자동으로 찾기"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sharing measures 10 seconds of the game and sends its name, these settings, the frame rate, the plugin's time and the GPU's clock. Nothing about you or your console. It is public from then on."
+msgstr "공유하면 게임을 10초 동안 측정하고 게임 이름, 이 설정, 프레임 속도, 플러그인 시간, GPU 클럭을 보냅니다. 사용자나 본체 정보는 보내지 않습니다. 이후 모두에게 공개됩니다."
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "No internet: look again"
+msgstr "인터넷 없음: 다시 찾기"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "GitHub does not answer: look again"
+msgstr "GitHub 응답 없음: 다시 찾기"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "None yet: yours can be the first"
+msgstr "아직 없음: 첫 번째가 되어 보세요"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Plugin is off"
+msgstr "플러그인 꺼짐"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Save first"
+msgstr "먼저 저장"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Nothing is on yet"
+msgstr "켜진 것 없음"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Already shared"
+msgstr "이미 공유됨"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not generating"
+msgstr "생성 안 함"
+
+#: overlay/leaven_nx/source/community.hpp
+#: overlay/leaven_nx/source/community.hpp
+msgid "Measuring: %u s"
+msgstr "측정 중: %u초"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again"
+msgstr "다시 시도"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Game is stopped"
+msgstr "게임 멈춤"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Sending"
+msgstr "보내는 중"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Shared, thanks"
+msgstr "공유됨, 고마워요"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not open yet"
+msgstr "아직 준비 중"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Not accepted"
+msgstr "거부됨"
+
+#: overlay/leaven_nx/source/community.hpp
+msgid "Try again later"
+msgstr "나중에 다시"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "up to %u MB"
@@ -42,18 +282,6 @@ msgstr ", 게임에 남은 것 없음"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "%s, restart the game"
 msgstr "%s, 게임 다시 시작"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/main.cpp
-msgid "Failed"
-msgstr "실패"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Set aside for this game"
-msgstr "이 게임용 예약"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Take it from the running game"
@@ -137,16 +365,6 @@ msgid "Generated frame's height (A more, Y less)"
 msgstr "생성 프레임 높이 (A 증가, Y 감소)"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Docked"
-msgstr "독"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Handheld"
-msgstr "휴대"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Motion estimation"
 msgstr "움직임 추정"
 
@@ -161,10 +379,6 @@ msgstr "흐름 배율"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Jagged edges (more GPU)"
 msgstr "가장자리 계단 현상 (GPU 더 사용)"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-msgid "Antialiasing"
-msgstr "안티앨리어싱"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Less GPU, slightly different image"
@@ -283,12 +497,6 @@ msgstr "직접 출력, RGBA 게임"
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Direct output, BGRA games"
 msgstr "직접 출력, BGRA 게임"
-
-#: overlay/leaven_nx/source/leaven_nx_menu.hpp
-#: overlay/leaven_nx/source/main.cpp
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Upscaler"
-msgstr "업스케일러"
 
 #: overlay/leaven_nx/source/leaven_nx_menu.hpp
 msgid "Mode"
@@ -510,10 +718,6 @@ msgid "The plugin is not in this game"
 msgstr "이 게임에 플러그인이 없음"
 
 #: overlay/leaven_nx/source/main.cpp
-msgid "Frame Generation"
-msgstr "프레임 생성"
-
-#: overlay/leaven_nx/source/main.cpp
 msgid "This game closed as it opened with leaven_nx"
 msgstr "leaven_nx와 함께 열릴 때 닫혔습니다"
 
@@ -524,10 +728,6 @@ msgstr "leaven_nx와 함께 화면이 안 나왔습니다"
 #: overlay/leaven_nx/source/main.cpp
 msgid "Try again at its next start"
 msgstr "다음 시작에서 다시 시도"
-
-#: overlay/leaven_nx/source/main.cpp
-msgid "Restart the game"
-msgstr "게임을 다시 시작"
 
 #: overlay/leaven_nx/source/main.cpp
 #: overlay/leaven_nx/source/main.cpp
@@ -725,10 +925,6 @@ msgid "Generating: %u lines, %u MB"
 msgstr "생성 중: %u줄, %u MB"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Frame rate"
-msgstr "프레임 속도"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Real + generated"
 msgstr "실제 + 생성"
 
@@ -741,16 +937,8 @@ msgid "Generated frames"
 msgstr "생성 프레임"
 
 #: overlay/leaven_nx/source/status_panel.hpp
-msgid "Plugin GPU time"
-msgstr "플러그인 GPU 시간"
-
-#: overlay/leaven_nx/source/status_panel.hpp
 msgid "Plugin memory"
 msgstr "플러그인 메모리"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "Console GPU"
-msgstr "본체 GPU"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "Console CPU / RAM"
@@ -791,10 +979,6 @@ msgstr "%s, %u Hz"
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%s to %ux%u"
 msgstr "%s, %ux%u로"
-
-#: overlay/leaven_nx/source/status_panel.hpp
-msgid "%u.%02u ms a frame"
-msgstr "프레임당 %u.%02u ms"
 
 #: overlay/leaven_nx/source/status_panel.hpp
 msgid "%u MB (%u in use)"

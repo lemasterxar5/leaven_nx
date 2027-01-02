@@ -1,0 +1,143 @@
+// Copyright 2026 leaven_nx contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Where the overlay's "Share my settings" sends a profile. A console has no
+// GitHub account, and a key inside the overlay would be anyone's: this keeps
+// the key (the secret GITHUB_TOKEN, which can only write issues in this one
+// repository) and opens an issue with what arrives. The workflow community.yml
+// does the rest.
+//
+// It answers 201 when it was sent, 400 for what is not a profile, 429 when
+// there have been too many, and 502 when GitHub does not take it.
+
+const MOST_BYTES = 4096;
+const MOST_A_DAY_EACH = 10; // from one connection
+const MOST_A_DAY = 100; // from everyone
+
+const answer = (status, text) =>
+    new Response(JSON.stringify({ message: text }) + "\n", { status, headers: { "content-type": "application/json" } });
+
+const whole = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
+
+/** What the issue will have, or null. scripts/community-profiles.py looks at each setting. */
+export function profileOf(text) {
+    let sent;
+    try {
+        sent = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (sent === null || typeof sent !== "object" || sent.format !== 1) {
+        return null;
+    }
+    const { game, name, version, settings, docked, real, made, cost_us, gpu_mhz } = sent;
+    const right =
+        /^01[0-9A-F]{14}$/.test(game) &&
+        typeof name === "string" &&
+        /^[0-9]{1,3}(\.[0-9]{1,3}){1,2}$/.test(version) &&
+        typeof settings === "string" &&
+        settings.length <= 1500 &&
+        /^[a-z0-9_]{1,32}=[a-z0-9_.-]{1,32}( [a-z0-9_]{1,32}=[a-z0-9_.-]{1,32})*$/.test(settings) &&
+        typeof docked === "boolean" &&
+        whole(real, 2400) &&
+        real > 0 &&
+        whole(made, 2400) &&
+        whole(cost_us, 1e6) &&
+        whole(gpu_mhz, 5000);
+    if (!right) {
+        return null;
+    }
+    // Only letters, numbers and what the names of games have: nothing that
+    // GitHub reads as a link, a mention or the end of the block it goes in.
+    const clean = [...name.replace(/[^\p{L}\p{M}\p{N} .,:;'’!?&+()™®°·・ー～\-]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, 60).join("");
+    return { game, name: clean || game, version, settings, docked, real, made, cost_us, gpu_mhz };
+}
+
+export function issueOf(profile) {
+    const fps = (tenths) => (tenths / 10).toFixed(1);
+    const rate = profile.made ? `${fps(profile.real)} + ${fps(profile.made)}` : fps(profile.real);
+    return {
+        title: `Profile: ${profile.name}`,
+        labels: ["profile"],
+        body: [
+            "Shared from the overlay. `profile-ok` verifies it and `profile-remove` takes it out of the list.",
+            "",
+            "| | |",
+            "|---|---|",
+            `| Frames a second | ${rate} |`,
+            `| Where | ${profile.docked ? "On the TV" : "Handheld"} |`,
+            `| GPU | ${profile.gpu_mhz || "?"} MHz, ${(profile.cost_us / 1000).toFixed(2)} ms of it for the plugin |`,
+            `| leaven_nx | ${profile.version} |`,
+            "",
+            "```json",
+            JSON.stringify(profile),
+            "```",
+        ].join("\n"),
+    };
+}
+
+// The same connection in the same day, and nothing that says which one it is.
+async function connectionOf(request, env, day) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.GITHUB_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const from = request.headers.get("cf-connecting-ip") || "";
+    const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${day} ${from}`));
+    return [...new Uint8Array(signed).slice(0, 12)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function github(env, path, options = {}) {
+    return fetch(`https://api.github.com/repos/${env.REPOSITORY}/${path}`, {
+        ...options,
+        headers: {
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${env.GITHUB_TOKEN}`,
+            "content-type": "application/json",
+            "user-agent": "leaven_nx-share",
+            "x-github-api-version": "2022-11-28",
+        },
+    });
+}
+
+export default {
+    async fetch(request, env) {
+        if (new URL(request.url).pathname !== "/share" || request.method !== "POST") {
+            return answer(404, "There is nothing here. Profiles are shared from leaven_nx's overlay.");
+        }
+        if (!env.GITHUB_TOKEN) {
+            return answer(502, "The service has no key yet.");
+        }
+        if (Number(request.headers.get("content-length") || MOST_BYTES + 1) > MOST_BYTES) {
+            return answer(400, "This is not a profile.");
+        }
+        const text = await request.text();
+        const profile = text.length <= MOST_BYTES ? profileOf(text) : null;
+        if (!profile) {
+            return answer(400, "This is not a profile.");
+        }
+
+        const day = new Date().toISOString().slice(0, 10);
+        const connection = await connectionOf(request, env, day);
+        if (!(await env.BURST.limit({ key: connection })).success) {
+            return answer(429, "Too many at once. Try again in a minute.");
+        }
+        const sent = Number((await env.COUNTS.get(connection)) || 0);
+        if (sent >= MOST_A_DAY_EACH) {
+            return answer(429, "Too many today. Try again tomorrow.");
+        }
+        const since = new Date(Date.now() - 24 * 3600 * 1000);
+        const recent = await github(env, `issues?labels=profile&state=all&sort=created&per_page=${MOST_A_DAY}`);
+        if (!recent.ok) {
+            return answer(502, "GitHub does not answer.");
+        }
+        const today = (await recent.json()).filter((issue) => new Date(issue.created_at) > since);
+        if (today.length >= MOST_A_DAY) {
+            return answer(429, "Too many today. Try again tomorrow.");
+        }
+
+        const made = await github(env, "issues", { method: "POST", body: JSON.stringify(issueOf(profile)) });
+        if (made.status !== 201) {
+            return answer(502, "GitHub did not take it.");
+        }
+        await env.COUNTS.put(connection, String(sent + 1), { expirationTtl: 26 * 3600 });
+        return answer(201, "Sent.");
+    },
+};

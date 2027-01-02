@@ -697,29 +697,32 @@ msgid "The same for games whose screen is in BGRA order."
 msgstr "La même chose pour les jeux dont l'écran est en ordre BGRA."
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV and handheld"
-msgstr "Essayé sur la télé et en portable"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "TV"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV"
-msgstr "Essayé sur la télé"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "Portable"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried handheld"
-msgstr "Essayé en portable"
+msgid "Console's GPU"
+msgstr "GPU de la console"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "It does not say where it was tried"
-msgstr "Il n'est pas dit où il a été essayé"
+msgid "leaven_nx, for each frame"
+msgstr "leaven_nx, par image"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Change something in this game first: it has no settings of its own"
-msgstr "Changez d'abord quelque chose dans ce jeu : il n'a pas de réglages à lui"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "By %s"
-msgstr "Par %s"
+msgid "Shared"
+msgstr "Partagé"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "This game is not on this console"
@@ -731,12 +734,8 @@ msgid "Community"
 msgstr "Communauté"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players. To share yours, choose the game in Games"
-msgstr "Profils faits par d'autres joueurs. Pour partager le vôtre, choisissez le jeu dans Jeux"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players for this game"
-msgstr "Profils faits par d'autres joueurs pour ce jeu"
+msgid "Profiles of other players. Share yours from the overlay, with the game open"
+msgstr "Profils d'autres joueurs. Le vôtre se partage depuis l'overlay, jeu ouvert"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your games  %u"
@@ -749,18 +748,8 @@ msgstr "Tous  %u"
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "Share your settings"
-msgstr "Partager vos réglages"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
 msgid "Back to what you had"
 msgstr "Revenir à ce que vous aviez"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "For everyone, with your phone"
-msgstr "Pour tous, avec votre téléphone"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile, kept since then"
@@ -772,8 +761,8 @@ msgid "Looking for profiles..."
 msgstr "Recherche de profils..."
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Nobody has shared one for this game yet. Yours can be the first."
-msgstr "Personne n'en a encore partagé pour ce jeu. Le vôtre peut être le premier."
+msgid "Nobody has shared one for this game yet. Yours can be the first: open the overlay in the game, and Community."
+msgstr "Personne n'en a encore partagé pour ce jeu. Le vôtre peut être le premier : ouvrez l'overlay dans le jeu, puis Communauté."
 
 #: apps/prepare/source/app/pages.cpp
 msgid "There are no shared profiles yet."
@@ -788,26 +777,8 @@ msgid "Use this profile"
 msgstr "Utiliser ce profil"
 
 #: apps/prepare/source/app/pages.cpp
-msgid ""
-"If this game goes well with your settings, others can have them too.\n"
-"\n"
-"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
-"\n"
-"It has the game, its settings and leaven_nx's version. Nothing else."
-msgstr ""
-"Si ce jeu va bien avec vos réglages, d'autres peuvent les avoir aussi.\n"
-"\n"
-"L'app affiche un code. Avec lui, votre téléphone ouvre un formulaire sur GitHub, déjà rempli : vous écrivez comment ça va et l'envoyez avec votre compte. Il apparaît ici une fois accepté.\n"
-"\n"
-"Il contient le jeu, ses réglages et la version de leaven_nx. Rien d'autre."
-
-#: apps/prepare/source/app/pages.cpp
 msgid "The profile you had before you used one of the community's. The one you have now is lost."
 msgstr "Le profil que vous aviez avant d'en utiliser un de la communauté. Celui que vous avez maintenant est perdu."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Show the code"
-msgstr "Afficher le code"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Bring it back"
@@ -826,7 +797,6 @@ msgstr "Choisir"
 msgid "Look again"
 msgstr "Chercher à nouveau"
 
-#: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
@@ -874,34 +844,6 @@ msgstr "Impossible d'enregistrer sur la carte"
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile is back"
 msgstr "Votre propre profil est de retour"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "These settings do not fit in a code."
-msgstr "Ces réglages ne tiennent pas dans un code."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Point your phone's camera at the code and open its link."
-msgstr "Visez le code avec l'appareil photo du téléphone et ouvrez le lien."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Sign in to GitHub. An account is free."
-msgstr "Connectez-vous à GitHub. Un compte est gratuit."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Write a name for the profile and how the game goes with it, and send it."
-msgstr "Écrivez un nom pour le profil et comment le jeu va avec, puis envoyez."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Once it is accepted, everyone sees it here."
-msgstr "Une fois accepté, tout le monde le voit ici."
-
-#: apps/prepare/source/app/pages.cpp
-msgid "This is all it carries:"
-msgstr "Voici tout ce qu'il contient :"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
-msgstr "Avec le nom et le numéro du jeu, et la version de leaven_nx. GitHub y montre votre nom d'utilisateur."
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -1031,8 +973,8 @@ msgid "Games"
 msgstr "Jeux"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Profiles made by other players, and yours for them"
-msgstr "Les profils d'autres joueurs, et le vôtre pour eux"
+msgid "Profiles of other players, with what they measured"
+msgstr "Profils d'autres joueurs, avec leurs mesures"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "It grows with the frames you generate"
@@ -1262,20 +1204,6 @@ msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
 msgstr "%s : %ux%u vers %ux%u, %.1f ms de GPU ici"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "TV"
-msgstr "TV"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Handheld"
-msgstr "Portable"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u, %.1f ms of GPU here"
 msgstr "%s : %ux%u, %.1f ms de GPU ici"
 
@@ -1300,8 +1228,8 @@ msgid "Zoom 4x"
 msgstr "Zoom 4x"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
-msgstr "Ce que d'autres joueurs utilisent dans ce jeu, à mettre d'un seul bouton, et comment partager le vôtre avec eux. Ce que vous avez maintenant est gardé, et vous pouvez y revenir."
+msgid "What other players use in this game, with the frames they measured, ready to put in with one button. What you have now is kept, and you can go back to it."
+msgstr "Ce que d'autres joueurs utilisent dans ce jeu, avec les images qu'ils ont mesurées, à mettre d'un seul bouton. Ce que vous avez maintenant est gardé, et vous pouvez y revenir."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1704,30 +1632,6 @@ msgstr "Pas assez de mémoire pour chercher."
 msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
 msgstr "La mémoire n'a pas suffi. Ouvrez le menu homebrew en maintenant R pendant que vous lancez un jeu, puis réessayez."
 
-#: apps/prepare/source/console/network.cpp
-msgid "There is not enough memory to use the network."
-msgstr "Pas assez de mémoire pour utiliser le réseau."
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub ne répond pas. La console est-elle connectée à internet ?"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub demande d'attendre : trop de vérifications depuis ce réseau. Réessayez dans une heure."
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub a répondu par une erreur (%s)."
-
-#: apps/prepare/source/console/network.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "La connexion sécurisée n'a pas pu être vérifiée. Regardez la date et l'heure de la console."
-
-#: apps/prepare/source/console/network.cpp
-msgid "The connection failed: %s."
-msgstr "La connexion a échoué : %s."
-
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "Préparez les shaders pour voir ici les images générées"
@@ -1788,3 +1692,51 @@ msgstr "Le téléchargement n'est pas le fichier publié. Rien n'a été changé
 #: apps/prepare/source/console/updater.cpp
 msgid "There is not enough memory to download it."
 msgstr "Pas assez de mémoire pour la télécharger."
+
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "Vérifié"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "Très ancien"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "Non vérifié"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "Les auteurs de leaven_nx l'ont vérifié."
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "Fait avec une version très ancienne : il peut mal aller avec la vôtre."
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "Il fonctionne chez la personne qui l'a partagé. Personne d'autre ne l'a encore vérifié."
+
+#: common/network/src/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "Pas assez de mémoire pour utiliser le réseau."
+
+#: common/network/src/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub ne répond pas. La console est-elle connectée à internet ?"
+
+#: common/network/src/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub demande d'attendre : trop de vérifications depuis ce réseau. Réessayez dans une heure."
+
+#: common/network/src/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub a répondu par une erreur (%s)."
+
+#: common/network/src/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "La connexion sécurisée n'a pas pu être vérifiée. Regardez la date et l'heure de la console."
+
+#: common/network/src/network.cpp
+msgid "The connection failed: %s."
+msgstr "La connexion a échoué : %s."

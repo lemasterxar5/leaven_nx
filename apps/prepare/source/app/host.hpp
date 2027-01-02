@@ -7,12 +7,12 @@
 // source/console; a PC can answer with made up games to draw the pages.
 
 #include "canvas.hpp"
-#include "community.hpp"
 #include "maths.hpp"
 #include "options.hpp"
 #include "release.hpp"
 #include "scene.hpp"
 
+#include <lsfg/common/community.hpp>
 #include <lsfg/common/start_guard.hpp>
 
 #include <cstdint>
@@ -23,6 +23,8 @@
 #include <vector>
 
 namespace leaven::app {
+
+namespace community = lsfg::community;
 
 using lsfg::start_guard::Kept;
 
@@ -97,7 +99,7 @@ struct UpdateWork {
 struct CommunityWork {
     enum class State : std::uint8_t { idle, looking, ready, failed };
     State state{};
-    std::shared_ptr<const std::vector<SharedProfile>> list;  // the last one that came
+    std::shared_ptr<const community::List> list;  // the last one that came
     std::string problem;
 };
 
@@ -161,10 +163,8 @@ public:
     // The profiles of other players.
     virtual void look_community() = 0;
     [[nodiscard]] virtual CommunityWork community_work() = 0;
-    // The game's own, as it is shared; empty when nothing in it is the player's.
-    [[nodiscard]] virtual std::string packed(std::uint64_t id) = 0;
     // One of theirs in the place of the game's, which is kept aside.
-    [[nodiscard]] virtual bool use(std::uint64_t id, const SharedProfile& shared) = 0;
+    [[nodiscard]] virtual bool use(std::uint64_t id, const community::Shared& shared) = 0;
     [[nodiscard]] virtual bool kept_aside(std::uint64_t id) = 0;
     [[nodiscard]] virtual bool bring_back(std::uint64_t id) = 0;
 

@@ -3,11 +3,10 @@
 
 #include "updater.hpp"
 
-#include "network.hpp"
-
 #include "../app/install.hpp"
 
 #include <lsfg/common/language.hpp>
+#include <lsfg/common/network.hpp>
 #include <lsfg/common/sha256.hpp>
 
 #include <switch.h>
@@ -20,6 +19,7 @@
 namespace leaven::console {
 namespace {
 
+namespace network = lsfg::network;
 using lsfg::language::english;
 
 constexpr const char* releases = "https://api.github.com/repos/lemasterxar5/leaven_nx/releases?per_page=20";

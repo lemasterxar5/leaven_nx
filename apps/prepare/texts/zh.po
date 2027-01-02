@@ -697,29 +697,32 @@ msgid "The same for games whose screen is in BGRA order."
 msgstr "同上，适合屏幕为 BGRA 顺序的游戏。"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV and handheld"
-msgstr "在电视和掌机模式下试过"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "TV"
+msgstr "电视"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried on the TV"
-msgstr "在电视模式下试过"
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+#: apps/prepare/source/app/ui.cpp
+msgid "Handheld"
+msgstr "掌机"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Tried handheld"
-msgstr "在掌机模式下试过"
+msgid "Console's GPU"
+msgstr "主机 GPU"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "It does not say where it was tried"
-msgstr "没有说明在哪里试过"
+msgid "leaven_nx, for each frame"
+msgstr "leaven_nx，每帧"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Change something in this game first: it has no settings of its own"
-msgstr "请先在此游戏中更改设置：它还没有自己的设置"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "By %s"
-msgstr "作者：%s"
+msgid "Shared"
+msgstr "分享于"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "This game is not on this console"
@@ -731,12 +734,8 @@ msgid "Community"
 msgstr "社区"
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players. To share yours, choose the game in Games"
-msgstr "其他玩家制作的配置。要分享你的，请在“游戏”中选择游戏"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Profiles made by other players for this game"
-msgstr "其他玩家为此游戏制作的配置"
+msgid "Profiles of other players. Share yours from the overlay, with the game open"
+msgstr "其他玩家的配置。请在游戏中通过悬浮窗分享你的配置"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your games  %u"
@@ -749,18 +748,8 @@ msgstr "全部  %u"
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
-msgid "Share your settings"
-msgstr "分享你的设置"
-
-#: apps/prepare/source/app/pages.cpp
-#: apps/prepare/source/app/pages.cpp
 msgid "Back to what you had"
 msgstr "恢复你原来的"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "For everyone, with your phone"
-msgstr "用手机分享给所有人"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile, kept since then"
@@ -772,8 +761,8 @@ msgid "Looking for profiles..."
 msgstr "正在查找配置..."
 
 #: apps/prepare/source/app/pages.cpp
-msgid "Nobody has shared one for this game yet. Yours can be the first."
-msgstr "还没有人为此游戏分享配置。你可以成为第一个。"
+msgid "Nobody has shared one for this game yet. Yours can be the first: open the overlay in the game, and Community."
+msgstr "还没有人分享这个游戏的配置。你可以成为第一个：在游戏中打开悬浮窗，选择“社区”。"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "There are no shared profiles yet."
@@ -788,26 +777,8 @@ msgid "Use this profile"
 msgstr "使用此配置"
 
 #: apps/prepare/source/app/pages.cpp
-msgid ""
-"If this game goes well with your settings, others can have them too.\n"
-"\n"
-"The app shows a code. Your phone opens a form with it on GitHub, already filled in: you write how it goes and send it with your account. It shows here once it is accepted.\n"
-"\n"
-"It has the game, its settings and leaven_nx's version. Nothing else."
-msgstr ""
-"如果这个游戏用你的设置运行良好，别人也可以用上。\n"
-"\n"
-"应用会显示一个二维码。手机扫码后会打开 GitHub 上已填好的表单：写下运行情况，用你的账号发送。通过后就会显示在这里。\n"
-"\n"
-"其中只有游戏、它的设置和 leaven_nx 的版本，没有别的。"
-
-#: apps/prepare/source/app/pages.cpp
 msgid "The profile you had before you used one of the community's. The one you have now is lost."
 msgstr "你使用社区配置之前的配置。现在的配置会丢失。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Show the code"
-msgstr "显示二维码"
 
 #: apps/prepare/source/app/pages.cpp
 msgid "Bring it back"
@@ -826,7 +797,6 @@ msgstr "选择"
 msgid "Look again"
 msgstr "重新查找"
 
-#: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/pages.cpp
@@ -874,34 +844,6 @@ msgstr "无法保存到存储卡"
 #: apps/prepare/source/app/pages.cpp
 msgid "Your own profile is back"
 msgstr "你自己的配置已恢复"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "These settings do not fit in a code."
-msgstr "这些设置放不进一个二维码。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Point your phone's camera at the code and open its link."
-msgstr "用手机相机对准二维码，打开链接。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Sign in to GitHub. An account is free."
-msgstr "登录 GitHub。账号是免费的。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Write a name for the profile and how the game goes with it, and send it."
-msgstr "写下配置的名称和游戏的运行情况，然后发送。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "Once it is accepted, everyone sees it here."
-msgstr "通过后，所有人都能在这里看到。"
-
-#: apps/prepare/source/app/pages.cpp
-msgid "This is all it carries:"
-msgstr "它包含的全部内容："
-
-#: apps/prepare/source/app/pages.cpp
-msgid "With the game's name and number, and leaven_nx's version. GitHub shows your user name there."
-msgstr "还有游戏的名称和编号，以及 leaven_nx 的版本。GitHub 会在那里显示你的用户名。"
 
 #: apps/prepare/source/app/pages.cpp
 #: apps/prepare/source/app/ui.cpp
@@ -1031,8 +973,8 @@ msgid "Games"
 msgstr "游戏"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Profiles made by other players, and yours for them"
-msgstr "其他玩家的配置，以及你分享给他们的"
+msgid "Profiles of other players, with what they measured"
+msgstr "其他玩家的配置及实测结果"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "It grows with the frames you generate"
@@ -1262,20 +1204,6 @@ msgid "%s: %ux%u to %ux%u, %.1f ms of GPU here"
 msgstr "%s：%ux%u 到 %ux%u，此处 GPU %.1f 毫秒"
 
 #: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "TV"
-msgstr "电视"
-
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-#: apps/prepare/source/app/ui.cpp
-msgid "Handheld"
-msgstr "掌机"
-
-#: apps/prepare/source/app/ui.cpp
 msgid "%s: %ux%u, %.1f ms of GPU here"
 msgstr "%s：%ux%u，此处 GPU %.1f 毫秒"
 
@@ -1300,8 +1228,8 @@ msgid "Zoom 4x"
 msgstr "放大 4x"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "What other players use in this game, ready to put in with one button, and the way to share yours with them. What you have now is kept, and you can go back to it."
-msgstr "其他玩家在此游戏中使用的设置，一键即可套用，也可以把你的分享给他们。你现在的设置会保留，可以随时恢复。"
+msgid "What other players use in this game, with the frames they measured, ready to put in with one button. What you have now is kept, and you can go back to it."
+msgstr "其他玩家在这个游戏中使用的配置和实测帧数，一键即可应用。你现在的配置会保留，随时可以恢复。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Deletes this game's profile. The game starts with everything off, as if you had never changed anything. It is the first thing to try when a game closes or does not start."
@@ -1704,30 +1632,6 @@ msgstr "内存不足，无法查找。"
 msgid "There was not enough memory. Open the homebrew menu by holding R while you open any game, and try again."
 msgstr "内存不足。请按住 R 打开任意游戏来进入 homebrew 菜单，然后再试。"
 
-#: apps/prepare/source/console/network.cpp
-msgid "There is not enough memory to use the network."
-msgstr "内存不足，无法使用网络。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub does not answer. Is the console connected to the internet?"
-msgstr "GitHub 没有响应。主机连接到互联网了吗？"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
-msgstr "GitHub 要求等待：此网络的检查次数过多。请一小时后再试。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "GitHub answered with an error (%s)."
-msgstr "GitHub 返回了错误（%s）。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "The secure connection could not be checked. Look at the console's date and time."
-msgstr "无法验证安全连接。请查看主机的日期和时间。"
-
-#: apps/prepare/source/console/network.cpp
-msgid "The connection failed: %s."
-msgstr "连接失败：%s。"
-
 #: apps/prepare/source/console/preview.cpp
 msgid "Prepare the shaders to see the generated frames here"
 msgstr "准备着色器后，这里会显示生成帧"
@@ -1788,3 +1692,51 @@ msgstr "下载的不是已发布的文件。没有任何改动：请再试一次
 #: apps/prepare/source/console/updater.cpp
 msgid "There is not enough memory to download it."
 msgstr "内存不足，无法下载。"
+
+#: common/community/src/community.cpp
+msgid "Verified"
+msgstr "已验证"
+
+#: common/community/src/community.cpp
+msgid "Very old"
+msgstr "非常旧"
+
+#: common/community/src/community.cpp
+msgid "Unverified"
+msgstr "未验证"
+
+#: common/community/src/community.cpp
+msgid "leaven_nx's authors have checked it."
+msgstr "leaven_nx 的作者已检查过。"
+
+#: common/community/src/community.cpp
+msgid "Made with a very old version: it may not go well with yours."
+msgstr "用非常旧的版本制作：可能不适合你的版本。"
+
+#: common/community/src/community.cpp
+msgid "It works for who shared it. Nobody else has checked it yet."
+msgstr "分享者使用正常，还没有其他人检查过。"
+
+#: common/network/src/network.cpp
+msgid "There is not enough memory to use the network."
+msgstr "内存不足，无法使用网络。"
+
+#: common/network/src/network.cpp
+msgid "GitHub does not answer. Is the console connected to the internet?"
+msgstr "GitHub 没有响应。主机连接到互联网了吗？"
+
+#: common/network/src/network.cpp
+msgid "GitHub asks to wait: too many checks from this network. Try again in an hour."
+msgstr "GitHub 要求等待：此网络的检查次数过多。请一小时后再试。"
+
+#: common/network/src/network.cpp
+msgid "GitHub answered with an error (%s)."
+msgstr "GitHub 返回了错误（%s）。"
+
+#: common/network/src/network.cpp
+msgid "The secure connection could not be checked. Look at the console's date and time."
+msgstr "无法验证安全连接。请查看主机的日期和时间。"
+
+#: common/network/src/network.cpp
+msgid "The connection failed: %s."
+msgstr "连接失败：%s。"

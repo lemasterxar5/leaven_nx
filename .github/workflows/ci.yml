@@ -29,6 +29,9 @@ jobs:
       - name: Test
         run: ctest --preset host-debug
 
+      - name: Test the sharing service
+        run: node --test service/share/tests/index.test.mjs
+
   switch:
     name: Switch build
     runs-on: ubuntu-latest

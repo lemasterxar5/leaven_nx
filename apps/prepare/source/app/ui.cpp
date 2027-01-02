@@ -457,8 +457,7 @@ void App::frame(const Input& input, Canvas& canvas) {
     case Page::update: update(); break;
     case Page::languages: languages(); break;
     case Page::help: help(); break;
-    case Page::community: community(); break;
-    case Page::share: share_page(); break;
+    case Page::community: community_page(); break;
     case Page::culture: culture(); break;
     }
     grown_fresh_ = false;
@@ -591,7 +590,7 @@ void App::home() {
     };
     const std::array<Entry, 8> entries{{
         {Page::games, 0, tr("Games"), about_games, true},
-        {Page::community, 6, tr("Community"), tr("Profiles made by other players, and yours for them"), true},
+        {Page::community, 6, tr("Community"), tr("Profiles of other players, with what they measured"), true},
         {Page::culture, 7, tr("Your culture"),
             grown == 0 ? tr("It grows with the frames you generate") : format(tr("%s frames grown"), grouped(grown).c_str()), grown != 0},
         {Page::shaders, 1, tr("Prepare LSFG shaders"), about_shaders, ready},
@@ -1253,8 +1252,8 @@ void App::game() {
     } else if (of_community(cursor)) {
         canvas_->text(below.x, below.y, 22.0F, tr("Community profiles"), ink, Align::left, true);
         canvas_->paragraph(below.x, below.y + 34.0F, 17.5F, below.w,
-            tr("What other players use in this game, ready to put in with one button, and the way to share yours with them. What you "
-               "have now is kept, and you can go back to it."),
+            tr("What other players use in this game, with the frames they measured, ready to put in with one button. What you have now "
+               "is kept, and you can go back to it."),
             soft);
     } else {
         canvas_->text(below.x, below.y, 22.0F, tr("Back to defaults"), ink, Align::left, true);

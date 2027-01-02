@@ -30,7 +30,7 @@ struct Loaded {
 // A profile of another player's in its place: the one there was is kept next
 // to it, until it is brought back. Not one of theirs over another: what is
 // kept is always the player's.
-[[nodiscard]] bool use(const std::string& root, std::uint64_t id, const app::SharedProfile& shared);
+[[nodiscard]] bool use(const std::string& root, std::uint64_t id, const lsfg::community::Shared& shared);
 [[nodiscard]] bool kept_aside(const std::string& root, std::uint64_t id);
 [[nodiscard]] bool bring_back(const std::string& root, std::uint64_t id);
 

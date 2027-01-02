@@ -24,6 +24,7 @@
 inline SharedMemory _sharedmemory{};
 
 #include "leaven_nx_menu.hpp"
+#include "community.hpp"
 #include "refresh_page.hpp"
 #include "start_notice.hpp"
 #include "status_panel.hpp"
@@ -159,6 +160,13 @@ public:
             });
             list->addItem(generation);
             list->addItem(leaven_nx::page_item<leaven_nx::UpscaleGui>(tr("Upscaler"), g_title_id));
+            if (leaven_nx::community::looks_alone()) {
+                leaven_nx::community::look(g_title_id);
+            }
+            community_ = leaven_nx::page_item<leaven_nx::community::CommunityGui>(tr("Community"), g_title_id);
+            changes_ = leaven_nx::community::g_changes;
+            show_community();
+            list->addItem(community_);
             add_warnings(list);
         }
         list->addItem(settable_ ? leaven_nx::page_item<leaven_nx::AdvancedGui>(tr("Advanced"), g_title_id)
@@ -175,9 +183,16 @@ public:
         ++tick_;
         // Changed or saved in "Advanced", and back from it: this page again,
         // with or without what it says of it.
-        if (leaven_nx::g_unsaved != shown_unsaved_) {
+        if (leaven_nx::g_unsaved != shown_unsaved_ || leaven_nx::community::g_changes != changes_) {
             tsl::swapTo<HomeGui>();
             return;
+        }
+        if (leaven_nx::community::g_version != community_version_) {
+            // It can be the answer of the game before this one.
+            if (leaven_nx::community::looks_alone()) {
+                leaven_nx::community::look(g_title_id);
+            }
+            show_community();
         }
         leaven_nx::clocks::sample();
         // Not once the game is gone: the last dump is what tells why.
@@ -227,6 +242,14 @@ private:
         item(tr("Go back to what was saved"), &leaven_nx::back_to_saved);
     }
 
+    // What others measured in this game, as soon as it is known.
+    void show_community() {
+        community_version_ = leaven_nx::community::g_version;
+        const leaven_nx::community::Short now = leaven_nx::community::in_short(g_title_id);
+        community_->setValue(now.text);
+        community_->setValueColor(now.tone);
+    }
+
     // False when the game's plugin does not answer: the panel stays as it was.
     bool refresh_panel() {
         protocol::StatusBlock status;
@@ -261,6 +284,9 @@ private:
     bool shown_unsaved_{};
     lsfg::start_guard::Kept kept_out_{};
     std::uint32_t tick_{};
+    tsl::elm::ListItem* community_{};
+    std::uint32_t community_version_{};
+    std::uint32_t changes_{};
     leaven_nx::status_panel::Panel panel_;
 };
 
@@ -283,6 +309,7 @@ public:
     }
 
     void exitServices() override {
+        leaven_nx::community::stop();
         leaven_nx::start_notice::stop();
         leaven_nx::clocks::close();
         leaven_nx::refresh::abort_test();

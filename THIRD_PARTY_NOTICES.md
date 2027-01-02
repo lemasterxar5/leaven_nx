@@ -101,25 +101,6 @@ de `SMAA.hlsl`, y la tabla de `smaa_area.hpp`, sacada de `AreaTex.h`:
 actualizaciones. Se distribuyen a elección como dominio público (unlicense.org) o MIT; los textos completos están al final de
 cada archivo.
 
-## QR Code generator library (MIT)
-
-`third_party/qrcodegen` contiene `qrcodegen.hpp` y `qrcodegen.cpp` 1.8.0, de Project Nayuki
-(https://www.nayuki.io/page/qr-code-generator-library), sin cambios. La app los usa para el código de «Share your settings»:
-
-> Copyright (c) Project Nayuki. (MIT License)
->
-> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
-> files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
-> modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
-> Software is furnished to do so, subject to the following conditions:
->
-> - The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
->   Software.
-> - The Software is provided "as is", without warranty of any kind, express or implied, including but not limited to the
->   warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors or
->   copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or
->   otherwise, arising from, out of or in connection with the Software or the use or other dealings in the Software.
-
 ## Lossless Scaling
 
 leaven_nx **no incluye** `Lossless.dll` ni ningún shader derivado de él, ni en el repositorio ni en los paquetes.
