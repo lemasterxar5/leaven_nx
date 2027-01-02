@@ -412,3 +412,12 @@ suspensión / cierre sin cuelgues, y decidir qué microoptimizaciones 643-648 qu
   - El volcado del overlay dice cuánto esperó el juego (línea `start:`).
   - 17 pruebas en PC bien; consola compilada sin errores. Falta medirlo en la consola: el tiempo que se gana no está comprobado. Fuera queda lo que tarda el propio SaltyNX.
 - 2027-01-01 20:00: revisadas las novedades de renut hasta `d3cc119d` (`docs/optimizations.md`, última sección). Nada portado. Lo útil: su conversor para la `Lossless.dll` 3.3 de Steam. Separar el HUD como ellos no se puede desde el plugin; una regla propia, probada en PC, arregla parte pero aún deja manchas.
+- 2027-01-01 21:30: `Lossless.dll` 3.3 y posteriores, las que solo traen DXBC (las de Steam ahora).
+  - **No se ha probado con una 3.3 de verdad ni en la consola.** Lo de abajo es con la 3.2.2 del usuario, que trae los mismos shaders en las dos formas, con el SPIR-V borrado.
+  - `common/dxbc` es el conversor de renut (`d3cc119d`), con sus autores en `THIRD_PARTY_NOTICES.md`. `prepare` y `lsfg-inspect` lo pasan antes de buscar los shaders. Una DLL que ya trae SPIR-V se lee como siempre: misma clave de caché, no hay que preparar de nuevo.
+  - Imagen, en cuadros reales a 1280x720 y flujo 1/4, conjunto de rendimiento: 99,99 % de los valores idénticos y el resto a un escalón de 255, salvo un solo valor a dos. El conjunto de calidad compila, pero sus imágenes no se han comparado.
+  - Los 50 shaders compilan con el compilador de la consola y ocupan un 1,2 % más.
+  - `lsfg_dxbc_tests`: una DLL inventada con las 48 interfaces, otras que no lo son, cortada y estropeada. Aparte, con detector de errores de memoria: unos 9.000 shaders y 84 DLL estropeados, ninguno.
+  - Textos de la app en los diez idiomas y `packaging/README.txt` al día. `README.md` lo lleva el usuario: aún dice que la 3.3 no vale.
+  - El arranque, medido en la consola: de 6,7 s a 0,4-0,6 s (`docs/arranque.md`).
+  - 18 pruebas en PC bien; consola compilada sin avisos.

@@ -42,6 +42,18 @@ Contadas ejecutando el `leaven_nx.elf` de verdad en un emulador de ARM, con Salt
 
 La 0.1.5 con el registro apagado: 1161 y 79. De la tarjeta se leen 0,6 MB en vez de 2,3. El plugin ocupa 987.224 bytes cargado, 43 KB menos.
 
+## Medido en la consola
+
+De su `saltynx_core.log`, 2027-01-01, lo que el juego espera al plugin:
+
+| | Espera |
+|---|---|
+| Antes, 208 archivos uno a uno | 6.725 ms |
+| Con `start.pack` | 592 y 430 ms |
+| Con `start.pack`, sin leer shaders | 370 ms |
+
+Son tres arranques con el registro encendido. Apagado no está medido.
+
 ## Qué queda fuera
 
 - Lo que tarda el propio SaltyNX (cargar el plugin, NX-FPS, ReverseNX-RT) no cambia: con su registro encendido es ya la mayor parte.

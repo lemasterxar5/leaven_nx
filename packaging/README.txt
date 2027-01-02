@@ -11,9 +11,9 @@ BEFORE YOU START
 WHAT YOU NEED
   - A Switch with Atmosphere.
   - Ultrahand or Tesla, to open the overlay.
-  - Your own copy of Lossless Scaling. Its Lossless.dll must be version 3.2.2,
-    the only one tested (on a PC: right click, Properties, Details). 3.3 and
-    later are not supported. This package does NOT include the DLL.
+  - Your own copy of Lossless Scaling, for its Lossless.dll. Version 3.2.2 is
+    the one tested (on a PC: right click, Properties, Details). 3.3 and later
+    are read too, but not tested yet. This package does NOT include the DLL.
 
 INSTALL
   1. Back up "atmosphere" and "SaltySD" from the card, if you have them. The
@@ -97,8 +97,8 @@ NO FRAMES ARE GENERATED
   "Starting", and it stays so with no "Game resolution"
       The game probably does not draw with NVN. Those games are not supported.
 
-  "leaven_nx cannot read this Lossless.dll", in the app: yours is another
-  version. Use 3.2.2.
+  "leaven_nx cannot read this Lossless.dll", in the app: yours is a version
+  it does not know. Use 3.2.2.
 
   Breath of the Wild: its profile is in this package, with Frame Generation
   off. Turn it on, close the game and open it again. Keep "Take it from the

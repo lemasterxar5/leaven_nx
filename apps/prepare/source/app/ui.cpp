@@ -1310,9 +1310,9 @@ void App::shaders() {
     const bool other = health.dll && !health.dll_version.empty() && health.dll_version != Health::tested_dll;
     step("1", health.dll ? tr("Lossless.dll is on the card") : tr("Copy your Lossless.dll"),
         health.dll ? health.dll_version.empty() ? tr("In /switch/leaven_nx/")
-                : other ? format(tr("Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."), health.dll_version.c_str())
+                : other ? format(tr("Version %s. It can be read, but only 3.2.2 is tested."), health.dll_version.c_str())
                         : format(tr("Version %s, the one that is tested"), health.dll_version.c_str())
-                   : tr("From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."),
+                   : tr("From your PC to /switch/leaven_nx/Lossless.dll. The tested version is 3.2.2."),
         health.dll, other ? warn : soft);
     const bool ready = health.prepared >= Health::configurations;
     step("2", ready ? tr("The shaders are ready") : tr("Prepare the shaders"),

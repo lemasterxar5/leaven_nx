@@ -109,11 +109,11 @@ msgstr ""
 msgid ""
 "It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
 "\n"
-"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+"Version 3.2.2 is the one tested. Version 3.3 and later, which Steam installs now, are read too, but are not tested yet. On a PC, right click on the file, Properties, Details, shows its version."
 msgstr ""
 "Es una parte de Lossless Scaling, un programa de PC que se vende en Steam. leaven_nx no lo incluye: usa tu propia copia.\n"
 "\n"
-"Solo está probada la versión 3.2.2. La 3.3 y las siguientes no traen los shaders en la forma que lee leaven_nx. En un PC, clic derecho en el archivo, Propiedades, Detalles, muestra su versión."
+"La versión probada es la 3.2.2. La 3.3 y las siguientes, las que instala Steam ahora, también se leen, pero aún no están probadas. En un PC, clic derecho en el archivo, Propiedades, Detalles, muestra su versión."
 
 #: apps/prepare/source/app/help.cpp
 msgid "Report a problem"
@@ -1095,16 +1095,16 @@ msgid "In /switch/leaven_nx/"
 msgstr "En /switch/leaven_nx/"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
-msgstr "Versión %s. Solo está probada la 3.2.2, y la 3.3 y siguientes no se pueden leer."
+msgid "Version %s. It can be read, but only 3.2.2 is tested."
+msgstr "Versión %s. Se puede leer, pero solo está probada la 3.2.2."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s, the one that is tested"
 msgstr "Versión %s, la que está probada"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
-msgstr "De tu PC a /switch/leaven_nx/Lossless.dll. Tiene que ser la versión 3.2.2."
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. The tested version is 3.2.2."
+msgstr "De tu PC a /switch/leaven_nx/Lossless.dll. La versión probada es la 3.2.2."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "The shaders are ready"

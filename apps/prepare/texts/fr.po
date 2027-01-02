@@ -109,11 +109,11 @@ msgstr ""
 msgid ""
 "It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
 "\n"
-"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+"Version 3.2.2 is the one tested. Version 3.3 and later, which Steam installs now, are read too, but are not tested yet. On a PC, right click on the file, Properties, Details, shows its version."
 msgstr ""
 "C'est une partie de Lossless Scaling, un programme PC vendu sur Steam. leaven_nx ne l'inclut pas : utilisez votre propre copie.\n"
 "\n"
-"Seule la version 3.2.2 est testée. La 3.3 et les suivantes n'ont pas les shaders sous la forme que lit leaven_nx. Sur un PC, clic droit sur le fichier, Propriétés, Détails, affiche sa version."
+"La version testée est la 3.2.2. La 3.3 et les suivantes, celles que Steam installe maintenant, sont lues aussi, mais pas encore testées. Sur un PC, clic droit sur le fichier, Propriétés, Détails, affiche sa version."
 
 #: apps/prepare/source/app/help.cpp
 msgid "Report a problem"
@@ -1095,16 +1095,16 @@ msgid "In /switch/leaven_nx/"
 msgstr "Dans /switch/leaven_nx/"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
-msgstr "Version %s. Seule la 3.2.2 est testée ; la 3.3 et les suivantes ne peuvent pas être lues."
+msgid "Version %s. It can be read, but only 3.2.2 is tested."
+msgstr "Version %s. Elle peut être lue, mais seule la 3.2.2 est testée."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s, the one that is tested"
 msgstr "Version %s, celle qui est testée"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
-msgstr "De votre PC vers /switch/leaven_nx/Lossless.dll. Il faut la version 3.2.2."
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. The tested version is 3.2.2."
+msgstr "De votre PC vers /switch/leaven_nx/Lossless.dll. La version testée est la 3.2.2."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "The shaders are ready"

@@ -4,6 +4,7 @@
 #include <lsfg/common/prepare.hpp>
 
 #include <lsfg/common/dksh.hpp>
+#include <lsfg/common/dxbc.hpp>
 #include <lsfg/common/pe_resources.hpp>
 #include <lsfg/common/sha256.hpp>
 #include <lsfg/common/spirv_module.hpp>
@@ -130,11 +131,18 @@ ErrorCode run(
         .backend_abi_version = cache::backend_abi_version,
     });
 
+    // A DLL of 3.3.0 or later: its shaders as SPIR-V, in a small DLL of their
+    // own. The cache's key and what it says of the DLL are still the user's.
+    std::vector<std::uint8_t> rewritten;
+    std::string unread;
+    out.converted = dxbc::with_spirv(image, rewritten, unread) == dxbc::Form::converted;
+    const std::span<const std::uint8_t> shaders_in = out.converted ? std::span<const std::uint8_t>{rewritten} : image;
+
     pe::ResourceTable table;
-    if (const ErrorCode result = pe::enumerate_resources(image, table); !succeeded(result)) {
+    if (const ErrorCode result = pe::enumerate_resources(shaders_in, table); !succeeded(result)) {
         return result;
     }
-    if (const ErrorCode result = shaders::identify(image, table.resources, out.set);
+    if (const ErrorCode result = shaders::identify(shaders_in, table.resources, out.set);
         !succeeded(result)) {
         return result;
     }
@@ -178,7 +186,7 @@ ErrorCode run(
             return ErrorCode::shader_set_unknown;
         }
 
-        const std::span<const std::uint8_t> data = pe::resource_data(image, *resource);
+        const std::span<const std::uint8_t> data = pe::resource_data(shaders_in, *resource);
 
         spirv::Inventory inventory;
         if (const ErrorCode result = spirv::inspect_bytes(data, inventory); !succeeded(result)) {

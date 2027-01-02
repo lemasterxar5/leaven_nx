@@ -29,6 +29,7 @@ El repositorio de SaltyNX no incluye archivo de licencia; su uso aquí se basa e
 | [lsfg-nx](https://github.com/PalindromicBreadLoaf/lsfg-nx) (`766a9a5`) | PalindromicBreadLoaf | GPL-3.0 | La base del proyecto: plugin de SaltyNX, hooks de NVN, sesión nvdrv prestada, backend de deko3d, extracción y traducción de los shaders de Lossless Scaling, app prepare, perfiles, protocolo. |
 | lsfg-deko3d (dentro de lsfg-nx y de renut) | PalindromicBreadLoaf | GPL-3.0 | El grafo y el ejecutor de LSFG sobre deko3d. |
 | [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) (`4618885d`) | ChanseyIsTheBest | GPL-3.0 | Las optimizaciones de LSFG (ondas, blit 2D, dibujo en historial, alturas, ritmo, caché compartida, comprobación A/B) y el Mako rápido y FP16. Ver `docs/optimizations.md`. |
+| `lsfg_dxbc.cpp` de renut_nx_ultimate_base (`d3cc119d`), antes de nfsmw-nx, spacemarine-nx, evil_within-nx y dmc_devil-nx | StevensND y los colaboradores de nfsmw-nx, Bánh Mì | GPL-3.0-or-later | El conversor de los shaders DXBC de una `Lossless.dll` 3.3 o posterior (`common/dxbc`). |
 | Cemu-nx | NaGaa95 | GPL | Trabajo de origen del que parte el port de renut. |
 | blacklight_reswitch | lemasterxar5 | GPL | El modo de baja latencia (el limitador retiene los reales a la base). |
 | [MAKO](https://github.com/eugeniosegala/MAKO) | eugeniosegala | GPL-3.0-or-later | El escalador espacial (`shaders/mako/`). |

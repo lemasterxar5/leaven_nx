@@ -6,6 +6,7 @@ target_link_libraries(
         lsfg::cache_format
         lsfg::cache_store
         lsfg::dksh
+        lsfg::dxbc
         lsfg::hash
         lsfg::image_compare
         lsfg::image_file

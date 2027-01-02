@@ -54,6 +54,9 @@ struct Result {
     shaders::ShaderSet set;
     Digest dll_hash{};
     Digest key{};
+    // The DLL held the shaders as DXBC alone (3.3.0 and later): dxbc::with_spirv
+    // rewrote them, and set and the manifest have the ids it gave them.
+    bool converted{};
 };
 
 using Progress = std::function<void(const ModuleReport&)>;

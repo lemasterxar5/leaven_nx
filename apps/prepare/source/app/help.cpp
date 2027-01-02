@@ -36,8 +36,8 @@ constexpr std::array<Topic, 8> all{{
         "open: Advanced, Docked refresh."},
     {"Lossless.dll",
         "It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n\n"
-        "Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, "
-        "right click on the file, Properties, Details, shows its version."},
+        "Version 3.2.2 is the one tested. Version 3.3 and later, which Steam installs now, are read too, but are not tested "
+        "yet. On a PC, right click on the file, Properties, Details, shows its version."},
     {"Report a problem",
         "Open an issue at github.com/lemasterxar5/leaven_nx with the game and its version, docked or handheld, and what you "
         "had changed.\n\n"

@@ -23,6 +23,11 @@ add_library(lsfg::pe ALIAS lsfg_pe)
 target_include_directories(lsfg_pe PUBLIC pe/include)
 target_link_libraries(lsfg_pe PUBLIC lsfg::error lsfg_project_options)
 
+add_library(lsfg_dxbc STATIC dxbc/src/dxbc.cpp)
+add_library(lsfg::dxbc ALIAS lsfg_dxbc)
+target_include_directories(lsfg_dxbc PUBLIC dxbc/include)
+target_link_libraries(lsfg_dxbc PUBLIC lsfg_project_options)
+
 add_library(lsfg_spirv STATIC spirv/src/spirv_module.cpp)
 add_library(lsfg::spirv ALIAS lsfg_spirv)
 target_include_directories(lsfg_spirv PUBLIC spirv/include)
@@ -91,6 +96,7 @@ target_link_libraries(
     PUBLIC
         lsfg::cache_store
         lsfg::dksh
+        lsfg::dxbc
         lsfg::pe
         lsfg::shader_set
         lsfg::translate

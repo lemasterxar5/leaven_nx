@@ -36,6 +36,19 @@ target_link_libraries(
 )
 add_test(NAME lsfg_extraction_tests COMMAND lsfg_extraction_tests)
 
+add_executable(lsfg_dxbc_tests dxbc_tests.cpp)
+target_link_libraries(
+    lsfg_dxbc_tests
+    PRIVATE
+        lsfg::dxbc
+        lsfg::pe
+        lsfg::shader_set
+        lsfg::spirv
+        lsfg::translate
+        lsfg_project_options
+)
+add_test(NAME lsfg_dxbc_tests COMMAND lsfg_dxbc_tests)
+
 add_executable(lsfg_graph_tests graph_tests.cpp)
 target_link_libraries(
     lsfg_graph_tests

@@ -12,6 +12,7 @@
 #include <lsfg/common/cache_format.hpp>
 #include <lsfg/common/cache_store.hpp>
 #include <lsfg/common/dksh.hpp>
+#include <lsfg/common/dxbc.hpp>
 #include <lsfg/common/image_compare.hpp>
 #include <lsfg/common/image_file.hpp>
 #include <lsfg/common/image_graph.hpp>
@@ -438,8 +439,20 @@ int report(const Options& options) {
     });
     std::cout << "cache key " << lsfg::to_hex(key).data() << "\n\n";
 
+    // As prepare reads it: a DLL that holds DXBC alone goes through the converter.
+    std::vector<std::uint8_t> rewritten;
+    std::string unread;
+    const lsfg::dxbc::Form form = lsfg::dxbc::with_spirv(image, rewritten, unread);
+    if (form == lsfg::dxbc::Form::converted) {
+        std::cout << "shaders   DXBC alone, rewritten as SPIR-V\n";
+    } else if (form == lsfg::dxbc::Form::none) {
+        std::cout << "shaders   no SPIR-V, and the DXBC is not LSFG's as known here: " << unread << '\n';
+    }
+    const std::span<const std::uint8_t> shaders_in
+        = form == lsfg::dxbc::Form::converted ? std::span<const std::uint8_t>{rewritten} : image;
+
     lsfg::pe::ResourceTable table;
-    if (const lsfg::ErrorCode result = lsfg::pe::enumerate_resources(image, table);
+    if (const lsfg::ErrorCode result = lsfg::pe::enumerate_resources(shaders_in, table);
         !lsfg::succeeded(result)) {
         std::cerr << "resource enumeration failed: " << lsfg::error_name(result) << '\n';
         return EXIT_FAILURE;
@@ -452,7 +465,7 @@ int report(const Options& options) {
             continue;
         }
         rcdata_bytes += resource.size;
-        if (lsfg::spirv::is_spirv(lsfg::pe::resource_data(image, resource))) {
+        if (lsfg::spirv::is_spirv(lsfg::pe::resource_data(shaders_in, resource))) {
             ++spirv_count;
         }
     }
@@ -464,7 +477,7 @@ int report(const Options& options) {
     }
 
     lsfg::shaders::ShaderSet set;
-    if (const lsfg::ErrorCode result = lsfg::shaders::identify(image, table.resources, set);
+    if (const lsfg::ErrorCode result = lsfg::shaders::identify(shaders_in, table.resources, set);
         !lsfg::succeeded(result)) {
         std::cerr << "shader set not recognised: " << lsfg::error_name(result) << '\n';
         return EXIT_FAILURE;
@@ -524,7 +537,7 @@ int report(const Options& options) {
             return EXIT_FAILURE;
         }
 
-        const std::span<const std::uint8_t> data = lsfg::pe::resource_data(image, *resource);
+        const std::span<const std::uint8_t> data = lsfg::pe::resource_data(shaders_in, *resource);
         lsfg::spirv::Inventory inventory;
         if (const lsfg::ErrorCode result = lsfg::spirv::inspect_bytes(data, inventory);
             !lsfg::succeeded(result)) {

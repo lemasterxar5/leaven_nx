@@ -109,11 +109,11 @@ msgstr ""
 msgid ""
 "It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
 "\n"
-"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+"Version 3.2.2 is the one tested. Version 3.3 and later, which Steam installs now, are read too, but are not tested yet. On a PC, right click on the file, Properties, Details, shows its version."
 msgstr ""
 "它是 Lossless Scaling 的一部分，这是在 Steam 上出售的 PC 软件。leaven_nx 不包含它：请使用你自己的副本。\n"
 "\n"
-"只测试过 3.2.2 版。3.3 及以后的版本里，着色器不是 leaven_nx 能读取的形式。在 PC 上，右键点击文件、属性、详细信息，可以看到版本。"
+"测试过的版本是 3.2.2。Steam 现在安装的 3.3 及以后的版本也能读取，但尚未测试。在 PC 上，右键点击文件、属性、详细信息，可以看到版本。"
 
 #: apps/prepare/source/app/help.cpp
 msgid "Report a problem"
@@ -1095,16 +1095,16 @@ msgid "In /switch/leaven_nx/"
 msgstr "在 /switch/leaven_nx/"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
-msgstr "版本 %s。只测试过 3.2.2，3.3 及以后的版本无法读取。"
+msgid "Version %s. It can be read, but only 3.2.2 is tested."
+msgstr "版本 %s。可以读取，但只测试过 3.2.2。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s, the one that is tested"
 msgstr "版本 %s，已测试的版本"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
-msgstr "从 PC 复制到 /switch/leaven_nx/Lossless.dll。必须是 3.2.2 版。"
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. The tested version is 3.2.2."
+msgstr "从 PC 复制到 /switch/leaven_nx/Lossless.dll。测试过的是 3.2.2 版。"
 
 #: apps/prepare/source/app/ui.cpp
 msgid "The shaders are ready"

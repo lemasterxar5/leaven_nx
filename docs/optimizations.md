@@ -82,7 +82,7 @@ LSFG»).
 | 1210 | Forma ligera de LSFG (`lsfg_light.h`): sin `generate`, sin los `delta` y sin los primeros pasos de `alpha` y `gamma`; el generado se dibuja con un shader desde los dos reales y el campo de movimiento. Cambia la imagen: bordes de lo que se mueve delante de algo | **portada** (`opt_light`), con un paso menos fuera que renut |
 | 1211 | La lista de la cadena se graba una vez por fase y se llama (`dkCmdBufCallList`). Idéntica | **portada** (`opt_recorded`); aquí grabar y enviar cuesta unos 0,2 ms de CPU por cuadro (comparando los volcados 13 y 15) |
 | 1112 | Flujo en fracción (36 % a 360 líneas, 27 % a 480) donde 1/4 no cabe | **portado** (`policy::flow_fraction`): con 1/4 ya se puede bajar de 512 líneas |
-| 1119, 1120 | Lossless.dll 3.3.0 y posteriores, que solo traen DXBC | falta: `shader_set.cpp` solo acepta SPIR-V. Útil si se cambia de DLL |
+| 1119, 1120 | Lossless.dll 3.3.0 y posteriores, que solo traen DXBC | portado el 2027-01-01 (`common/dxbc`) |
 | 1200 | Fuga de los trozos de control de deko3d | ya estaba (2026-12-21) |
 | 2006 | Reinicio tras un hueco | ya estaba. Su modo dinámico genera hasta 3 por real: descartado, solo x2 |
 | 1213, 1215 | Pausa sin memoria; sitio en la resolución dinámica | dependen de su motor |
@@ -103,11 +103,11 @@ no es segura. La versión portada lleva un tope para eso.
 
 ## Novedades de renut del 30 y 31 de diciembre (`4ed568fb` a `d3cc119d`)
 
-Revisado el 2027-01-01 en el mismo clon aparte. **Nada portado todavía.**
+Revisado el 2027-01-01 en el mismo clon aparte. Portado: el conversor de la DLL (1120).
 
 | Port | Qué hace | Aquí |
 |---|---|---|
-| 1119, 1120 (de antes) | `lsfg_dxbc.cpp`: pasa a SPIR-V los shaders de una `Lossless.dll` 3.3.0 o posterior. GPL-3.0-or-later | **la más útil**: es la versión pública de Steam y la app la rechaza. Iría antes de `shaders::identify`, en `common/prepare`. renut lo probó en PC con una DLL con el SPIR-V borrado (50 de 50, a un escalón de 8 bits como mucho); sin una 3.3 de verdad ni consola. Aquí sin probar: no hay DLL en este PC |
+| 1119, 1120 (de antes) | `lsfg_dxbc.cpp`: pasa a SPIR-V los shaders de una `Lossless.dll` 3.3.0 o posterior. GPL-3.0-or-later | **portado el 2027-01-01** en `common/dxbc`, antes de `shaders::identify`. Sin probar con una 3.3 de verdad. Lo comprobado, en `docs/progress.md` |
 | 2281, 2283 | El HUD, los menús y las letras no se generan: se toma la imagen antes de que el juego dibuje su 2D y se pone encima del generado. 0,98 ms de GPU en su consola | no como lo hacen: miran cada dibujo del juego y su shader, y el plugin solo ve la imagen acabada. Alternativa propia, abajo |
 | 2282 | Vídeos, menús y cargas se enseñan sin generar | no: también sale de mirar los dibujos |
 | 2284 | La lista de comandos se reescribía antes de que la GPU la leyera | ya estaba: `Gpu::begin` espera a la valla de su trozo |

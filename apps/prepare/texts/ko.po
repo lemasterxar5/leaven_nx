@@ -109,11 +109,11 @@ msgstr ""
 msgid ""
 "It is a part of Lossless Scaling, a program for PC sold on Steam. leaven_nx does not include it: use your own copy.\n"
 "\n"
-"Only version 3.2.2 is tested. Version 3.3 and later do not carry the shaders in the form leaven_nx reads. On a PC, right click on the file, Properties, Details, shows its version."
+"Version 3.2.2 is the one tested. Version 3.3 and later, which Steam installs now, are read too, but are not tested yet. On a PC, right click on the file, Properties, Details, shows its version."
 msgstr ""
 "Steam에서 판매하는 PC 프로그램 Lossless Scaling의 일부입니다. leaven_nx에는 들어 있지 않으니 가지고 있는 파일을 쓰세요.\n"
 "\n"
-"3.2.2 버전만 확인했습니다. 3.3 이상에는 leaven_nx가 읽을 수 있는 형태의 셰이더가 없습니다. PC에서 파일을 오른쪽 클릭하고 속성, 자세히를 보면 버전이 나옵니다."
+"확인한 버전은 3.2.2입니다. 지금 Steam이 설치하는 3.3 이상도 읽지만 아직 확인하지 않았습니다. PC에서 파일을 오른쪽 클릭하고 속성, 자세히를 보면 버전이 나옵니다."
 
 #: apps/prepare/source/app/help.cpp
 msgid "Report a problem"
@@ -1095,16 +1095,16 @@ msgid "In /switch/leaven_nx/"
 msgstr "/switch/leaven_nx/에 있음"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "Version %s. Only 3.2.2 is tested, and 3.3 and later cannot be read."
-msgstr "버전 %s. 3.2.2만 확인했으며, 3.3 이상은 읽을 수 없습니다."
+msgid "Version %s. It can be read, but only 3.2.2 is tested."
+msgstr "버전 %s. 읽을 수 있지만 3.2.2만 확인했습니다."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "Version %s, the one that is tested"
 msgstr "버전 %s, 확인된 버전"
 
 #: apps/prepare/source/app/ui.cpp
-msgid "From your PC to /switch/leaven_nx/Lossless.dll. It must be version 3.2.2."
-msgstr "PC에서 /switch/leaven_nx/Lossless.dll로. 3.2.2 버전이어야 합니다."
+msgid "From your PC to /switch/leaven_nx/Lossless.dll. The tested version is 3.2.2."
+msgstr "PC에서 /switch/leaven_nx/Lossless.dll로. 확인한 버전은 3.2.2입니다."
 
 #: apps/prepare/source/app/ui.cpp
 msgid "The shaders are ready"
